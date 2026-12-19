@@ -271,7 +271,7 @@ function ShopAndQuestService.Init(dataService: any, mapBuilder: any, weatherServ
 		teleportResearchRemote.OnServerEvent:Connect(function(player)
 			local char = player.Character
 			if char and char.PrimaryPart then
-				char:PivotTo(CFrame.lookAt(Vector3.new(0, 3.2, 2010), Vector3.new(0, 3.2, 1966)))
+				char:PivotTo(CFrame.lookAt(Vector3.new(0, 3.2, 2114), Vector3.new(0, 3.2, 2068)))
 			end
 		end)
 	end

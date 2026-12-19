@@ -199,7 +199,22 @@ local function refreshHotbarVisuals()
 	end
 end
 
+local isNpcDialogOpen = false
+
+local function notifyNpcDialogClosed()
+	if isNpcDialogOpen then
+		isNpcDialogOpen = false
+		if remotesFolder then
+			local closeRemote = remotesFolder:FindFirstChild("CloseNPCDialog")
+			if closeRemote and closeRemote:IsA("RemoteEvent") then
+				closeRemote:FireServer()
+			end
+		end
+	end
+end
+
 local function closeModal()
+	notifyNpcDialogClosed()
 	for _, child in ipairs(modalContainer:GetChildren()) do
 		child:Destroy()
 	end
@@ -956,6 +971,7 @@ function UIController.OpenNPCDialog(payload: { Name: string, Role: string, Lines
 	modalContainer.Visible = true
 
 	local backdrop = Instance.new("Frame")
+	isNpcDialogOpen = true
 	backdrop.Size = UDim2.fromScale(1, 1)
 	backdrop.BackgroundColor3 = Color3.fromRGB(14, 18, 16)
 	backdrop.BackgroundTransparency = 0.52
@@ -2321,9 +2337,9 @@ function UIController.Init(remotes: Folder)
 		if hrp and hrp:IsA("BasePart") then
 			local pos = hrp.Position
 			local nextZone: string
-			if pos.Z > 1930 then
+			if pos.Z > 2036 then
 				nextZone = "Kebun Riset Fakultas"
-			elseif pos.Z > 1820 then
+			elseif pos.Z > 1735 then
 				nextZone = "Jalan Pulang Berkabut"
 			elseif pos.Z >= 605 and pos.Z <= 675 and pos.X >= 25 and pos.X <= 115 then
 				nextZone = "Gubuk Tua Hutan Belantara"

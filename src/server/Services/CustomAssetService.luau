@@ -106,6 +106,30 @@ local function classifyWorkspaceModel(name: string): string?
 	if string.find(low, "stroberi", 1, true) or string.find(low, "strawberr", 1, true) then
 		return "Tanaman_Stroberi"
 	end
+	if string.find(low, "windmill", 1, true) or string.find(low, "kincir", 1, true) then
+		return "KincirAngin"
+	end
+	if string.find(low, "fountain", 1, true) or string.find(low, "airmancur", 1, true) or string.find(low, "mancur", 1, true) then
+		return "AirMancur"
+	end
+	if string.find(low, "boulder", 1, true) or string.find(low, "rock", 1, true) or string.find(low, "batu", 1, true) then
+		return "BatuAlam"
+	end
+	if string.find(low, "bush", 1, true) or string.find(low, "shrub", 1, true) or string.find(low, "fern", 1, true) or string.find(low, "semak", 1, true) then
+		return "SemakHutan"
+	end
+	if string.find(low, "barrel", 1, true) or string.find(low, "tong", 1, true) then
+		return "TongKayu"
+	end
+	if string.find(low, "crate", 1, true) or string.find(low, "peti", 1, true) then
+		return "PetiKayu"
+	end
+	if string.find(low, "wheelbarrow", 1, true) or string.find(low, "cart", 1, true) or string.find(low, "wagon", 1, true) or string.find(low, "gerobak", 1, true) then
+		return "GerobakKayu"
+	end
+	if string.find(low, "bench", 1, true) or string.find(low, "bangku", 1, true) then
+		return "BangkuTaman"
+	end
 	if string.find(low, "bridge", 1, true) or string.find(low, "jembatan", 1, true) then
 		return "Jembatan"
 	end
@@ -566,6 +590,134 @@ local function autoLoadOfficialForestTrees()
 			)
 		)
 	end
+
+	-- Ekstrak aset 3D realistis tambahan dari Paket Resmi @Roblox (Synty Nature 6933438443, Synty Props 6933790012, Synty City 6933556508)
+	local propSpecs: { { PackId: number, Rules: { { Slot: string, Limit: number, MinY: number, MaxY: number, MaxHoriz: number, Match: { string }, Reject: { string } } } } } = {
+		{
+			PackId = 6933438443,
+			Rules = {
+				{
+					Slot = "BatuAlam",
+					Limit = 5,
+					MinY = 1.4,
+					MaxY = 14.0,
+					MaxHoriz = 18.0,
+					Match = { "rock", "boulder" },
+					Reject = { "wall", "cliff", "arch", "pillar", "bridge", "tile", "ground", "path", "cluster", "group", "pebble", "grass" },
+				},
+				{
+					Slot = "SemakHutan",
+					Limit = 5,
+					MinY = 1.1,
+					MaxY = 7.5,
+					MaxHoriz = 11.0,
+					Match = { "bush", "shrub", "fern" },
+					Reject = { "dead", "dry", "winter", "snow", "tree", "wall", "hedge", "cluster", "group" },
+				},
+			},
+		},
+		{
+			PackId = 6933790012,
+			Rules = {
+				{
+					Slot = "TongKayu",
+					Limit = 3,
+					MinY = 1.6,
+					MaxY = 6.5,
+					MaxHoriz = 6.5,
+					Match = { "barrel" },
+					Reject = { "broken", "smash", "half", "pile", "group", "cluster", "lid", "piece" },
+				},
+				{
+					Slot = "PetiKayu",
+					Limit = 3,
+					MinY = 1.3,
+					MaxY = 6.0,
+					MaxHoriz = 7.0,
+					Match = { "crate" },
+					Reject = { "broken", "smash", "pile", "group", "cluster", "lid", "piece" },
+				},
+				{
+					Slot = "GerobakKayu",
+					Limit = 2,
+					MinY = 1.5,
+					MaxY = 9.0,
+					MaxHoriz = 14.0,
+					Match = { "cart", "wagon", "wheelbarrow" },
+					Reject = { "broken", "smash", "wheel", "piece", "wreck" },
+				},
+			},
+		},
+		{
+			PackId = 6933556508,
+			Rules = {
+				{
+					Slot = "BangkuTaman",
+					Limit = 2,
+					MinY = 1.4,
+					MaxY = 5.8,
+					MaxHoriz = 11.0,
+					Match = { "bench" },
+					Reject = { "broken", "bus", "stop", "shelter", "building" },
+				},
+			},
+		},
+	}
+
+	for _, pGroup in ipairs(propSpecs) do
+		local anyNeeded = false
+		for _, rule in ipairs(pGroup.Rules) do
+			if #collectFolderVariants(folder, rule.Slot) < rule.Limit then
+				anyNeeded = true
+				break
+			end
+		end
+		if anyNeeded then
+			local okP, packObj = pcall(function()
+				return InsertService:LoadAsset(pGroup.PackId)
+			end)
+			if okP and packObj then
+				for _, inst in ipairs(packObj:GetDescendants()) do
+					if (inst:IsA("Model") or inst:IsA("MeshPart")) and inst ~= packObj then
+						if inst:IsA("MeshPart") and inst.Parent and inst.Parent:IsA("Model") and inst.Parent ~= packObj then
+							continue
+						end
+						local lowN = string.lower(inst.Name)
+						for _, rule in ipairs(pGroup.Rules) do
+							if #collectFolderVariants(folder, rule.Slot) < rule.Limit then
+								if containsAny(lowN, rule.Match) and not containsAny(lowN, rule.Reject) then
+									local cloneInst = inst:Clone()
+									local wrapped = wrapAsModel(cloneInst, rule.Slot)
+									if wrapped then
+										sanitize(wrapped, true)
+										local okB, x0, x1, y0, y1, z0, z1 = computeModelWorldBounds(wrapped)
+										local h = if okB then (y1 - y0) else 0
+										local w = if okB then math.max(x1 - x0, z1 - z0) else 0
+										if okB and h >= rule.MinY and h <= rule.MaxY and w <= rule.MaxHoriz then
+											local targetName = rule.Slot
+											local idx = 1
+											while folder:FindFirstChild(targetName) do
+												idx += 1
+												targetName = rule.Slot .. "_" .. tostring(idx)
+											end
+											wrapped.Name = targetName
+											wrapped.Parent = folder
+											templateCache[rule.Slot] = nil
+										else
+											wrapped:Destroy()
+										end
+									else
+										cloneInst:Destroy()
+									end
+								end
+							end
+						end
+					end
+				end
+				packObj:Destroy()
+			end
+		end
+	end
 end
 
 function CustomAssetService.HasSlot(slot: string): boolean
@@ -619,9 +771,10 @@ function CustomAssetService.Apply(root: Instance): number
 		local cf = original:GetAttribute("SlotCFrame")
 		if template and typeof(cf) == "CFrame" then
 			local isTree = (slot == "Pohon" or slot == "PohonCemara")
+			local isNaturalProp = (slot == "BatuAlam" or slot == "SemakHutan")
 			local clone = template:Clone()
-			-- Pohon custom: matikan CanCollide seluruh mesh daun/cabang (anti tembok transparan!)
-			sanitize(clone, isTree)
+			-- Pohon & flora alam: matikan CanCollide seluruh mesh daun/semak agar 0% tembok transparan!
+			sanitize(clone, isTree or isNaturalProp)
 
 			pcall(function()
 				local sizeAttr = original:GetAttribute("SlotSize")
@@ -737,9 +890,19 @@ function CustomAssetService.Apply(root: Instance): number
 					trunkCol.Parent = clone
 				end
 			else
-				local boxCF, boxSize = clone:GetBoundingBox()
-				local bottomY = boxCF.Position.Y - boxSize.Y / 2
-				clone:PivotTo(clone:GetPivot() + Vector3.new(0, cf.Position.Y - bottomY - 0.15, 0))
+				if slot == "BatuAlam" or slot == "SemakHutan" then
+					cf = cf * CFrame.Angles(0, math.rad((replaced * 59) % 360), 0)
+					clone:PivotTo(cf)
+				end
+				local okProp, _x0, _x1, propMinY, _y1, _z0, _z1 = computeModelWorldBounds(clone)
+				local sink = if slot == "BatuAlam" then 0.42 elseif slot == "SemakHutan" then 0.22 else 0.04
+				if okProp then
+					clone:PivotTo(clone:GetPivot() + Vector3.new(0, cf.Position.Y - propMinY - sink, 0))
+				else
+					local boxCF, boxSize = clone:GetBoundingBox()
+					local bottomY = boxCF.Position.Y - boxSize.Y / 2
+					clone:PivotTo(clone:GetPivot() + Vector3.new(0, cf.Position.Y - bottomY - sink, 0))
+				end
 			end
 
 			clone.Name = original.Name

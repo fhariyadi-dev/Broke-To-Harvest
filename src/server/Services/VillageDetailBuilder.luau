@@ -529,14 +529,59 @@ local function buildMarketAndFarmProps(parent: Instance)
 		})
 	end
 
-	local wbPos = Vector3.new(-20, 0.2, 52)
+	-- Tong Kayu 3D & Peti Sayur Realistis (otomatis memakai MeshPart 3D dari Synty Props Pack 6933790012!)
+	local barrelCoords = {
+		Vector3.new(18, 0.38, -32),
+		Vector3.new(-24, 0.38, -28),
+		Vector3.new(-88, 0.38, 60),
+		Vector3.new(54, 0.38, -6),
+	}
+	for idx, bp in ipairs(barrelCoords) do
+		local bModel = Instance.new("Model")
+		bModel.Name = "WoodenBarrel3D_" .. tostring(idx)
+		bModel:SetAttribute("AssetSlot", "TongKayu")
+		bModel:SetAttribute("SlotCFrame", CFrame.new(bp) * CFrame.Angles(0, math.rad(idx * 35), 0))
+		bModel:SetAttribute("SlotSize", Vector3.new(2.4, 3.1, 2.4))
+		bModel.Parent = props
+
+		makePart({
+			Name = "BarrelBody",
+			Size = Vector3.new(2.9, 2.3, 2.3),
+			CFrame = CFrame.new(bp + Vector3.new(0, 1.45, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = Color3.fromRGB(132, 88, 52),
+			Material = Enum.Material.WoodPlanks,
+			Shape = Enum.PartType.Cylinder,
+			Parent = bModel,
+		})
+		for _, hy in ipairs({ 0.55, 2.35 }) do
+			makePart({
+				Name = "IronHoop",
+				Size = Vector3.new(0.18, 2.42, 2.42),
+				CFrame = CFrame.new(bp + Vector3.new(0, hy, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+				Color = Color3.fromRGB(58, 62, 68),
+				Material = Enum.Material.Metal,
+				Shape = Enum.PartType.Cylinder,
+				CanCollide = false,
+				Parent = bModel,
+			})
+		end
+	end
+
+	local wbPos = Vector3.new(-20, 0.38, 52)
+	local wbModel = Instance.new("Model")
+	wbModel.Name = "GerobakKayu3D"
+	wbModel:SetAttribute("AssetSlot", "GerobakKayu")
+	wbModel:SetAttribute("SlotCFrame", CFrame.new(wbPos))
+	wbModel:SetAttribute("SlotSize", Vector3.new(3.2, 2.8, 5.2))
+	wbModel.Parent = props
+
 	makePart({
 		Name = "WheelbarrowTray",
 		Size = Vector3.new(2.2, 1.1, 3.0),
 		Position = wbPos + Vector3.new(0, 1.3, 0),
 		Color = Color3.fromRGB(162, 106, 62),
 		Material = Enum.Material.WoodPlanks,
-		Parent = props,
+		Parent = wbModel,
 	})
 	makePart({
 		Name = "WheelbarrowWheel",
@@ -544,7 +589,7 @@ local function buildMarketAndFarmProps(parent: Instance)
 		Position = wbPos + Vector3.new(0, 0.65, -1.8),
 		Color = Color3.fromRGB(64, 54, 46),
 		Shape = Enum.PartType.Cylinder,
-		Parent = props,
+		Parent = wbModel,
 	})
 	for _, hx in ipairs({ -0.8, 0.8 }) do
 		makePart({
@@ -553,7 +598,7 @@ local function buildMarketAndFarmProps(parent: Instance)
 			Position = wbPos + Vector3.new(hx, 1.25, 2.2),
 			Color = Color3.fromRGB(122, 84, 52),
 			Material = Enum.Material.Wood,
-			Parent = props,
+			Parent = wbModel,
 		})
 	end
 
@@ -647,15 +692,24 @@ local function buildRiverBoulders(parent: Instance)
 		{ Vector3.new(-118, -0.3, 412), Vector3.new(5.4, 3.0, 4.4) },
 	}
 	for i, r in ipairs(rockCoords) do
-		makePart({
+		local rockModel = Instance.new("Model")
+		rockModel.Name = "RiverBoulder3D_" .. tostring(i)
+		rockModel:SetAttribute("AssetSlot", "BatuAlam")
+		rockModel:SetAttribute("SlotCFrame", CFrame.new(r[1]))
+		rockModel:SetAttribute("SlotSize", r[2])
+		rockModel.Parent = rocks
+
+		local mainRock = makePart({
 			Name = "RiverRock_" .. tostring(i),
 			Size = r[2],
-			CFrame = CFrame.new(r[1]) * CFrame.Angles(math.rad(i * 11), math.rad(i * 33), 0),
+			CFrame = CFrame.new(r[1] + Vector3.new(0, r[2].Y * 0.28, 0)) * CFrame.Angles(math.rad(i * 11), math.rad(i * 33), 0),
 			Color = if i % 2 == 0 then Color3.fromRGB(126, 130, 124) else Color3.fromRGB(112, 122, 108),
 			Material = Enum.Material.Rock,
-			Shape = Enum.PartType.Ball,
-			Parent = rocks,
+			Parent = rockModel,
 		})
+		local sm = Instance.new("SpecialMesh")
+		sm.MeshType = Enum.MeshType.Sphere
+		sm.Parent = mainRock
 	end
 end
 
@@ -716,6 +770,15 @@ local function buildVillageFloraTufts(parent: Instance)
 	}
 
 	for idx, pos in ipairs(tuftCoords) do
+		local shrubModel = Instance.new("Model")
+		shrubModel.Name = "VillageBush3D_" .. tostring(idx)
+		if idx % 2 == 1 then
+			shrubModel:SetAttribute("AssetSlot", "SemakHutan")
+			shrubModel:SetAttribute("SlotCFrame", CFrame.new(pos))
+			shrubModel:SetAttribute("SlotSize", Vector3.new(2.8, 2.2, 2.8))
+		end
+		shrubModel.Parent = flora
+
 		-- 5 helai rumput/pakis miring berbentuk kipas alami (bukan bola/kotak!)
 		for b = 1, 5 do
 			local yaw = math.rad((b / 5) * 360 + idx * 17)
@@ -730,7 +793,7 @@ local function buildVillageFloraTufts(parent: Instance)
 				Color = bladeColors[((idx + b) % #bladeColors) + 1],
 				Material = Enum.Material.Grass,
 				CanCollide = false,
-				Parent = flora,
+				Parent = shrubModel,
 			})
 		end
 		-- Tambah kuntum bunga liar kecil di setengah rumpun

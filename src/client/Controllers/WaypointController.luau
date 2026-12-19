@@ -13,7 +13,7 @@ local localPlayer = Players.LocalPlayer
 local playerGui = localPlayer:WaitForChild("PlayerGui")
 
 -- Target koordinat per nomor Quest aktif (9 Misi termasuk Task Khusus Bersihkan Gubuk Tua!)
-local RESEARCH_EXIT_TARGET = { Name = "Jalan Pulang (Arah Utara)", Pos = Vector3.new(0, 4, 1864) }
+local RESEARCH_EXIT_TARGET = { Name = "Jalan Pulang (Arah Utara)", Pos = Vector3.new(0, 4, 1778) }
 
 local QUEST_TARGETS = {
 	[1] = { Name = "TANIRO — Tepi Hutan Belantara", Pos = Vector3.new(-19, 4, 926) },
@@ -289,9 +289,9 @@ function WaypointController.Init()
 			end
 		end
 
-		-- Jika masih di Lahan Penelitian (Z > 1800) saat Quest 1, arahkan GPS ke Jalan Pulang Berkabut (Utara) dulu!
+		-- Jika masih di Lahan Penelitian / Jalan Pulang (Z > 1730) saat Quest 1, arahkan GPS ke Jalan Pulang Berkabut (Utara) dulu!
 		local resolvedTarget = activeTarget
-		if currentQuestIndex == 1 and hrp.Position.Z > 1800 then
+		if currentQuestIndex == 1 and hrp.Position.Z > 1730 then
 			resolvedTarget = RESEARCH_EXIT_TARGET
 		end
 

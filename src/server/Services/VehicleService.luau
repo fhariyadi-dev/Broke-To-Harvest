@@ -579,10 +579,10 @@ function VehicleService.Init(remotes: Folder)
 		"Sepeda Kebun"
 	)
 
-	-- 3. Sepeda ketiga di Kebun Riset Fakultas (zona terpisah Z = 1944)
+	-- 3. Sepeda ketiga di Kebun Riset Fakultas (zona terpisah Z = 2050)
 	VehicleService.SpawnBicycle(
 		"Sepeda_Penelitian",
-		Vector3.new(-14, 0, 1944),
+		Vector3.new(-14, 0, 2050),
 		0,
 		Color3.fromRGB(72, 118, 158),
 		"Sepeda Kampus"

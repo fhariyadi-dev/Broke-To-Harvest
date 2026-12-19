@@ -198,12 +198,12 @@ function CutsceneController.PlayIntro()
 			panForest:Play()
 			panForest.Completed:Wait()
 
-			-- 2. Kembali ke Lahan Penelitian Kampus (posisi respawn awal mahasiswa di Z = 1940..2055!)
-			cam.CFrame = CFrame.lookAt(Vector3.new(-34, 18, 2042), Vector3.new(2, 4, 1986))
+			-- 2. Kembali ke Lahan Penelitian Kampus (posisi respawn awal mahasiswa di Z = 2045..2160!)
+			cam.CFrame = CFrame.lookAt(Vector3.new(-34, 18, 2146), Vector3.new(2, 4, 2090))
 			local panResearch = TweenService:Create(
 				cam,
 				TweenInfo.new(2.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
-				{ CFrame = CFrame.lookAt(Vector3.new(0, 12, 2024), Vector3.new(0, 4, 1956)) }
+				{ CFrame = CFrame.lookAt(Vector3.new(0, 12, 2128), Vector3.new(0, 4, 2060)) }
 			)
 			panResearch:Play()
 			panResearch.Completed:Wait()

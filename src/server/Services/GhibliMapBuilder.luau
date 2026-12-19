@@ -291,8 +291,8 @@ local TREE_BLOCKED_POINTS = {
 	{ -102, 74, 26 }, -- Lumbung
 	{ -124, 14, 22 }, -- Kincir Air
 	{ -60, -295, 24 }, -- Kincir Angin
-	{ 43, 2026, 30 }, -- Greenhouse Penelitian
-	{ 0, 2028, 20 }, -- Gazebo Penelitian
+	{ 43, 2132, 30 }, -- Greenhouse Penelitian
+	{ 0, 2134, 20 }, -- Gazebo Penelitian
 }
 
 local function isClearForTree(x: number, z: number): boolean
@@ -300,11 +300,11 @@ local function isClearForTree(x: number, z: number): boolean
 	if x >= -96 and x <= 94 and z >= 6 and z <= 122 then
 		return false
 	end
-	-- Jangan di dalam halaman Lahan Penelitian Kampus (terpisah di Z = 1928..2068)!
-	if x >= -62 and x <= 74 and z >= 1928 and z <= 2068 then
+	-- Jangan di dalam halaman Lahan Penelitian Kampus & koridor panjang Jalan Pulang Berkabut (Z = 1745..2174)!
+	if x >= -62 and x <= 74 and z >= 2034 and z <= 2174 then
 		return false
 	end
-	if math.abs(x) < 18 and z >= 1830 and z <= 1935 then
+	if math.abs(x) < 18 and z >= 1745 and z <= 2042 then
 		return false
 	end
 	-- Jangan di atas jalan paping semen utama desa & gang paping permukiman warga!
@@ -1557,35 +1557,126 @@ end
 local function buildLantern(parent: Instance, pos: Vector3)
 	local gy = TerrainBuilder.GetGroundY(pos.X, pos.Z)
 	local base = Vector3.new(pos.X, gy, pos.Z)
-	local h = 7.4
+
+	local lampModel = Instance.new("Model")
+	lampModel.Name = "StreetLantern3D"
+	lampModel.Parent = parent
+
+	local ironCol = Color3.fromRGB(44, 48, 52)
+	local brassCol = Color3.fromRGB(198, 162, 76)
+
+	-- Pedestal batu granit bawah + kerah besi tempa
 	makePart({
-		Name = "LanternPost",
-		Size = Vector3.new(0.55, h + 1.0, 0.55),
-		Position = base + Vector3.new(0, h / 2 - 0.5, 0),
-		Color = Color3.fromRGB(82, 64, 48),
-		Material = Enum.Material.Wood,
-		Parent = parent,
+		Name = "LanternStonePlinth",
+		Size = Vector3.new(1.35, 1.15, 1.35),
+		Position = base + Vector3.new(0, 0.35, 0),
+		Color = Color3.fromRGB(156, 158, 162),
+		Material = Enum.Material.Cobblestone,
+		Parent = lampModel,
 	})
 	makePart({
-		Name = "LanternCap",
-		Size = Vector3.new(1.8, 0.4, 1.8),
-		Position = base + Vector3.new(0, h + 0.72, 0),
-		Color = Color3.fromRGB(76, 58, 44),
-		Material = Enum.Material.Wood,
-		Parent = parent,
+		Name = "LanternIronCollar",
+		Size = Vector3.new(0.85, 0.85, 0.85),
+		CFrame = CFrame.new(base + Vector3.new(0, 1.15, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = ironCol,
+		Material = Enum.Material.Metal,
+		Shape = Enum.PartType.Cylinder,
+		Parent = lampModel,
 	})
+	-- Tiang silinder besi tempa meruncing
+	makePart({
+		Name = "LanternIronPoleLower",
+		Size = Vector3.new(3.6, 0.52, 0.52),
+		CFrame = CFrame.new(base + Vector3.new(0, 3.1, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = ironCol,
+		Material = Enum.Material.Metal,
+		Shape = Enum.PartType.Cylinder,
+		Parent = lampModel,
+	})
+	makePart({
+		Name = "LanternIronPoleUpper",
+		Size = Vector3.new(3.8, 0.36, 0.36),
+		CFrame = CFrame.new(base + Vector3.new(0, 6.6, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = ironCol,
+		Material = Enum.Material.Metal,
+		Shape = Enum.PartType.Cylinder,
+		Parent = lampModel,
+	})
+	makePart({
+		Name = "LanternBrassRing",
+		Size = Vector3.new(0.22, 0.62, 0.62),
+		CFrame = CFrame.new(base + Vector3.new(0, 4.9, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = brassCol,
+		Material = Enum.Material.Metal,
+		Shape = Enum.PartType.Cylinder,
+		CanCollide = false,
+		Parent = lampModel,
+	})
+	-- Sangkar kaca lentera klasik + 4 rusuk besi sudut + topi kubah lancip
+	makePart({
+		Name = "LanternCageBase",
+		Size = Vector3.new(1.15, 0.18, 1.15),
+		Position = base + Vector3.new(0, 8.45, 0),
+		Color = ironCol,
+		Material = Enum.Material.Metal,
+		CanCollide = false,
+		Parent = lampModel,
+	})
+	makePart({
+		Name = "LanternGlassHousing",
+		Size = Vector3.new(1.05, 1.35, 1.05),
+		Position = base + Vector3.new(0, 9.18, 0),
+		Color = Color3.fromRGB(246, 236, 204),
+		Material = Enum.Material.Glass,
+		Transparency = 0.42,
+		CanCollide = false,
+		Parent = lampModel,
+	})
+	for _, cx in ipairs({ -0.52, 0.52 }) do
+		for _, cz in ipairs({ -0.52, 0.52 }) do
+			makePart({
+				Name = "LanternCornerBar",
+				Size = Vector3.new(0.09, 1.4, 0.09),
+				Position = base + Vector3.new(cx, 9.18, cz),
+				Color = ironCol,
+				Material = Enum.Material.Metal,
+				CanCollide = false,
+				Parent = lampModel,
+			})
+		end
+	end
+	makeOrganicMesh(
+		lampModel,
+		"LanternDomeRoof",
+		Vector3.new(1.65, 0.62, 1.65),
+		CFrame.new(base + Vector3.new(0, 9.96, 0)),
+		ironCol,
+		Enum.Material.Metal,
+		Enum.MeshType.Sphere
+	)
+	makePart({
+		Name = "LanternSpireFinial",
+		Size = Vector3.new(0.18, 0.48, 0.18),
+		Position = base + Vector3.new(0, 10.35, 0),
+		Color = brassCol,
+		Material = Enum.Material.Metal,
+		CanCollide = false,
+		Parent = lampModel,
+	})
+
 	local orb = makePart({
 		Name = "LanternOrb",
-		Size = Vector3.new(1.25, 0.85, 1.25),
-		Position = base + Vector3.new(0, h + 0.2, 0),
+		Size = Vector3.new(0.58, 0.72, 0.58),
+		Position = base + Vector3.new(0, 9.15, 0),
 		Color = Color3.fromRGB(255, 224, 148),
+		Shape = Enum.PartType.Ball,
 		CanCollide = false,
-		Parent = parent,
+		Parent = lampModel,
 	})
 	local light = Instance.new("PointLight")
 	light.Color = orb.Color
-	light.Brightness = 1.35
-	light.Range = 22
+	light.Brightness = 1.45
+	light.Range = 24
 	light.Shadows = false
 	light.Enabled = false
 	light.Parent = orb
@@ -3082,107 +3173,457 @@ local function buildGreenhouse(parent: Instance, pos: Vector3, labelTitle: strin
 end
 
 local function buildFarmBarn(parent: Instance, pos: Vector3)
+	local gy = TerrainBuilder.GetGroundY(pos.X, pos.Z)
+	local base = Vector3.new(pos.X, gy, pos.Z)
+
 	local barn = Instance.new("Model")
 	barn.Name = "LumbungPertanian"
 	barn.Parent = parent
 
+	local redWood = Color3.fromRGB(168, 66, 54)
+	local creamTrim = Color3.fromRGB(242, 236, 220)
+	local roofSlate = Color3.fromRGB(76, 68, 64)
+
+	-- Pondasi batu kali keliling
+	makePart({
+		Name = "BarnStonePlinth",
+		Size = Vector3.new(19.2, 2.2, 21.4),
+		Position = base + Vector3.new(0, 0.5, 0),
+		Color = Color3.fromRGB(138, 138, 134),
+		Material = Enum.Material.Cobblestone,
+		Parent = barn,
+	})
 	local body = makePart({
 		Name = "BarnBody",
-		Size = Vector3.new(18, 11.5, 20),
-		Position = pos + Vector3.new(0, 5.2, 0),
-		Color = Color3.fromRGB(182, 82, 68),
+		Size = Vector3.new(18.0, 11.4, 20.0),
+		Position = base + Vector3.new(0, 7.1, 0),
+		Color = redWood,
+		Material = Enum.Material.WoodPlanks,
+		Parent = barn,
+	})
+	-- Loteng atas (Gambrel Loft)
+	makePart({
+		Name = "BarnLoftCore",
+		Size = Vector3.new(12.2, 4.8, 19.8),
+		Position = base + Vector3.new(0, 14.8, 0),
+		Color = redWood,
+		Material = Enum.Material.WoodPlanks,
+		Parent = barn,
+	})
+	-- Pilaster sudut kayu putih
+	for _, cx in ipairs({ -8.85, 8.85 }) do
+		for _, cz in ipairs({ -9.85, 9.85 }) do
+			makePart({
+				Name = "BarnCornerTrim",
+				Size = Vector3.new(0.65, 11.6, 0.65),
+				Position = base + Vector3.new(cx, 7.1, cz),
+				Color = creamTrim,
+				Material = Enum.Material.Wood,
+				Parent = barn,
+			})
+		end
+	end
+	-- Pintu Ganda Lumbung dengan silang X putih klasik menghadap Timur (+X ke arah kebun!)
+	for _, dz in ipairs({ -2.4, 2.4 }) do
+		makePart({
+			Name = "BarnDoubleDoor",
+			Size = Vector3.new(0.45, 7.8, 4.4),
+			Position = base + Vector3.new(9.15, 5.4, dz),
+			Color = Color3.fromRGB(142, 54, 44),
+			Material = Enum.Material.WoodPlanks,
+			Parent = barn,
+		})
+		makePart({
+			Name = "DoorFrameBorder",
+			Size = Vector3.new(0.52, 8.1, 0.32),
+			Position = base + Vector3.new(9.2, 5.4, dz + (if dz < 0 then -2.1 else 2.1)),
+			Color = creamTrim,
+			Material = Enum.Material.Wood,
+			CanCollide = false,
+			Parent = barn,
+		})
+		for _, diag in ipairs({ -30, 30 }) do
+			makePart({
+				Name = "DoorCrossBrace",
+				Size = Vector3.new(0.54, 0.28, 8.2),
+				CFrame = CFrame.new(base + Vector3.new(9.22, 5.4, dz)) * CFrame.Angles(math.rad(diag), 0, 0),
+				Color = creamTrim,
+				Material = Enum.Material.Wood,
+				CanCollide = false,
+				Parent = barn,
+			})
+		end
+	end
+	-- Pintu loteng jerami atas + balok kerekan kayu
+	makePart({
+		Name = "HayloftDoor",
+		Size = Vector3.new(0.45, 3.6, 3.4),
+		Position = base + Vector3.new(6.25, 14.6, 0),
+		Color = Color3.fromRGB(124, 48, 38),
 		Material = Enum.Material.WoodPlanks,
 		Parent = barn,
 	})
 	makePart({
-		Name = "BarnRoofL",
-		Size = Vector3.new(12, 1.0, 22),
-		CFrame = CFrame.new(pos + Vector3.new(-4.8, 13.0, 0)) * CFrame.Angles(0, 0, math.rad(28)),
-		Color = Color3.fromRGB(98, 76, 58),
-		Material = Enum.Material.WoodPlanks,
+		Name = "HayloftHoistBeam",
+		Size = Vector3.new(3.6, 0.45, 0.45),
+		Position = base + Vector3.new(7.4, 17.1, 0),
+		Color = Color3.fromRGB(98, 68, 44),
+		Material = Enum.Material.Wood,
 		Parent = barn,
 	})
-	makePart({
-		Name = "BarnRoofR",
-		Size = Vector3.new(12, 1.0, 22),
-		CFrame = CFrame.new(pos + Vector3.new(4.8, 13.0, 0)) * CFrame.Angles(0, 0, math.rad(-28)),
-		Color = Color3.fromRGB(98, 76, 58),
-		Material = Enum.Material.WoodPlanks,
-		Parent = barn,
-	})
-	addBillboard(body, "Lumbung Panen", "Penyimpanan Hasil Ladang", 10.5)
+	-- Atap Gambrel 4-kemiringan khas lumbung Eropa/Amerika realistis
+	for _, sideSign in ipairs({ -1, 1 }) do
+		makePart({
+			Name = "GambrelLowerRoof",
+			Size = Vector3.new(6.2, 0.65, 22.4),
+			CFrame = CFrame.new(base + Vector3.new(sideSign * 8.0, 14.2, 0)) * CFrame.Angles(0, 0, math.rad(-sideSign * 52)),
+			Color = roofSlate,
+			Material = Enum.Material.Slate,
+			Parent = barn,
+		})
+		makePart({
+			Name = "GambrelUpperRoof",
+			Size = Vector3.new(7.4, 0.65, 22.4),
+			CFrame = CFrame.new(base + Vector3.new(sideSign * 3.1, 18.0, 0)) * CFrame.Angles(0, 0, math.rad(-sideSign * 22)),
+			Color = roofSlate,
+			Material = Enum.Material.Slate,
+			Parent = barn,
+		})
+	end
+	addBillboard(body, "Lumbung Panen", "Penyimpanan Hasil Ladang", 12.2)
 end
 
--- Kincir Angin Bukit Utara (otomatis menapak tepat di tinggi terrain bukit -> 0% melayang!)
+-- === KINCIR ANGIN 3D REALISTIS SEGI-DELAPAN BERBALKON & LAYAR KISI-KISI KANVAS (GAMBAR 4!) ===
 local function buildWindmill(parent: Instance, xzPos: Vector3)
 	local gy = TerrainBuilder.GetGroundY(xzPos.X, xzPos.Z)
-	local pos = Vector3.new(xzPos.X, gy - 1.5, xzPos.Z)
+	local base = Vector3.new(xzPos.X, gy - 0.8, xzPos.Z)
 
 	local wm = Instance.new("Model")
 	wm.Name = "KincirAngin"
+	wm:SetAttribute("AssetSlot", "KincirAngin")
+	wm:SetAttribute("SlotCFrame", CFrame.new(Vector3.new(xzPos.X, gy, xzPos.Z)))
+	wm:SetAttribute("SlotSize", Vector3.new(18, 42, 18))
 	wm.Parent = parent
 
+	local stoneCol = Color3.fromRGB(138, 136, 130)
+	local stoneTrimCol = Color3.fromRGB(168, 166, 158)
+	local darkOak = Color3.fromRGB(88, 58, 36)
+	local warmPlaster = Color3.fromRGB(238, 226, 202)
+	local domeCopper = Color3.fromRGB(78, 96, 86)
+	local sailCanvas = Color3.fromRGB(250, 242, 224)
+
+	-- Helper pembuat cincin dinding segi-delapan (Octagonal Masonry / Smock Tower) sehingga 0% kotak kaku!
+	local function buildOctagonSection(secName: string, yBottom: number, height: number, radius: number, mat: Enum.Material, col: Color3, withRibs: boolean)
+		local facetWidth = 2 * radius * math.tan(math.pi / 8) + 0.28
+		local thick = 1.35
+		for s = 0, 7 do
+			local ang = math.rad(s * 45)
+			local cf = CFrame.new(base + Vector3.new(0, yBottom + height * 0.5, 0))
+				* CFrame.Angles(0, ang, 0)
+				* CFrame.new(0, 0, radius - thick * 0.5)
+			makePart({
+				Name = secName .. "_Facet_" .. tostring(s + 1),
+				Size = Vector3.new(facetWidth, height, thick),
+				CFrame = cf,
+				Color = col,
+				Material = mat,
+				Parent = wm,
+			})
+			if withRibs then
+				local ribAng = math.rad(s * 45 + 22.5)
+				local rcf = CFrame.new(base + Vector3.new(0, yBottom + height * 0.5, 0))
+					* CFrame.Angles(0, ribAng, 0)
+					* CFrame.new(0, 0, radius / math.cos(math.pi / 8) - 0.18)
+				makePart({
+					Name = secName .. "_OakRib_" .. tostring(s + 1),
+					Size = Vector3.new(0.58, height + 0.2, 0.58),
+					CFrame = rcf,
+					Color = darkOak,
+					Material = Enum.Material.Wood,
+					Parent = wm,
+				})
+			end
+		end
+	end
+
+	-- 1. Pondasi Batu Kali Segi-Delapan Kokoh + Tangga Batu & Pintu Kayu Lengkung
+	buildOctagonSection("StonePlinth", -1.2, 10.2, 7.8, Enum.Material.Cobblestone, stoneCol, false)
 	makePart({
-		Name = "StoneBase",
-		Size = Vector3.new(13.5, 8, 13.5),
-		Position = pos + Vector3.new(0, 2, 0),
-		Color = Color3.fromRGB(134, 132, 126),
+		Name = "PlinthCornice",
+		Size = Vector3.new(1.1, 16.6, 16.6),
+		CFrame = CFrame.new(base + Vector3.new(0, 9.0, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = stoneTrimCol,
 		Material = Enum.Material.Cobblestone,
+		Shape = Enum.PartType.Cylinder,
 		Parent = wm,
 	})
+	-- Pintu kayu ek lengkung menghadap Selatan (+Z ke arah desa!)
+	for step = 1, 3 do
+		makePart({
+			Name = "MillStep_" .. tostring(step),
+			Size = Vector3.new(4.8, 0.65, 1.4),
+			Position = base + Vector3.new(0, step * 0.55, 7.6 + (4 - step) * 0.9),
+			Color = stoneTrimCol,
+			Material = Enum.Material.Cobblestone,
+			Parent = wm,
+		})
+	end
 	makePart({
-		Name = "Tower",
-		Size = Vector3.new(11, 30, 11),
-		Position = pos + Vector3.new(0, 18, 0),
-		Color = Color3.fromRGB(234, 218, 190),
+		Name = "MillOakDoor",
+		Size = Vector3.new(3.6, 5.8, 0.55),
+		Position = base + Vector3.new(0, 4.6, 7.72),
+		Color = Color3.fromRGB(112, 74, 44),
 		Material = Enum.Material.WoodPlanks,
 		Parent = wm,
 	})
 	makePart({
-		Name = "RoofCap",
-		Size = Vector3.new(12.8, 5, 12.8),
-		Position = pos + Vector3.new(0, 34.5, 0),
-		Color = Color3.fromRGB(132, 94, 66),
-		Material = Enum.Material.WoodPlanks,
-		Parent = wm,
-	})
-
-	local hub = makePart({
-		Name = "BladeHub",
-		Size = Vector3.new(2.6, 2.6, 2.6),
-		Position = pos + Vector3.new(0, 28, 6.4),
-		Color = Color3.fromRGB(112, 76, 48),
+		Name = "MillDoorArch",
+		Size = Vector3.new(0.58, 3.6, 3.6),
+		CFrame = CFrame.new(base + Vector3.new(0, 7.4, 7.72)) * CFrame.Angles(0, math.rad(-90), 0),
+		Color = darkOak,
 		Material = Enum.Material.Wood,
+		Shape = Enum.PartType.Cylinder,
 		Parent = wm,
 	})
 
-	local blades: { { Part: BasePart, Offset: CFrame } } = {}
-	for i = 0, 3 do
-		local angle = math.rad(i * 90)
-		local blade = makePart({
-			Name = "Blade_" .. tostring(i + 1),
-			Size = Vector3.new(2.6, 15.5, 0.35),
-			Color = Color3.fromRGB(246, 236, 210),
-			Material = Enum.Material.WoodPlanks,
+	-- 2. Balkon Panggung Kayu Segi-Delapan Mengelilingi Menara (Millers' Gallery) + 8 Penyangga Miring!
+	makePart({
+		Name = "GalleryDeck",
+		Size = Vector3.new(0.62, 21.6, 21.6),
+		CFrame = CFrame.new(base + Vector3.new(0, 9.55, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = Color3.fromRGB(136, 94, 58),
+		Material = Enum.Material.WoodPlanks,
+		Shape = Enum.PartType.Cylinder,
+		Parent = wm,
+	})
+	local railSpan = 2 * 10.3 * math.tan(math.pi / 8) + 0.2
+	for s = 0, 7 do
+		local ang = math.rad(s * 45)
+		local outCF = CFrame.new(base) * CFrame.Angles(0, ang, 0)
+		-- Balok siku penyangga balkon dari dinding batu
+		makePart({
+			Name = "GalleryBrace_" .. tostring(s + 1),
+			Size = Vector3.new(0.48, 4.8, 0.48),
+			CFrame = outCF * CFrame.new(0, 7.3, 8.8) * CFrame.Angles(math.rad(-36), 0, 0),
+			Color = darkOak,
+			Material = Enum.Material.Wood,
+			Parent = wm,
+		})
+		-- Tiang & pagar pengaman balkon segi-delapan
+		makePart({
+			Name = "GalleryPost_" .. tostring(s + 1),
+			Size = Vector3.new(0.42, 3.0, 0.42),
+			CFrame = CFrame.new(base) * CFrame.Angles(0, ang + math.rad(22.5), 0) * CFrame.new(0, 11.2, 10.4),
+			Color = darkOak,
+			Material = Enum.Material.Wood,
+			Parent = wm,
+		})
+		makePart({
+			Name = "GalleryHandrail_" .. tostring(s + 1),
+			Size = Vector3.new(railSpan, 0.28, 0.32),
+			CFrame = outCF * CFrame.new(0, 12.45, 10.2),
+			Color = darkOak,
+			Material = Enum.Material.Wood,
+			Parent = wm,
+		})
+		makePart({
+			Name = "GalleryMidrail_" .. tostring(s + 1),
+			Size = Vector3.new(railSpan, 0.20, 0.24),
+			CFrame = outCF * CFrame.new(0, 11.1, 10.2),
+			Color = Color3.fromRGB(122, 84, 52),
+			Material = Enum.Material.Wood,
+			Parent = wm,
+		})
+	end
+
+	-- 3. Menara Segi-Delapan Meruncing 3 Tingkat (Tapered Smock Tower: radius 6.3 -> 5.4 -> 4.5) + Sabuk Kayu & Jendela Hangat!
+	buildOctagonSection("TowerTier1", 9.7, 7.6, 6.3, Enum.Material.SmoothPlastic, warmPlaster, true)
+	buildOctagonSection("TowerTier2", 17.1, 7.4, 5.45, Enum.Material.SmoothPlastic, warmPlaster, true)
+	buildOctagonSection("TowerTier3", 24.3, 6.8, 4.65, Enum.Material.SmoothPlastic, warmPlaster, true)
+
+	for idx, tierInfo in ipairs({ { 17.2, 12.9 }, { 24.4, 11.2 }, { 31.0, 9.8 } }) do
+		makePart({
+			Name = "TowerBeltRing_" .. tostring(idx),
+			Size = Vector3.new(0.65, tierInfo[2], tierInfo[2]),
+			CFrame = CFrame.new(base + Vector3.new(0, tierInfo[1], 0)) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = darkOak,
+			Material = Enum.Material.Wood,
+			Shape = Enum.PartType.Cylinder,
+			Parent = wm,
+		})
+	end
+
+	-- Jendela berbingkai kayu bercahaya hangat di 4 penjuru menara
+	for _, wSpec in ipairs({ { 0, 13.8, 6.28 }, { 90, 20.6, 5.42 }, { 180, 20.6, 5.42 }, { 270, 13.8, 6.28 }, { 0, 27.2, 4.62 } }) do
+		local wcf = CFrame.new(base + Vector3.new(0, wSpec[2], 0))
+			* CFrame.Angles(0, math.rad(wSpec[1]), 0)
+			* CFrame.new(0, 0, wSpec[3])
+		makePart({
+			Name = "MillWindowFrame",
+			Size = Vector3.new(2.2, 3.0, 0.36),
+			CFrame = wcf,
+			Color = darkOak,
+			Material = Enum.Material.Wood,
+			Parent = wm,
+		})
+		makePart({
+			Name = "MillWindowGlow",
+			Size = Vector3.new(1.6, 2.4, 0.42),
+			CFrame = wcf,
+			Color = Color3.fromRGB(255, 226, 152),
+			Material = Enum.Material.Neon,
 			CanCollide = false,
 			Parent = wm,
 		})
-		local offset = CFrame.Angles(0, 0, angle) * CFrame.new(0, 8.2, 0.4)
-		blade.CFrame = hub.CFrame * offset
-		table.insert(blades, { Part = blade, Offset = offset })
+	end
+
+	-- 4. Atap Kubah Kayu & Tembaga 3D (Domed Cap) + Penunjuk Arah Angin + Ekor Penyeimbang Belakang
+	makePart({
+		Name = "CapEavesRing",
+		Size = Vector3.new(0.85, 11.2, 11.2),
+		CFrame = CFrame.new(base + Vector3.new(0, 31.4, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = darkOak,
+		Material = Enum.Material.Wood,
+		Shape = Enum.PartType.Cylinder,
+		Parent = wm,
+	})
+	makeOrganicMesh(
+		wm,
+		"WindmillDomeCap",
+		Vector3.new(10.6, 7.6, 10.6),
+		CFrame.new(base + Vector3.new(0, 33.4, 0)),
+		domeCopper,
+		Enum.Material.Slate,
+		Enum.MeshType.Sphere
+	)
+	makeOrganicMesh(
+		wm,
+		"WindmillUpperCap",
+		Vector3.new(5.2, 4.2, 5.2),
+		CFrame.new(base + Vector3.new(0, 36.6, 0)),
+		Color3.fromRGB(92, 112, 100),
+		Enum.Material.Slate,
+		Enum.MeshType.Sphere
+	)
+	makePart({
+		Name = "WeathervaneSpire",
+		Size = Vector3.new(3.4, 0.22, 0.22),
+		CFrame = CFrame.new(base + Vector3.new(0, 39.2, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = Color3.fromRGB(214, 178, 86),
+		Material = Enum.Material.Metal,
+		Shape = Enum.PartType.Cylinder,
+		CanCollide = false,
+		Parent = wm,
+	})
+	-- Ekor kayu penyeimbang arah angin di sisi belakang kubah (-Z)
+	makePart({
+		Name = "RearTailpole",
+		Size = Vector3.new(0.55, 0.55, 12.5),
+		CFrame = CFrame.new(base + Vector3.new(0, 29.2, -9.2)) * CFrame.Angles(math.rad(26), 0, 0),
+		Color = darkOak,
+		Material = Enum.Material.Wood,
+		CanCollide = false,
+		Parent = wm,
+	})
+
+	-- 5. Poros Besi & 4 Bilah Layar Kisi-Kisi Kayu + Kain Kanvas Realistis Berputar Halus!
+	makePart({
+		Name = "WindshaftNeck",
+		Size = Vector3.new(4.8, 1.55, 1.55),
+		CFrame = CFrame.new(base + Vector3.new(0, 32.2, 4.8)) * CFrame.Angles(0, math.rad(-90), 0),
+		Color = darkOak,
+		Material = Enum.Material.Wood,
+		Shape = Enum.PartType.Cylinder,
+		Parent = wm,
+	})
+	local hub = makePart({
+		Name = "BladeHub",
+		Size = Vector3.new(2.2, 2.5, 2.5),
+		CFrame = CFrame.new(base + Vector3.new(0, 32.2, 7.2)) * CFrame.Angles(0, math.rad(-90), 0),
+		Color = Color3.fromRGB(54, 56, 60),
+		Material = Enum.Material.Metal,
+		Shape = Enum.PartType.Cylinder,
+		Parent = wm,
+	})
+
+	local rotorParts: { { Part: BasePart, Offset: CFrame } } = {}
+	local function addRotorPart(pName: string, sz: Vector3, col: Color3, mat: Enum.Material, relOffset: CFrame)
+		local p = makePart({
+			Name = pName,
+			Size = sz,
+			CFrame = hub.CFrame * relOffset,
+			Color = col,
+			Material = mat,
+			CanCollide = false,
+			Parent = wm,
+		})
+		table.insert(rotorParts, { Part = p, Offset = relOffset })
+	end
+
+	-- Poros kubah depan besi (Nosecone)
+	local nose = makeOrganicMesh(
+		wm,
+		"RotorNoseCone",
+		Vector3.new(1.8, 2.1, 2.1),
+		hub.CFrame * CFrame.new(1.1, 0, 0),
+		Color3.fromRGB(68, 72, 76),
+		Enum.Material.Metal,
+		Enum.MeshType.Sphere
+	)
+	table.insert(rotorParts, { Part = nose, Offset = CFrame.new(1.1, 0, 0) })
+
+	-- 4 Bilah Layar (perhatikan sumbu putar hub telah diputar Y+90, sehingga bidang putar bilah berada di bidang Y-Z lokal hub!)
+	for i = 0, 3 do
+		local baseSpin = CFrame.Angles(math.rad(i * 90), 0, 0)
+		local sailCant = CFrame.Angles(0, math.rad(11), 0)
+		-- Batang utama kayu ek tebal sepanjang 16.4 stud
+		addRotorPart(
+			"SailMainSpar_" .. tostring(i + 1),
+			Vector3.new(0.48, 16.4, 0.48),
+			darkOak,
+			Enum.Material.Wood,
+			baseSpin * CFrame.new(0.2, 8.6, 0)
+		)
+		-- Bingkai kayu tepi luar kisi-kisi
+		addRotorPart(
+			"SailOuterHem_" .. tostring(i + 1),
+			Vector3.new(0.22, 13.4, 0.22),
+			Color3.fromRGB(116, 78, 48),
+			Enum.Material.Wood,
+			baseSpin * sailCant * CFrame.new(0.24, 10.1, 2.55)
+		)
+		-- Kain layar kanvas krem terkembang angin
+		addRotorPart(
+			"SailCanvas_" .. tostring(i + 1),
+			Vector3.new(0.08, 12.8, 2.18),
+			sailCanvas,
+			Enum.Material.Fabric,
+			baseSpin * sailCant * CFrame.new(0.18, 10.1, 1.32)
+		)
+		-- 7 Palang kisi-kisi kayu melintang di atas kain layar!
+		for r = 0, 6 do
+			local ry = 3.7 + r * 2.12
+			addRotorPart(
+				"SailLatticeRung_" .. tostring(i + 1) .. "_" .. tostring(r + 1),
+				Vector3.new(0.20, 0.20, 2.55),
+				Color3.fromRGB(118, 80, 48),
+				Enum.Material.Wood,
+				baseSpin * sailCant * CFrame.new(0.26, ry, 1.28)
+			)
+		end
 	end
 
 	local accum = 0
 	RunService.Heartbeat:Connect(function(dt)
 		accum += dt
-		if accum < 0.06 then
+		if accum < 0.04 then
 			return
 		end
 		local stepDt = accum
 		accum = 0
 		if hub.Parent then
-			hub.CFrame = hub.CFrame * CFrame.Angles(0, 0, stepDt * 0.45)
-			for _, item in ipairs(blades) do
+			hub.CFrame = hub.CFrame * CFrame.Angles(stepDt * 0.48, 0, 0)
+			for _, item in ipairs(rotorParts) do
 				item.Part.CFrame = hub.CFrame * item.Offset
 			end
 		end
@@ -3416,28 +3857,31 @@ local function buildWindingForestAndMountainRoads(parent: Instance)
 	end
 end
 
--- === ZONA NASKAH PERTAMA: LAHAN PENELITIAN KAMPUS & JALAN PULANG HUJAN BERKABUT (TERPISAH JAUH DI Z = 1835..2075) ===
+-- === ZONA NASKAH PERTAMA: LAHAN PENELITIAN KAMPUS & JALAN PULANG HUJAN BERKABUT (JARAK PAPAN KE KABUT JAUH ~245 STUD!) ===
 local function buildResearchPrologueZone(parent: Instance)
 	local zone = Instance.new("Folder")
 	zone.Name = "ZonaNaskahPertama_LahanPenelitian"
 	zone.Parent = parent
 
-	-- 1. Jalan Pulang Hujan Berkabut (Z = 1835..1934) dengan pagar kayu & genangan air hujan!
+	-- 1. Jalan Pulang Hujan Berkabut Panjang (Z = 1752..2040, panjang ~288 stud!) dengan pagar kayu, lentera, & genangan air hujan!
 	makePart({
 		Name = "RainyReturnRoad",
-		Size = Vector3.new(16, 2.8, 102),
-		Position = Vector3.new(0, -1.14, 1885),
+		Size = Vector3.new(16, 2.8, 290),
+		Position = Vector3.new(0, -1.14, 1896),
 		Color = Color3.fromRGB(118, 98, 76),
 		Material = Enum.Material.Mud,
 		Parent = zone,
 	})
-	buildFenceSegment(zone, Vector3.new(-10, 0, 1844), Vector3.new(-10, 0, 1930))
-	buildFenceSegment(zone, Vector3.new(10, 0, 1844), Vector3.new(10, 0, 1930))
+	buildFenceSegment(zone, Vector3.new(-10, 0, 1758), Vector3.new(-10, 0, 2036))
+	buildFenceSegment(zone, Vector3.new(10, 0, 1758), Vector3.new(10, 0, 2036))
 
 	local puddleCoords = {
-		{ Vector3.new(-2.8, 0.28, 1862), Vector3.new(4.2, 0.05, 6.5) },
-		{ Vector3.new(3.0, 0.28, 1886), Vector3.new(3.8, 0.05, 5.2) },
-		{ Vector3.new(-1.5, 0.28, 1910), Vector3.new(5.0, 0.05, 4.8) },
+		{ Vector3.new(-2.6, 0.28, 1790), Vector3.new(4.4, 0.05, 6.5) },
+		{ Vector3.new(2.8, 0.28, 1832), Vector3.new(3.8, 0.05, 5.4) },
+		{ Vector3.new(-2.2, 0.28, 1876), Vector3.new(4.8, 0.05, 5.6) },
+		{ Vector3.new(3.0, 0.28, 1922), Vector3.new(3.8, 0.05, 5.2) },
+		{ Vector3.new(-1.8, 0.28, 1968), Vector3.new(5.0, 0.05, 4.8) },
+		{ Vector3.new(2.4, 0.28, 2008), Vector3.new(4.0, 0.05, 4.6) },
 	}
 	for i, pd in ipairs(puddleCoords) do
 		makePart({
@@ -3452,43 +3896,50 @@ local function buildResearchPrologueZone(parent: Instance)
 		})
 	end
 
-	-- Batas Kabut Alami TANPA Portal (masuk kabut di Z <= 1868 langsung loadscreen -> bangun di depan kabut hutan Z = 958!)
+	-- Lentera besi tempa sepanjang Jalan Pulang yang panjang
+	for _, lz in ipairs({ 1815, 1880, 1945, 2005 }) do
+		local sideX = if (lz % 130) == 0 then -12.2 else 12.2
+		buildLantern(zone, Vector3.new(sideX, 0, lz))
+	end
+
+	-- Batas Kabut Alami JAUH di ujung utara Jalan Pulang (Z = 1775 — berjarak ~243 stud dari Papan "Jalan Pulang" di Z = 2018!)
 	local mistZoneAnchor = makePart({
 		Name = "NaturalMistBoundary",
-		Size = Vector3.new(30, 8, 22),
-		Position = Vector3.new(0, 3.6, 1860),
+		Size = Vector3.new(32, 9, 24),
+		Position = Vector3.new(0, 3.8, 1775),
 		Transparency = 1,
 		CanCollide = false,
 		Parent = zone,
 	})
 	local mistEmitter = Instance.new("ParticleEmitter")
 	mistEmitter.Color = ColorSequence.new(Color3.fromRGB(224, 238, 246))
-	mistEmitter.Size = NumberSequence.new(5.5, 11.0)
+	mistEmitter.Size = NumberSequence.new(6.0, 11.5)
 	mistEmitter.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.62),
-		NumberSequenceKeypoint.new(0.5, 0.42),
+		NumberSequenceKeypoint.new(0, 0.58),
+		NumberSequenceKeypoint.new(0.5, 0.38),
 		NumberSequenceKeypoint.new(1, 1),
 	})
 	mistEmitter.Lifetime = NumberRange.new(2.5, 4.2)
-	mistEmitter.Rate = 18
+	mistEmitter.Rate = 20
 	mistEmitter.Speed = NumberRange.new(0.8, 1.8)
 	mistEmitter.Parent = mistZoneAnchor
 
-	buildRoadSign(zone, Vector3.new(-17.5, 0, 1914), "Jalan Pulang", "Arah Keluar Kebun", Color3.fromRGB(86, 68, 52), Vector3.new(0, 0, 1948))
+	-- Papan Jalan Pulang dekat pintu keluar Kebun Riset (Z = 2018 -> jarak ke kabut Z = 1775 jauh & dramatis!)
+	buildRoadSign(zone, Vector3.new(-17.5, 0, 2018), "Jalan Pulang", "Arah Keluar Kebun", Color3.fromRGB(86, 68, 52), Vector3.new(0, 0, 2052))
 
-	-- 2. Halaman & Pagar Lahan Penelitian Kampus
-	buildFenceSegment(zone, Vector3.new(-52, 0, 1934), Vector3.new(-11, 0, 1934))
-	buildFenceSegment(zone, Vector3.new(11, 0, 1934), Vector3.new(64, 0, 1934))
-	buildFenceSegment(zone, Vector3.new(-52, 0, 2058), Vector3.new(64, 0, 2058))
-	buildFenceSegment(zone, Vector3.new(-52, 0, 1934), Vector3.new(-52, 0, 2058))
-	buildFenceSegment(zone, Vector3.new(64, 0, 1934), Vector3.new(64, 0, 2058))
+	-- 2. Halaman & Pagar Lahan Penelitian Kampus (Z = 2040..2164)
+	buildFenceSegment(zone, Vector3.new(-52, 0, 2040), Vector3.new(-11, 0, 2040))
+	buildFenceSegment(zone, Vector3.new(11, 0, 2040), Vector3.new(64, 0, 2040))
+	buildFenceSegment(zone, Vector3.new(-52, 0, 2164), Vector3.new(64, 0, 2164))
+	buildFenceSegment(zone, Vector3.new(-52, 0, 2040), Vector3.new(-52, 0, 2164))
+	buildFenceSegment(zone, Vector3.new(64, 0, 2040), Vector3.new(64, 0, 2164))
 
-	local gateGY = TerrainBuilder.GetGroundY(0, 1934)
+	local gateGY = TerrainBuilder.GetGroundY(0, 2040)
 	for _, gx in ipairs({ -11, 11 }) do
 		makePart({
 			Name = "ResearchGatePost",
 			Size = Vector3.new(1.3, 15.6, 1.3),
-			Position = Vector3.new(gx, gateGY + 7.2, 1934),
+			Position = Vector3.new(gx, gateGY + 7.2, 2040),
 			Color = Color3.fromRGB(118, 86, 56),
 			Material = Enum.Material.Wood,
 			Parent = zone,
@@ -3497,7 +3948,7 @@ local function buildResearchPrologueZone(parent: Instance)
 	local rBeam = makePart({
 		Name = "ResearchGateBeam",
 		Size = Vector3.new(24.5, 3.6, 1.15),
-		Position = Vector3.new(0, gateGY + 14.2, 1934),
+		Position = Vector3.new(0, gateGY + 14.2, 2040),
 		Color = Color3.fromRGB(78, 92, 72),
 		Material = Enum.Material.WoodPlanks,
 		Parent = zone,
@@ -3505,22 +3956,22 @@ local function buildResearchPrologueZone(parent: Instance)
 	makePart({
 		Name = "ResearchGateCap",
 		Size = Vector3.new(25.4, 0.45, 1.85),
-		Position = Vector3.new(0, gateGY + 16.2, 1934),
+		Position = Vector3.new(0, gateGY + 16.2, 2040),
 		Color = Color3.fromRGB(64, 76, 58),
 		Material = Enum.Material.Wood,
 		Parent = zone,
 	})
 	addCarvedSign(rBeam, "Kebun Riset Fakultas", "Lahan Uji Pertanian Lapangan")
 
-	buildGreenhouse(zone, Vector3.new(43, 0, 2026), "Rumah Kaca Riset", -1)
+	buildGreenhouse(zone, Vector3.new(43, 0, 2132), "Rumah Kaca Riset", -1)
 
 	local researchBeds = {
-		{ Vector3.new(-26, 0, 1966), "Jagung", "Petak Uji A1", "Jagung Manis" },
-		{ Vector3.new(-26, 0, 1994), "Kubis", "Petak Uji A2", "Kubis Organik" },
-		{ Vector3.new(-26, 0, 2022), "Kubis", "Petak Uji A3", "Sawi & Bayam" },
-		{ Vector3.new(2, 0, 1966), "Kubis", "Petak Uji B1", "Kontrol Hama" },
-		{ Vector3.new(2, 0, 1994), "Jagung", "Petak Uji B2", "Pupuk Kompos" },
-		{ Vector3.new(28, 0, 1968), "Kubis", "Petak Uji C1", "Uji Kelembapan" },
+		{ Vector3.new(-26, 0, 2072), "Jagung", "Petak Uji A1", "Jagung Manis" },
+		{ Vector3.new(-26, 0, 2100), "Kubis", "Petak Uji A2", "Kubis Organik" },
+		{ Vector3.new(-26, 0, 2128), "Kubis", "Petak Uji A3", "Sawi & Bayam" },
+		{ Vector3.new(2, 0, 2072), "Kubis", "Petak Uji B1", "Kontrol Hama" },
+		{ Vector3.new(2, 0, 2100), "Jagung", "Petak Uji B2", "Pupuk Kompos" },
+		{ Vector3.new(28, 0, 2074), "Kubis", "Petak Uji C1", "Uji Kelembapan" },
 	}
 	for idx, bed in ipairs(researchBeds) do
 		local rawPos = bed[1]
@@ -3571,8 +4022,8 @@ local function buildResearchPrologueZone(parent: Instance)
 		end
 	end
 
-	local deskGY = TerrainBuilder.GetGroundY(0, 2028)
-	local deskPos = Vector3.new(0, deskGY, 2028)
+	local deskGY = TerrainBuilder.GetGroundY(0, 2134)
+	local deskPos = Vector3.new(0, deskGY, 2134)
 	makePart({
 		Name = "ResearchShelterFloor",
 		Size = Vector3.new(14, 1.2, 12),
@@ -3648,11 +4099,11 @@ local function buildResearchPrologueZone(parent: Instance)
 	deskPrompt.Parent = deskTop
 	interactivePrompts.ResearchDesk = deskPrompt
 
-	local hendraGY = TerrainBuilder.GetGroundY(9.5, 2024)
+	local hendraGY = TerrainBuilder.GetGroundY(9.5, 2130)
 	addDialogNPC(
 		zone,
-		Vector3.new(9.5, hendraGY + 0.1, 2024),
-		Vector3.new(0, hendraGY + 0.1, 2014),
+		Vector3.new(9.5, hendraGY + 0.1, 2130),
+		Vector3.new(0, hendraGY + 0.1, 2120),
 		Color3.fromRGB(232, 236, 242),
 		Color3.fromRGB(52, 58, 68),
 		nil,
@@ -3660,21 +4111,28 @@ local function buildResearchPrologueZone(parent: Instance)
 		"Dosen Pembimbing",
 		{
 			"Bagus sekali hasil pengamatan petak jagung, kubis, dan kelembapan tanah sore ini. Catatanmu rapi sekali.",
-			"Langit mulai gelap dan kabut hujan turun cepat di jalan keluar arah utara. Bereskan catatanmu di meja, lalu pulanglah hati-hati ya.",
+			"Langit mulai gelap dan kabut hujan turun cepat jauh di ujung jalan keluar arah utara. Bereskan catatanmu di meja, lalu pulanglah hati-hati ya.",
 		}
 	)
 
+	-- Pepohonan 3D realistis berjajar mengapit sepanjang Jalan Pulang 265 stud & sekeliling Kebun Riset!
 	local researchTrees = {
-		{ Vector3.new(-68, 0, 1944), 1.5, "Oak" },
-		{ Vector3.new(-74, 0, 2005), 1.65, "Oak" },
-		{ Vector3.new(-66, 0, 2068), 1.55, "Pine" },
-		{ Vector3.new(78, 0, 1948), 1.5, "Oak" },
-		{ Vector3.new(84, 0, 2018), 1.7, "Oak" },
-		{ Vector3.new(78, 0, 2070), 1.6, "Pine" },
-		{ Vector3.new(-28, 0, 1864), 1.55, "Oak" },
-		{ Vector3.new(28, 0, 1870), 1.6, "Oak" },
-		{ Vector3.new(-30, 0, 1906), 1.45, "Pine" },
-		{ Vector3.new(30, 0, 1912), 1.5, "Oak" },
+		{ Vector3.new(-68, 0, 2050), 1.5, "Oak" },
+		{ Vector3.new(-74, 0, 2110), 1.65, "Oak" },
+		{ Vector3.new(-66, 0, 2174), 1.55, "Pine" },
+		{ Vector3.new(78, 0, 2054), 1.5, "Oak" },
+		{ Vector3.new(84, 0, 2124), 1.7, "Oak" },
+		{ Vector3.new(78, 0, 2176), 1.6, "Pine" },
+		{ Vector3.new(-28, 0, 1776), 1.6, "Oak" },
+		{ Vector3.new(28, 0, 1782), 1.65, "Pine" },
+		{ Vector3.new(-32, 0, 1824), 1.55, "Pine" },
+		{ Vector3.new(30, 0, 1834), 1.55, "Oak" },
+		{ Vector3.new(-28, 0, 1876), 1.6, "Oak" },
+		{ Vector3.new(32, 0, 1886), 1.5, "Pine" },
+		{ Vector3.new(-30, 0, 1932), 1.55, "Pine" },
+		{ Vector3.new(28, 0, 1942), 1.6, "Oak" },
+		{ Vector3.new(-30, 0, 1988), 1.5, "Oak" },
+		{ Vector3.new(30, 0, 1996), 1.55, "Pine" },
 	}
 	for _, rt in ipairs(researchTrees) do
 		buildRealisticTree(zone, rt[1], rt[2], rt[3])
@@ -4294,7 +4752,7 @@ function GhibliMapBuilder.Build()
 	local spawnLoc = Instance.new("SpawnLocation")
 	spawnLoc.Name = "SpawnLahanPenelitian"
 	spawnLoc.Size = Vector3.new(8, 0.5, 8)
-	spawnLoc.CFrame = CFrame.lookAt(Vector3.new(0, 0.55, 2006), Vector3.new(0, 0.55, 1960))
+	spawnLoc.CFrame = CFrame.lookAt(Vector3.new(0, 0.55, 2112), Vector3.new(0, 0.55, 2065))
 	spawnLoc.Anchored = true
 	spawnLoc.CanCollide = false
 	spawnLoc.Transparency = 1
@@ -4313,11 +4771,11 @@ function GhibliMapBuilder.Build()
 		{ "BatasTimur", Vector3.new(1920, 130, -266), Vector3.new(18, 340, 2530) },
 		{ "BatasBarat", Vector3.new(-1920, 130, -266), Vector3.new(18, 340, 2530) },
 		{ "BatasSelatanHutan", Vector3.new(0, 130, 988), Vector3.new(3860, 340, 18) },
-		-- Batas pelindung Zona Penelitian Kampus (Z = 1840..2150) agar tidak jatuh atau keluar batas kabut!
-		{ "BatasRisetUtara", Vector3.new(0, 80, 1840), Vector3.new(440, 220, 14) },
-		{ "BatasRisetSelatan", Vector3.new(0, 80, 2150), Vector3.new(440, 220, 14) },
-		{ "BatasRisetTimur", Vector3.new(215, 80, 1995), Vector3.new(14, 220, 325) },
-		{ "BatasRisetBarat", Vector3.new(-215, 80, 1995), Vector3.new(14, 220, 325) },
+		-- Batas pelindung Zona Penelitian Kampus & Jalan Pulang Panjang (Z = 1750..2235)
+		{ "BatasRisetUtara", Vector3.new(0, 80, 1750), Vector3.new(440, 220, 14) },
+		{ "BatasRisetSelatan", Vector3.new(0, 80, 2235), Vector3.new(440, 220, 14) },
+		{ "BatasRisetTimur", Vector3.new(215, 80, 1992), Vector3.new(14, 220, 500) },
+		{ "BatasRisetBarat", Vector3.new(-215, 80, 1992), Vector3.new(14, 220, 500) },
 	}
 	for _, bw in ipairs(boundaryWalls) do
 		makePart({
@@ -4454,44 +4912,384 @@ function GhibliMapBuilder.Build()
 		Parent = roadsFolder,
 	})
 
-	-- Air Mancur Alun-alun
-	makePart({
-		Name = "FountainBase",
-		Size = Vector3.new(2.2, 12, 12),
-		CFrame = CFrame.new(0, 1.0, -10) * CFrame.Angles(0, 0, math.rad(90)),
-		Color = Color3.fromRGB(186, 184, 178),
-		Material = Enum.Material.Cobblestone,
-		Shape = Enum.PartType.Cylinder,
-		Parent = root,
-	})
-	local fountainWater = makePart({
-		Name = "FountainWater",
-		Size = Vector3.new(1.6, 10.2, 10.2),
-		CFrame = CFrame.new(0, 1.38, -10) * CFrame.Angles(0, 0, math.rad(90)),
-		Color = Color3.fromRGB(108, 198, 224),
-		Material = Enum.Material.SmoothPlastic,
-		Transparency = 0.3,
-		Shape = Enum.PartType.Cylinder,
-		Parent = root,
-	})
-	makePart({
-		Name = "FountainSpout",
-		Size = Vector3.new(4.4, 2.4, 2.4),
-		CFrame = CFrame.new(0, 2.8, -10) * CFrame.Angles(0, 0, math.rad(90)),
-		Color = Color3.fromRGB(196, 194, 188),
-		Material = Enum.Material.Cobblestone,
-		Shape = Enum.PartType.Cylinder,
-		Parent = root,
-	})
-	local splash = Instance.new("ParticleEmitter")
-	splash.Color = ColorSequence.new(Color3.fromRGB(220, 246, 255))
-	splash.Size = NumberSequence.new(0.45, 0.1)
-	splash.Lifetime = NumberRange.new(0.8, 1.2)
-	splash.Rate = 10
-	splash.Speed = NumberRange.new(4, 7)
-	splash.SpreadAngle = Vector2.new(35, 35)
-	splash.Acceleration = Vector3.new(0, -14, 0)
-	splash.Parent = fountainWater
+	-- === AIR MANCUR 3D REALISTIS TIGA TINGKAT PAHAT BATU & MARMER + PANCUTAN AIR LENGKUNG (GAMBAR 5!) ===
+	do
+		local fCenter = Vector3.new(0, 0.44, -10)
+		local fountain = Instance.new("Model")
+		fountain.Name = "AirMancurAlunAlun3D"
+		fountain:SetAttribute("AssetSlot", "AirMancur")
+		fountain:SetAttribute("SlotCFrame", CFrame.new(fCenter))
+		fountain:SetAttribute("SlotSize", Vector3.new(14.5, 9.6, 14.5))
+		fountain.Parent = root
+
+		local marbleLight = Color3.fromRGB(224, 222, 216)
+		local stoneCarved = Color3.fromRGB(194, 192, 184)
+		local stoneDark = Color3.fromRGB(156, 158, 154)
+		local bronzeSpout = Color3.fromRGB(168, 134, 72)
+
+		-- 1. Undakan Plinth Batu Melingkar & Dasar Mosaik Kolam Bawah
+		makePart({
+			Name = "FountainOuterStep",
+			Size = Vector3.new(0.42, 15.2, 15.2),
+			CFrame = CFrame.new(fCenter + Vector3.new(0, 0.16, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = stoneDark,
+			Material = Enum.Material.Cobblestone,
+			Shape = Enum.PartType.Cylinder,
+			Parent = fountain,
+		})
+		makePart({
+			Name = "FountainPoolMosaicFloor",
+			Size = Vector3.new(0.36, 11.4, 11.4),
+			CFrame = CFrame.new(fCenter + Vector3.new(0, 0.34, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = Color3.fromRGB(96, 128, 138),
+			Material = Enum.Material.Slate,
+			Shape = Enum.PartType.Cylinder,
+			Parent = fountain,
+		})
+
+		-- 2. Dinding Kolam Berongga 16-Segmen + Bibir Dudukan Marmer Pahat (agar air kolam & 4 ikan Koi di Y=1.22 terlihat jernih!)
+		local wallSides = 16
+		local wallRad = 6.15
+		local segLen = 2 * wallRad * math.tan(math.pi / wallSides) + 0.22
+		for s = 0, wallSides - 1 do
+			local ang = math.rad(s * (360 / wallSides))
+			local rcf = CFrame.new(fCenter) * CFrame.Angles(0, ang, 0)
+			makePart({
+				Name = "BasinWall_" .. tostring(s + 1),
+				Size = Vector3.new(segLen, 1.48, 0.92),
+				CFrame = rcf * CFrame.new(0, 0.92, wallRad),
+				Color = stoneCarved,
+				Material = Enum.Material.Cobblestone,
+				Parent = fountain,
+			})
+			makePart({
+				Name = "BasinMarbleLip_" .. tostring(s + 1),
+				Size = Vector3.new(segLen + 0.18, 0.32, 1.32),
+				CFrame = rcf * CFrame.new(0, 1.72, wallRad + 0.04),
+				Color = marbleLight,
+				Material = Enum.Material.Marble,
+				Parent = fountain,
+			})
+		end
+		-- 4 Pilar Ornamen Sudut Kolam
+		for q = 0, 3 do
+			local qcf = CFrame.new(fCenter) * CFrame.Angles(0, math.rad(q * 90 + 45), 0) * CFrame.new(0, 1.15, wallRad + 0.15)
+			makePart({
+				Name = "CornerPedestal_" .. tostring(q + 1),
+				Size = Vector3.new(1.35, 1.85, 1.35),
+				CFrame = qcf,
+				Color = marbleLight,
+				Material = Enum.Material.Marble,
+				Parent = fountain,
+			})
+			makeOrganicMesh(
+				fountain,
+				"CornerUrnOrb_" .. tostring(q + 1),
+				Vector3.new(0.82, 0.82, 0.82),
+				qcf * CFrame.new(0, 1.18, 0),
+				bronzeSpout,
+				Enum.Material.Metal,
+				Enum.MeshType.Sphere
+			)
+		end
+
+		-- Permukaan Air Kolam Jernih Berkilau (pas di atas Koi Alun-alun Y=1.22 -> top air di Y=1.48)
+		local fountainWater = makePart({
+			Name = "FountainWater",
+			Size = Vector3.new(0.95, 11.2, 11.2),
+			CFrame = CFrame.new(fCenter + Vector3.new(0, 0.98, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = Color3.fromRGB(82, 192, 224),
+			Material = Enum.Material.Glass,
+			Transparency = 0.38,
+			CanCollide = false,
+			Shape = Enum.PartType.Cylinder,
+			Parent = fountain,
+		})
+		local uwLight = Instance.new("PointLight")
+		uwLight.Color = Color3.fromRGB(164, 234, 255)
+		uwLight.Brightness = 1.25
+		uwLight.Range = 20
+		uwLight.Shadows = false
+		uwLight.Parent = fountainWater
+
+		-- 3. Pilar Marmer Tengah Berukir + 4 Pancuran Perunggu Melengkung ke Kolam Koi!
+		makePart({
+			Name = "CentralPlinth",
+			Size = Vector3.new(2.2, 3.2, 3.2),
+			CFrame = CFrame.new(fCenter + Vector3.new(0, 1.3, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = stoneCarved,
+			Material = Enum.Material.Marble,
+			Shape = Enum.PartType.Cylinder,
+			Parent = fountain,
+		})
+		local lowerColumn = makePart({
+			Name = "LowerMarbleColumn",
+			Size = Vector3.new(2.6, 2.0, 2.0),
+			CFrame = CFrame.new(fCenter + Vector3.new(0, 2.9, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = marbleLight,
+			Material = Enum.Material.Marble,
+			Shape = Enum.PartType.Cylinder,
+			Parent = fountain,
+		})
+
+		local waterBeamSeq = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(228, 250, 255)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(142, 224, 248)),
+		})
+
+		local function addWaterStreamBeam(bName: string, p0: Vector3, p1: Vector3, dir0: Vector3, curve0: number, w0: number, w1: number)
+			local a0 = Instance.new("Attachment")
+			a0.Position = fCenter + p0 - lowerColumn.Position
+			a0.CFrame = CFrame.lookAt(a0.Position, a0.Position + dir0)
+			a0.Parent = lowerColumn
+
+			local a1 = Instance.new("Attachment")
+			a1.Position = fCenter + p1 - lowerColumn.Position
+			a1.Parent = lowerColumn
+
+			local bm = Instance.new("Beam")
+			bm.Name = bName
+			bm.Attachment0 = a0
+			bm.Attachment1 = a1
+			bm.Color = waterBeamSeq
+			bm.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.18),
+				NumberSequenceKeypoint.new(0.7, 0.28),
+				NumberSequenceKeypoint.new(1, 0.52),
+			})
+			bm.Width0 = w0
+			bm.Width1 = w1
+			bm.CurveSize0 = curve0
+			bm.CurveSize1 = 0
+			bm.Segments = 14
+			bm.FaceCamera = true
+			bm.LightEmission = 0.25
+			bm.Parent = fountain
+		end
+
+		for j = 0, 3 do
+			local ang = math.rad(j * 90)
+			local dir = Vector3.new(math.cos(ang), 0, math.sin(ang))
+			makeOrganicMesh(
+				fountain,
+				"BronzeSpoutNozzle_" .. tostring(j + 1),
+				Vector3.new(0.55, 0.48, 0.78),
+				CFrame.lookAt(fCenter + dir * 1.55 + Vector3.new(0, 1.95, 0), fCenter + dir * 3.0 + Vector3.new(0, 1.95, 0)),
+				bronzeSpout,
+				Enum.Material.Metal,
+				Enum.MeshType.Sphere
+			)
+			-- Pancutan air melengkung parabolik dari mulut pancuran perunggu ke kolam!
+			addWaterStreamBeam(
+				"LowerArcJet_" .. tostring(j + 1),
+				dir * 1.85 + Vector3.new(0, 1.98, 0),
+				dir * 4.35 + Vector3.new(0, 1.04, 0),
+				(dir + Vector3.new(0, 0.85, 0)).Unit,
+				1.65,
+				0.18,
+				0.34
+			)
+			-- Cincin buih putih tempat jatuhnya pancutan air di permukaan kolam
+			makePart({
+				Name = "SplashRipple_" .. tostring(j + 1),
+				Size = Vector3.new(0.06, 1.25, 1.25),
+				CFrame = CFrame.new(fCenter + dir * 4.35 + Vector3.new(0, 1.05, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+				Color = Color3.fromRGB(236, 252, 255),
+				Material = Enum.Material.SmoothPlastic,
+				Transparency = 0.42,
+				CanCollide = false,
+				Shape = Enum.PartType.Cylinder,
+				Parent = fountain,
+			})
+		end
+
+		-- 4. TINGKAT 2: Mangkuk Marmer Lengkung Tengah (Diameter 6.4 stud) + 8 Tirai Air Terjun Melingkar!
+		makeOrganicMesh(
+			fountain,
+			"Tier2SculptedBowl",
+			Vector3.new(6.4, 1.85, 6.4),
+			CFrame.new(fCenter + Vector3.new(0, 4.15, 0)),
+			marbleLight,
+			Enum.Material.Marble,
+			Enum.MeshType.Sphere
+		)
+		makePart({
+			Name = "Tier2BowlRim",
+			Size = Vector3.new(0.36, 6.55, 6.55),
+			CFrame = CFrame.new(fCenter + Vector3.new(0, 4.55, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = stoneCarved,
+			Material = Enum.Material.Marble,
+			Shape = Enum.PartType.Cylinder,
+			Parent = fountain,
+		})
+		makePart({
+			Name = "Tier2WaterPool",
+			Size = Vector3.new(0.22, 5.85, 5.85),
+			CFrame = CFrame.new(fCenter + Vector3.new(0, 4.68, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = Color3.fromRGB(98, 204, 234),
+			Material = Enum.Material.Glass,
+			Transparency = 0.25,
+			CanCollide = false,
+			Shape = Enum.PartType.Cylinder,
+			Parent = fountain,
+		})
+
+		for c = 0, 7 do
+			local ang = math.rad(c * 45 + 22.5)
+			local dir = Vector3.new(math.cos(ang), 0, math.sin(ang))
+			addWaterStreamBeam(
+				"Tier2Waterfall_" .. tostring(c + 1),
+				dir * 3.12 + Vector3.new(0, 4.52, 0),
+				dir * 3.55 + Vector3.new(0, 1.04, 0),
+				(dir * 0.35 + Vector3.new(0, -1, 0)).Unit,
+				0.45,
+				0.32,
+				0.46
+			)
+		end
+
+		-- 5. TINGKAT 3: Pilar Atas + Mangkuk Mahkota (Diameter 3.5 stud) + Puncak Teratai & Pancuran Air Vertikal Hidup!
+		makePart({
+			Name = "UpperMarbleColumn",
+			Size = Vector3.new(2.2, 1.35, 1.35),
+			CFrame = CFrame.new(fCenter + Vector3.new(0, 5.65, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = marbleLight,
+			Material = Enum.Material.Marble,
+			Shape = Enum.PartType.Cylinder,
+			Parent = fountain,
+		})
+		makeOrganicMesh(
+			fountain,
+			"Tier3SculptedBowl",
+			Vector3.new(3.5, 1.25, 3.5),
+			CFrame.new(fCenter + Vector3.new(0, 6.68, 0)),
+			marbleLight,
+			Enum.Material.Marble,
+			Enum.MeshType.Sphere
+		)
+		makePart({
+			Name = "Tier3WaterTop",
+			Size = Vector3.new(0.20, 3.15, 3.15),
+			CFrame = CFrame.new(fCenter + Vector3.new(0, 7.05, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = Color3.fromRGB(112, 212, 240),
+			Material = Enum.Material.Glass,
+			Transparency = 0.25,
+			CanCollide = false,
+			Shape = Enum.PartType.Cylinder,
+			Parent = fountain,
+		})
+		for u = 0, 3 do
+			local ang = math.rad(u * 90 + 45)
+			local dir = Vector3.new(math.cos(ang), 0, math.sin(ang))
+			addWaterStreamBeam(
+				"Tier3Cascade_" .. tostring(u + 1),
+				dir * 1.62 + Vector3.new(0, 6.96, 0),
+				dir * 2.05 + Vector3.new(0, 4.68, 0),
+				(dir * 0.35 + Vector3.new(0, -1, 0)).Unit,
+				0.32,
+				0.22,
+				0.32
+			)
+		end
+
+		local crownNozzle = makeOrganicMesh(
+			fountain,
+			"FountainLotusFinial",
+			Vector3.new(1.15, 1.55, 1.15),
+			CFrame.new(fCenter + Vector3.new(0, 7.72, 0)),
+			bronzeSpout,
+			Enum.Material.Metal,
+			Enum.MeshType.Sphere
+		)
+
+		-- Semburan Air Puncak Vertikal Berkilau + Butiran Cipratan + Kabut Air Sejuk!
+		local topJet = Instance.new("ParticleEmitter")
+		topJet.Name = "TopFountainPlume"
+		topJet.Color = ColorSequence.new(Color3.fromRGB(228, 250, 255), Color3.fromRGB(168, 232, 252))
+		topJet.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.38),
+			NumberSequenceKeypoint.new(0.45, 0.62),
+			NumberSequenceKeypoint.new(1, 0.16),
+		})
+		topJet.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.15),
+			NumberSequenceKeypoint.new(0.7, 0.35),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		topJet.Lifetime = NumberRange.new(0.95, 1.35)
+		topJet.Rate = 34
+		topJet.Speed = NumberRange.new(11, 14.5)
+		topJet.SpreadAngle = Vector2.new(14, 14)
+		topJet.Acceleration = Vector3.new(0, -24, 0)
+		topJet.Parent = crownNozzle
+
+		local mistSpray = Instance.new("ParticleEmitter")
+		mistSpray.Name = "FountainCoolMist"
+		mistSpray.Color = ColorSequence.new(Color3.fromRGB(236, 252, 255))
+		mistSpray.Size = NumberSequence.new(1.2, 2.8)
+		mistSpray.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.78),
+			NumberSequenceKeypoint.new(0.5, 0.68),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		mistSpray.Lifetime = NumberRange.new(1.2, 2.0)
+		mistSpray.Rate = 8
+		mistSpray.Speed = NumberRange.new(1.2, 2.4)
+		mistSpray.SpreadAngle = Vector2.new(65, 65)
+		mistSpray.Parent = fountainWater
+
+		-- 4 Bangku Taman Besi Tempa & Kayu Ek 3D Mengelilingi Alun-Alun Menghadap Air Mancur!
+		local benchAngles = { 45, 135, 225, 315 }
+		for bIdx, bDeg in ipairs(benchAngles) do
+			local bAng = math.rad(bDeg)
+			local bPos = fCenter + Vector3.new(math.cos(bAng) * 16.5, 0, math.sin(bAng) * 16.5)
+			local bCF = CFrame.lookAt(bPos, fCenter)
+
+			local bench = Instance.new("Model")
+			bench.Name = "BangkuTamanAlunAlun_" .. tostring(bIdx)
+			bench:SetAttribute("AssetSlot", "BangkuTaman")
+			bench:SetAttribute("SlotCFrame", bCF)
+			bench:SetAttribute("SlotSize", Vector3.new(5.4, 3.0, 2.2))
+			bench.Parent = fountain
+
+			for _, lx in ipairs({ -2.1, 2.1 }) do
+				makePart({
+					Name = "IronLeg",
+					Size = Vector3.new(0.28, 1.55, 1.65),
+					CFrame = bCF * CFrame.new(lx, 0.78, 0),
+					Color = Color3.fromRGB(42, 46, 50),
+					Material = Enum.Material.Metal,
+					Parent = bench,
+				})
+				makePart({
+					Name = "IronArmrest",
+					Size = Vector3.new(0.22, 0.95, 1.55),
+					CFrame = bCF * CFrame.new(lx, 2.0, 0.05),
+					Color = Color3.fromRGB(42, 46, 50),
+					Material = Enum.Material.Metal,
+					Parent = bench,
+				})
+			end
+			for s = -1, 1 do
+				makePart({
+					Name = "OakSeatSlat",
+					Size = Vector3.new(5.2, 0.20, 0.44),
+					CFrame = bCF * CFrame.new(0, 1.58, s * 0.50),
+					Color = Color3.fromRGB(138, 92, 54),
+					Material = Enum.Material.WoodPlanks,
+					Parent = bench,
+				})
+				makePart({
+					Name = "OakBackSlat",
+					Size = Vector3.new(5.2, 0.36, 0.18),
+					CFrame = bCF * CFrame.new(0, 2.15 + s * 0.42, 0.78) * CFrame.Angles(math.rad(-10), 0, 0),
+					Color = Color3.fromRGB(138, 92, 54),
+					Material = Enum.Material.WoodPlanks,
+					Parent = bench,
+				})
+			end
+		end
+	end
 
 	-- Jembatan Sungai Barat Lengkung 3D Realistis (X = -168..-122 menyambung mulus ke Jalur Hutan Barat!)
 	local riverFolder = Instance.new("Folder")
@@ -4612,8 +5410,8 @@ function GhibliMapBuilder.Build()
 
 	addDialogNPC(
 		buildingsFolder,
-		Vector3.new(-14, 0.28, -6),
-		Vector3.new(0, 0.28, 10),
+		Vector3.new(-15.5, 0.45, -3.5),
+		Vector3.new(0, 0.45, 10),
 		Color3.fromRGB(142, 112, 74),
 		Color3.fromRGB(58, 52, 46),
 		Color3.fromRGB(64, 52, 44),

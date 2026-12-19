@@ -32,6 +32,7 @@ local remoteNames = {
 	"WeatherChanged",
 	"OpenShopUI",
 	"OpenNPCDialog",
+	"CloseNPCDialog",
 	"ShopAction",
 	"UseFood",
 	"SelectLoadout",
@@ -69,7 +70,7 @@ WeatherService.Init(remotes, GhibliMapBuilder)
 EnergyService.Init(DataService, WeatherService, remotes)
 ShopAndQuestService.Init(DataService, GhibliMapBuilder, WeatherService, remotes)
 VehicleService.Init(remotes)
-TrafficService.Init()
+TrafficService.Init(remotes)
 FarmService.Init(
 	DataService,
 	EnergyService,
@@ -217,7 +218,7 @@ task.spawn(function()
 			local hrp = if char then char:FindFirstChild("HumanoidRootPart") else nil
 			if hrp and hrp:IsA("BasePart") then
 				local p = hrp.Position
-				if p.Z <= 1868 and p.Z >= 1825 and math.abs(p.X) <= 44 then
+				if p.Z <= 1783 and p.Z >= 1740 and math.abs(p.X) <= 44 then
 					realmCooldown[plr.UserId] = now
 					realmTransitionRemote:FireClient(plr, {
 						Title = "Hujan & Kabut Sore",

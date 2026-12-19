@@ -221,10 +221,10 @@ function TerrainBuilder.Build()
 		{ -860, -180, 145 },
 		{ -920, 160, 150 },
 		{ -860, 440, 140 },
-		-- Perbukitan lembut di belakang Zona Penelitian (Selatan jauh Z = 1740..1800)
-		{ -290, 1740, 120 },
-		{ 0, 1805, 130 },
-		{ 290, 1740, 120 },
+		-- Perbukitan lembut jauh di belakang Kabut Jalan Pulang (Z = 1635..1695, agar jalan pulang panjang 265 stud lega!)
+		{ -290, 1635, 120 },
+		{ 0, 1690, 130 },
+		{ 290, 1635, 120 },
 	}
 	for _, h in ipairs(foothills) do
 		safe("Foothill", function()
@@ -410,12 +410,12 @@ function TerrainBuilder.Build()
 	end)
 	paintGroundNoGrass(hutPos.X - 18, hutPos.X + 11, hutPos.Z - 11, hutPos.Z + 12, Enum.Material.Mud)
 
-	-- F. ZONA NASKAH PERTAMA (TERPISAH JAUH DI SELATAN Z = 1835..2075 DI BALIK PEGUNUNGAN):
+	-- F. ZONA NASKAH PERTAMA (TERPISAH JAUH DI SELATAN Z = 1745..2175 DI BALIK PEGUNUNGAN — JALAN PULANG KE KABUT DIPERPANJANG ~265 STUD!):
 	safe("ClearResearchValley", function()
-		terrain:FillBlock(CFrame.new(0, 26, 1965), Vector3.new(240, 56, 300), Enum.Material.Air)
+		terrain:FillBlock(CFrame.new(0, 26, 1965), Vector3.new(250, 56, 460), Enum.Material.Air)
 	end)
-	carveUnderRoad(-14, 14, 1835, 1934, Enum.Material.Mud)
-	paintGroundNoGrass(-60, 68, 1932, 2068, Enum.Material.Ground)
+	carveUnderRoad(-14, 14, 1750, 2040, Enum.Material.Mud)
+	paintGroundNoGrass(-60, 68, 2038, 2174, Enum.Material.Ground)
 
 	-- Hapus awan volumetrik agar performa tetap lancar bersama Terrain.Decoration
 	safe("Clouds", function()

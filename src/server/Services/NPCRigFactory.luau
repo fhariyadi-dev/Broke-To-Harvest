@@ -5,6 +5,7 @@
 -- Fungsi Spawn() boleh yield (menunggu server Roblox) -> panggil di dalam task.spawn.
 
 local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
 
 local NPCRigFactory = {}
 
@@ -97,18 +98,62 @@ function NPCRigFactory.Spawn(opts: SpawnOptions): Model?
 		end
 	end
 
-	-- Posisi & arah hadap
-	local rootOffset = hum.HipHeight + root.Size.Y / 2
-	local extra = if opts.Anchored then 0 else 0.4
-	local standPos = opts.Pos + Vector3.new(0, rootOffset + extra, 0)
+	-- Raycast permukaan padat SEBENARNYA (paping semen, lantai toko kayu, atau terrain) di bawah posisi NPC
+	-- Dimulai dari +6.8 stud di atas Pos agar tidak menabrak atap ruko/gazebo, dan melewati dekorasi non-collide!
+	local excludeList: { Instance } = { model }
+	local exactGroundY = opts.Pos.Y
+	for _ = 1, 8 do
+		local rp = RaycastParams.new()
+		rp.FilterType = Enum.RaycastFilterType.Exclude
+		rp.FilterDescendantsInstances = excludeList
+		rp.IgnoreWater = true
+		local hit = Workspace:Raycast(Vector3.new(opts.Pos.X, opts.Pos.Y + 6.8, opts.Pos.Z), Vector3.new(0, -24, 0), rp)
+		if hit then
+			if hit.Instance == Workspace.Terrain or (hit.Instance:IsA("BasePart") and hit.Instance.CanCollide) then
+				exactGroundY = hit.Position.Y
+				break
+			else
+				table.insert(excludeList, hit.Instance)
+			end
+		else
+			break
+		end
+	end
+
+	local function computeLowestFootY(): number
+		local minFootY = math.huge
+		for _, limbName in ipairs({ "LeftFoot", "RightFoot", "LeftLowerLeg", "RightLowerLeg" }) do
+			local limb = model:FindFirstChild(limbName)
+			if limb and limb:IsA("BasePart") then
+				local bottom = limb.Position.Y - limb.Size.Y * 0.5
+				if bottom < minFootY then
+					minFootY = bottom
+				end
+			end
+		end
+		if minFootY == math.huge then
+			minFootY = root.Position.Y - 3.0
+		end
+		return minFootY
+	end
+
+	-- Posisi & arah hadap awal (pasang ke Parent dulu agar Motor6D R15 & ukuran kaki terhitung akurat!)
+	local estOffset = math.max(hum.HipHeight, 2.05) + root.Size.Y * 0.5
+	local standPos = Vector3.new(opts.Pos.X, exactGroundY + estOffset, opts.Pos.Z)
 	local lookTarget = opts.LookAt or (opts.Pos + Vector3.new(0, 0, -1))
 	local flatTarget = Vector3.new(lookTarget.X, standPos.Y, lookTarget.Z)
+	root.Anchored = true
 	model.Parent = opts.Parent
 	if (flatTarget - standPos).Magnitude > 0.1 then
 		model:PivotTo(CFrame.lookAt(standPos, flatTarget))
 	else
 		model:PivotTo(CFrame.new(standPos))
 	end
+
+	-- Snap Tahap 1: Ukur titik terbawah telapak sepatu LeftFoot/RightFoot secara langsung -> 0% tenggelam!
+	local footY1 = computeLowestFootY()
+	local clearance = if opts.Anchored then 0.03 else 0.32
+	model:PivotTo(model:GetPivot() + Vector3.new(0, (exactGroundY - footY1) + clearance, 0))
 
 	-- Wajah bawaan bila belum ada
 	if not head:FindFirstChildOfClass("Decal") then
@@ -157,12 +202,22 @@ function NPCRigFactory.Spawn(opts: SpawnOptions): Model?
 		end)
 	end
 
-	root.Anchored = opts.Anchored
 	if opts.Anchored then
-		pcall(function()
-			(hum :: any).EvaluateStateMachine = false
+		-- Snap Tahap 2 setelah 1 frame Humanoid menerapkan skala R15 penuh, baru kunci state machine!
+		task.delay(0.08, function()
+			if model.Parent and root.Parent then
+				local footY2 = computeLowestFootY()
+				local corr = (exactGroundY - footY2) + 0.03
+				if math.abs(corr) > 0.01 then
+					model:PivotTo(model:GetPivot() + Vector3.new(0, corr, 0))
+				end
+				pcall(function()
+					(hum :: any).EvaluateStateMachine = false
+				end)
+			end
 		end)
 	else
+		root.Anchored = false
 		pcall(function()
 			(root :: BasePart):SetNetworkOwner(nil)
 		end)
