@@ -150,6 +150,11 @@ function EnergyService.RestAtHome(player: Player)
 	if FarmServiceRef then
 		grownCount = FarmServiceRef.AdvanceDay()
 	end
+	-- Segarkan Pesanan Harian Warga untuk hari baru & simpan progres ke DataStore
+	if profile.DailyOrder then
+		profile.DailyOrder.DayAssigned = 0
+	end
+	DataServiceRef.SavePlayer(player)
 	if RemotesRef then
 		local sleepRemote = RemotesRef:FindFirstChild("PlaySleep")
 		if sleepRemote and sleepRemote:IsA("RemoteEvent") then

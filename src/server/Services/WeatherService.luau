@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local WeatherConfig = require(ReplicatedStorage.Configs.WeatherConfig)
+local DataService = require(script.Parent:WaitForChild("DataService"))
 
 local WeatherService = {}
 
@@ -17,18 +18,54 @@ local remotesFolder: Folder? = nil
 local mapBuilderRef: any = nil
 local festivalOverride = false
 
+local function getTimePhaseInfo(clockTime: number): (string, boolean)
+	if clockTime >= 18.4 or clockTime < 5.8 then
+		return "Malam", true
+	elseif clockTime >= 16.0 then
+		return "Senja", true
+	elseif clockTime >= 11.0 then
+		return "Siang", false
+	end
+	return "Pagi", false
+end
+
 local function applyLightingForWeather(weatherId: string)
 	local cfg = WeatherConfig.Weathers[weatherId]
 	if not cfg then
 		return
 	end
 
+	local clockTime = Lighting.ClockTime
+	local phase, isDuskOrNight = getTimePhaseInfo(clockTime)
+
+	local targetAmbient = cfg.Ambient
+	local targetOutdoor = cfg.OutdoorAmbient
+	local targetBrightness = cfg.Brightness
+	local targetTint = cfg.TintColor
+	local targetSunRays = cfg.SunRaysIntensity
+
+	if phase == "Senja" then
+		-- Golden Hour Senja Ghibli hangat keemasan!
+		targetAmbient = Color3.fromRGB(162, 134, 118)
+		targetOutdoor = Color3.fromRGB(184, 136, 108)
+		targetBrightness = math.max(1.5, cfg.Brightness * 0.72)
+		targetTint = Color3.fromRGB(255, 224, 192)
+		targetSunRays = math.max(cfg.SunRaysIntensity, 0.16)
+	elseif phase == "Malam" then
+		-- Malam Pedesaan Ghibli biru indigo lembut + terang hangat (tetap jelas terlihat + kunang-kunang menyala!)
+		targetAmbient = Color3.fromRGB(78, 92, 128)
+		targetOutdoor = Color3.fromRGB(64, 78, 116)
+		targetBrightness = 1.05
+		targetTint = Color3.fromRGB(196, 214, 248)
+		targetSunRays = 0.02
+	end
+
 	local tweenInfo = TweenInfo.new(3.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
 
 	TweenService:Create(Lighting, tweenInfo, {
-		Ambient = cfg.Ambient,
-		OutdoorAmbient = cfg.OutdoorAmbient,
-		Brightness = cfg.Brightness,
+		Ambient = targetAmbient,
+		OutdoorAmbient = targetOutdoor,
+		Brightness = targetBrightness,
 	}):Play()
 
 	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
@@ -36,23 +73,27 @@ local function applyLightingForWeather(weatherId: string)
 		TweenService:Create(atmosphere, tweenInfo, {
 			Density = cfg.AtmosphereDensity,
 			Offset = cfg.AtmosphereOffset,
-			Color = cfg.AtmosphereColor,
-			Decay = cfg.AtmosphereDecay,
+			Color = if phase == "Malam" then Color3.fromRGB(72, 92, 138) elseif phase == "Senja" then Color3.fromRGB(246, 186, 146) else cfg.AtmosphereColor,
+			Decay = if phase == "Malam" then Color3.fromRGB(48, 62, 98) else cfg.AtmosphereDecay,
 		}):Play()
 	end
 
 	local colorCorrection = Lighting:FindFirstChildOfClass("ColorCorrectionEffect")
 	if colorCorrection then
 		TweenService:Create(colorCorrection, tweenInfo, {
-			TintColor = cfg.TintColor,
+			TintColor = targetTint,
 		}):Play()
 	end
 
 	local sunRays = Lighting:FindFirstChildOfClass("SunRaysEffect")
 	if sunRays then
 		TweenService:Create(sunRays, tweenInfo, {
-			Intensity = cfg.SunRaysIntensity,
+			Intensity = targetSunRays,
 		}):Play()
+	end
+
+	if mapBuilderRef and mapBuilderRef.SetLanternsEnabled then
+		mapBuilderRef.SetLanternsEnabled(isDuskOrNight)
 	end
 end
 
@@ -63,12 +104,14 @@ local function broadcastWeather()
 	local weatherRemote = remotesFolder:FindFirstChild("WeatherChanged")
 	if weatherRemote and weatherRemote:IsA("RemoteEvent") then
 		local cfg = WeatherConfig.Weathers[currentWeatherId]
+		local phase, _ = getTimePhaseInfo(Lighting.ClockTime)
 		weatherRemote:FireAllClients({
 			WeatherId = currentWeatherId,
 			DisplayName = cfg.DisplayName,
 			Icon = cfg.Icon,
 			Description = cfg.Description,
 			ClockTime = Lighting.ClockTime,
+			TimePhase = phase,
 		})
 	end
 end
@@ -98,20 +141,25 @@ function WeatherService.Init(remotes: Folder, mapBuilder: any)
 		end)
 	end)
 
-	-- Loop waktu lembut: update hanya tiap 20 detik agar Roblox TIDAK me-rebuild lighting/shadow cubemap tiap 2 detik!
+	-- Loop waktu Siang -> Sore Keemasan -> Malam Berkunang-kunang -> Pagi (update tiap 14 detik, 0 lag lighting!)
+	local lastPhase = "Pagi"
 	task.spawn(function()
 		while true do
-			task.wait(20)
+			task.wait(14)
 			if not festivalOverride then
-				local nextClock = Lighting.ClockTime + 0.35
-				if nextClock >= 17.8 then
-					nextClock = 7.4
+				local nextClock = Lighting.ClockTime + 0.34
+				if nextClock >= 22.6 then
+					nextClock = 6.6
 				end
 				Lighting.ClockTime = nextClock
 
-				-- Nyalakan lampu jalan & lampion otomatis saat sore menjelang petang
-				if mapBuilderRef then
-					mapBuilderRef.SetLanternsEnabled(nextClock >= 16.4 or nextClock <= 7.5)
+				local curPhase, isDuskOrNight = getTimePhaseInfo(nextClock)
+				if curPhase ~= lastPhase then
+					lastPhase = curPhase
+					applyLightingForWeather(currentWeatherId)
+					broadcastWeather()
+				elseif mapBuilderRef and mapBuilderRef.SetLanternsEnabled then
+					mapBuilderRef.SetLanternsEnabled(isDuskOrNight)
 				end
 			end
 		end
@@ -142,6 +190,10 @@ function WeatherService.SetWeather(weatherId: string)
 	end
 	currentWeatherId = weatherId
 	applyLightingForWeather(weatherId)
+	for _, plr in ipairs(Players:GetPlayers()) do
+		DataService.RecordJournalWeather(plr, weatherId)
+		DataService.Sync(plr)
+	end
 	broadcastWeather()
 end
 

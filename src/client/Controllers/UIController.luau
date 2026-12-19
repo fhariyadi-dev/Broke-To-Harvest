@@ -375,6 +375,330 @@ local function showCropEducationModal(cropId: string, returnShopId: string?)
 	end
 end
 
+-- Modal Jurnal Agronomi / Buku Catatan Lapangan Mahasiswa (Ensiklopedia Progresif PKM!)
+function UIController.OpenAgronomyJournal()
+	local profile = currentProfile or {}
+	local journal = profile.Journal or {}
+	local jCrops = journal.Crops or {}
+	local jDiseases = journal.Diseases or {}
+	local jWeathers = journal.Weathers or { Cerah = true }
+	local jNotes = journal.ResearchNotes or {}
+	local toolLv = profile.ToolLevels or { Cangkul = 1, Penyiram = 1 }
+
+	local cropFound = 0
+	for _, cid in ipairs(CropConfig.Order) do
+		local e = jCrops[cid]
+		if e and ((e.Planted or 0) > 0 or (e.Harvested or 0) > 0) then
+			cropFound += 1
+		end
+	end
+	local disFound = 0
+	for did, _ in pairs(DiseaseConfig.Diseases) do
+		if jDiseases[did] and jDiseases[did].Seen then
+			disFound += 1
+		end
+	end
+	local noteFound = 0
+	for _, nid in ipairs({ "TanahUji", "TanamanLayu", "MejaCatatan" }) do
+		if jNotes[nid] then
+			noteFound += 1
+		end
+	end
+
+	local scroll = createModalWindow(
+		"📓 Jurnal Agronomi — Buku Catatan Lapangan",
+		string.format(
+			"Riset %d/3 • Tanaman %d/%d • Penyakit %d/3 • Cangkul Lv.%d • Penyiram Lv.%d",
+			noteFound,
+			cropFound,
+			#CropConfig.Order,
+			disFound,
+			toolLv.Cangkul or 1,
+			toolLv.Penyiram or 1
+		)
+	)
+
+	-- 1. Bagian Temuan Riset Awal Kampus
+	local noteSpecs = {
+		{ Id = "TanahUji", Title = "Uji pH & Humus Tanah (pH 6,3)", Desc = "Tanah lempung berhumus dengan pH 6,3 ideal bagi tanaman hortikultura. Kompos organik menyuburkan mikroba." },
+		{ Id = "TanamanLayu", Title = "Identifikasi Gejala Daun Layu", Desc = "Bercak cokelat saat lembap/hujan -> Jamur Daun (Fungisida); layu mendadak pada batang -> Layu Bakteri (Bakterisida)." },
+		{ Id = "MejaCatatan", Title = "Ringkasan Pengamatan Lapangan", Desc = "Seluruh data petak uji selesai dirangkum sebelum menyusuri jalan pulang berkabut sore." },
+	}
+	local sec1 = Instance.new("TextLabel")
+	sec1.Size = UDim2.new(1, -12, 0, 26)
+	sec1.BackgroundTransparency = 1
+	sec1.Font = Enum.Font.Merriweather
+	sec1.TextSize = 15
+	sec1.TextXAlignment = Enum.TextXAlignment.Left
+	sec1.TextColor3 = Color3.fromRGB(48, 92, 62)
+	sec1.Text = "🔬 Catatan Pengamatan Kebun Riset"
+	sec1.Parent = scroll
+
+	for _, ns in ipairs(noteSpecs) do
+		local unlocked = jNotes[ns.Id] == true
+		local card = Instance.new("Frame")
+		card.Size = UDim2.new(1, -12, 0, 56)
+		card.BackgroundColor3 = if unlocked then Color3.fromRGB(238, 248, 236) else Color3.fromRGB(242, 238, 230)
+		card.Parent = scroll
+		addCorner(card, 10)
+		addStroke(card, if unlocked then Color3.fromRGB(118, 178, 128) else Color3.fromRGB(206, 198, 184), 1.2)
+
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.new(1, -20, 1, -8)
+		lbl.Position = UDim2.fromOffset(10, 4)
+		lbl.BackgroundTransparency = 1
+		lbl.Font = Enum.Font.Nunito
+		lbl.TextSize = 13
+		lbl.TextWrapped = true
+		lbl.TextXAlignment = Enum.TextXAlignment.Left
+		lbl.TextColor3 = if unlocked then Color3.fromRGB(42, 64, 46) else Color3.fromRGB(124, 118, 108)
+		lbl.Text = if unlocked
+			then ("✓ " .. ns.Title .. "\n" .. ns.Desc)
+			else ("🔒 " .. ns.Title .. "\nBelum diamati — periksa stasiun pengamatan di Kebun Riset Fakultas.")
+		lbl.Parent = card
+	end
+
+	-- 2. Katalog Tanaman Agronomi (otomatis terisi saat menanam & memanen!)
+	local sec2 = Instance.new("TextLabel")
+	sec2.Size = UDim2.new(1, -12, 0, 26)
+	sec2.BackgroundTransparency = 1
+	sec2.Font = Enum.Font.Merriweather
+	sec2.TextSize = 15
+	sec2.TextXAlignment = Enum.TextXAlignment.Left
+	sec2.TextColor3 = Color3.fromRGB(48, 92, 62)
+	sec2.Text = "🌱 Katalog Tanaman Budidaya (" .. tostring(cropFound) .. "/" .. tostring(#CropConfig.Order) .. ")"
+	sec2.Parent = scroll
+
+	for _, cid in ipairs(CropConfig.Order) do
+		local c = CropConfig.Crops[cid]
+		local rec = jCrops[cid]
+		local planted = if rec then (rec.Planted or 0) else 0
+		local harvested = if rec then (rec.Harvested or 0) else 0
+		local known = (planted > 0 or harvested > 0)
+
+		local card = Instance.new("Frame")
+		card.Size = UDim2.new(1, -12, 0, 62)
+		card.BackgroundColor3 = if known then Color3.fromRGB(252, 250, 240) else Color3.fromRGB(242, 238, 230)
+		card.Parent = scroll
+		addCorner(card, 10)
+		addStroke(card, if known then Color3.fromRGB(162, 186, 128) else Color3.fromRGB(206, 198, 184), 1.2)
+
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.new(1, -20, 1, -8)
+		lbl.Position = UDim2.fromOffset(10, 4)
+		lbl.BackgroundTransparency = 1
+		lbl.Font = Enum.Font.Nunito
+		lbl.TextSize = 13
+		lbl.TextWrapped = true
+		lbl.TextXAlignment = Enum.TextXAlignment.Left
+		lbl.TextColor3 = Color3.fromRGB(54, 48, 40)
+		lbl.Text = string.format(
+			"%s %s • Musim Optimal: %s • Jual: %d G\nDitanam: %dx  |  Dipanen: %dx  |  %s",
+			if known then "✓" else "•",
+			c.DisplayName,
+			c.SeasonLabel,
+			c.SellPrice,
+			planted,
+			harvested,
+			c.Description
+		)
+		lbl.Parent = card
+	end
+
+	-- 3. Catatan Penyakit & Pengendalian Hama
+	local sec3 = Instance.new("TextLabel")
+	sec3.Size = UDim2.new(1, -12, 0, 26)
+	sec3.BackgroundTransparency = 1
+	sec3.Font = Enum.Font.Merriweather
+	sec3.TextSize = 15
+	sec3.TextXAlignment = Enum.TextXAlignment.Left
+	sec3.TextColor3 = Color3.fromRGB(154, 58, 48)
+	sec3.Text = "🧪 Catatan Hama & Penyakit Tanaman"
+	sec3.Parent = scroll
+
+	for did, d in pairs(DiseaseConfig.Diseases) do
+		local dRec = jDiseases[did]
+		local cured = if dRec then (dRec.Cured or 0) else 0
+		local seen = if dRec then (dRec.Seen == true) else false
+		local card = Instance.new("Frame")
+		card.Size = UDim2.new(1, -12, 0, 60)
+		card.BackgroundColor3 = if seen then Color3.fromRGB(255, 245, 240) else Color3.fromRGB(242, 238, 230)
+		card.Parent = scroll
+		addCorner(card, 10)
+		addStroke(card, if seen then Color3.fromRGB(214, 146, 128) else Color3.fromRGB(206, 198, 184), 1.2)
+
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.new(1, -20, 1, -8)
+		lbl.Position = UDim2.fromOffset(10, 4)
+		lbl.BackgroundTransparency = 1
+		lbl.Font = Enum.Font.Nunito
+		lbl.TextSize = 13
+		lbl.TextWrapped = true
+		lbl.TextXAlignment = Enum.TextXAlignment.Left
+		lbl.TextColor3 = Color3.fromRGB(64, 44, 38)
+		lbl.Text = string.format(
+			"%s %s (%s) • Obat: %s • Disembuhkan: %dx\n%s",
+			if cured > 0 then "✓" elseif seen then "⚠" else "•",
+			d.DisplayName,
+			d.Category,
+			d.CureItemName,
+			cured,
+			d.EducationNote
+		)
+		lbl.Parent = card
+	end
+
+	-- 4. Catatan Pengaruh Cuaca
+	local weatherNames = {
+		{ Id = "Cerah", Label = "☀️ Cerah Hangat — Cocok untuk Tomat, Cabai, & Jagung (+30% tumbuh)." },
+		{ Id = "Berangin", Label = "🍃 Berangin Sejuk — Cocok untuk Kubis, Stroberi, & Jagung." },
+		{ Id = "Hujan", Label = "🌧️ Hujan Rintik — Menyiram petak otomatis, cocok untuk Padi & Kubis, waspada Jamur Daun." },
+	}
+	local sec4 = Instance.new("TextLabel")
+	sec4.Size = UDim2.new(1, -12, 0, 26)
+	sec4.BackgroundTransparency = 1
+	sec4.Font = Enum.Font.Merriweather
+	sec4.TextSize = 15
+	sec4.TextXAlignment = Enum.TextXAlignment.Left
+	sec4.TextColor3 = Color3.fromRGB(52, 92, 134)
+	sec4.Text = "🌦️ Pengamatan Cuaca Lembah"
+	sec4.Parent = scroll
+
+	for _, wn in ipairs(weatherNames) do
+		local okW = jWeathers[wn.Id] == true
+		local row = Instance.new("TextLabel")
+		row.Size = UDim2.new(1, -12, 0, 34)
+		row.BackgroundColor3 = if okW then Color3.fromRGB(236, 244, 252) else Color3.fromRGB(242, 238, 230)
+		row.Font = Enum.Font.Nunito
+		row.TextSize = 13
+		row.TextWrapped = true
+		row.TextXAlignment = Enum.TextXAlignment.Left
+		row.TextColor3 = if okW then Color3.fromRGB(38, 56, 74) else Color3.fromRGB(132, 126, 118)
+		row.Text = (if okW then "  ✓ " else "  🔒 ") .. wn.Label
+		row.Parent = scroll
+		addCorner(row, 8)
+	end
+end
+
+-- Modal Pesanan Harian Warga Desa (Daily Orders — kirim hasil panen untuk bonus koin & pupuk!)
+function UIController.OpenDailyOrders()
+	local profile = currentProfile or {}
+	local templates = ShopConfig.DailyOrderTemplates or {}
+	local orderState = profile.DailyOrder or { TemplateIndex = 1, Completed = false, TotalCompleted = 0 }
+	local dayNow = profile.Day or 1
+	local idx = math.clamp(orderState.TemplateIndex or 1, 1, math.max(1, #templates))
+	if (orderState.DayAssigned or 0) ~= dayNow and #templates > 0 then
+		idx = ((dayNow - 1 + (orderState.TotalCompleted or 0)) % #templates) + 1
+	end
+	local tpl = templates[idx]
+
+	local scroll = createModalWindow(
+		"📦 Papan Pesanan Harian Warga — Hari " .. tostring(dayNow),
+		"Kirim kombinasi hasil panen segar untuk meraih bonus koin & Pupuk Organik gratis! (Terkirim: "
+			.. tostring(orderState.TotalCompleted or 0)
+			.. "x)"
+	)
+
+	if not tpl then
+		return
+	end
+
+	local isDone = (orderState.Completed == true and (orderState.DayAssigned or 0) == dayNow)
+	local card = Instance.new("Frame")
+	card.Size = UDim2.new(1, -12, 0, 126)
+	card.BackgroundColor3 = Color3.fromRGB(255, 252, 242)
+	card.Parent = scroll
+	addCorner(card, 12)
+	addStroke(card, Color3.fromRGB(218, 174, 88), 2)
+
+	local hdr = Instance.new("TextLabel")
+	hdr.Size = UDim2.new(1, -24, 0, 28)
+	hdr.Position = UDim2.fromOffset(12, 10)
+	hdr.BackgroundTransparency = 1
+	hdr.Font = Enum.Font.Merriweather
+	hdr.TextSize = 17
+	hdr.TextXAlignment = Enum.TextXAlignment.Left
+	hdr.TextColor3 = Color3.fromRGB(64, 46, 28)
+	hdr.Text = tpl.Title .. " — " .. tpl.Requester
+	hdr.Parent = card
+
+	local note = Instance.new("TextLabel")
+	note.Size = UDim2.new(1, -24, 0, 38)
+	note.Position = UDim2.fromOffset(12, 40)
+	note.BackgroundTransparency = 1
+	note.Font = Enum.Font.Nunito
+	note.TextSize = 13
+	note.TextWrapped = true
+	note.TextXAlignment = Enum.TextXAlignment.Left
+	note.TextColor3 = Color3.fromRGB(86, 72, 56)
+	note.Text = tpl.Note
+	note.Parent = card
+
+	local rewardLbl = Instance.new("TextLabel")
+	rewardLbl.Size = UDim2.new(1, -24, 0, 26)
+	rewardLbl.Position = UDim2.fromOffset(12, 86)
+	rewardLbl.BackgroundTransparency = 1
+	rewardLbl.Font = Enum.Font.GothamBold
+	rewardLbl.TextSize = 13
+	rewardLbl.TextXAlignment = Enum.TextXAlignment.Left
+	rewardLbl.TextColor3 = Color3.fromRGB(48, 128, 72)
+	rewardLbl.Text = "🎁 Hadiah: +" .. tostring(tpl.RewardMoney) .. " G  &  +" .. tostring(tpl.BonusPupuk or 0) .. " Pupuk Organik"
+	rewardLbl.Parent = card
+
+	local harvests = profile.Harvests or {}
+	local premHarvests = profile.PremiumHarvests or {}
+	local allReady = true
+	for cropId, needQty in pairs(tpl.Requirements) do
+		local have = (harvests[cropId] or 0) + (premHarvests[cropId] or 0)
+		local okCrop = have >= needQty
+		if not okCrop then
+			allReady = false
+		end
+		local crop = CropConfig.Crops[cropId]
+		local row = Instance.new("TextLabel")
+		row.Size = UDim2.new(1, -12, 0, 40)
+		row.BackgroundColor3 = if okCrop then Color3.fromRGB(232, 248, 234) else Color3.fromRGB(252, 244, 234)
+		row.Font = Enum.Font.GothamMedium
+		row.TextSize = 13
+		row.TextXAlignment = Enum.TextXAlignment.Left
+		row.TextColor3 = if okCrop then Color3.fromRGB(36, 98, 52) else Color3.fromRGB(134, 76, 42)
+		row.Text = string.format(
+			"   %s %s — Dibutuhkan: %d  (Stok Panenmu: %d)",
+			if okCrop then "✓" else "•",
+			if crop then crop.DisplayName else cropId,
+			needQty,
+			have
+		)
+		row.Parent = scroll
+		addCorner(row, 10)
+	end
+
+	local claimBtn = Instance.new("TextButton")
+	claimBtn.Size = UDim2.new(1, -12, 0, 48)
+	claimBtn.BackgroundColor3 = if isDone
+		then Color3.fromRGB(132, 138, 130)
+		elseif allReady then Color3.fromRGB(64, 152, 88)
+		else Color3.fromRGB(178, 146, 92)
+	claimBtn.Font = Enum.Font.Merriweather
+	claimBtn.TextSize = 15
+	claimBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	claimBtn.Text = if isDone
+		then "✓ Pesanan Hari Ini Selesai (Tidur untuk Pesanan Baru Besok)"
+		elseif allReady then "📦 Kirim Pesanan Warga Sekarang!"
+		else "Panen Tanaman yang Dibutuhkan Terlebih Dahulu"
+	claimBtn.Parent = scroll
+	addCorner(claimBtn, 12)
+	if not isDone then
+		claimBtn.MouseButton1Click:Connect(function()
+			local shopAction = if remotesFolder then remotesFolder:FindFirstChild("ShopAction") else nil
+			if shopAction and shopAction:IsA("RemoteEvent") then
+				shopAction:FireServer({ Action = "ClaimDailyOrder" })
+			end
+			closeModal()
+		end)
+	end
+end
+
 -- Modal Buku Edukasi Lengkap (Tanaman + Hama/Bakteri/Jamur + Akses Kuis TANIRO)
 function UIController.OpenEducationBook()
 	local scroll = createModalWindow(
@@ -767,55 +1091,95 @@ function UIController.OpenShop(shopId: string)
 			end
 			closeModal()
 		end)
+
+		local orderBtn = Instance.new("TextButton")
+		orderBtn.Size = UDim2.new(1, -12, 0, 44)
+		orderBtn.BackgroundColor3 = Color3.fromRGB(68, 136, 102)
+		orderBtn.Font = Enum.Font.Merriweather
+		orderBtn.TextSize = 14
+		orderBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+		orderBtn.Text = "📦 Cek Pesanan Harian Warga (Bonus Koin & Pupuk Organik!)"
+		orderBtn.Parent = scroll
+		addCorner(orderBtn, 12)
+		orderBtn.MouseButton1Click:Connect(function()
+			UIController.OpenDailyOrders()
+		end)
 	end
 
+	-- Urutkan item toko rapi (upgrade Lv.2 sebelum Lv.3!)
+	local sortedItems: { { Id: string, Item: any } } = {}
 	for itemId, item in pairs(ShopConfig.Items) do
 		if item.Shop == shopId then
-			local row = Instance.new("Frame")
-			row.Size = UDim2.new(1, -12, 0, 68)
-			row.BackgroundColor3 = Color3.fromRGB(255, 252, 244)
-			row.Parent = scroll
-			addCorner(row, 10)
-			addStroke(row, Color3.fromRGB(212, 198, 174), 1.5)
+			table.insert(sortedItems, { Id = itemId, Item = item })
+		end
+	end
+	table.sort(sortedItems, function(a, b)
+		if a.Item.Category ~= b.Item.Category then
+			return a.Item.Category < b.Item.Category
+		end
+		return (a.Item.Price or 0) < (b.Item.Price or 0)
+	end)
 
-			local lbl = Instance.new("TextLabel")
-			lbl.Size = UDim2.new(1, -135, 1, -10)
-			lbl.Position = UDim2.fromOffset(12, 5)
-			lbl.BackgroundTransparency = 1
-			lbl.Font = Enum.Font.Nunito
-			lbl.TextSize = 13
-			lbl.TextWrapped = true
-			lbl.TextXAlignment = Enum.TextXAlignment.Left
-			lbl.TextColor3 = Color3.fromRGB(54, 46, 38)
-			lbl.Text = item.DisplayName .. " — " .. tostring(item.Price) .. " G\n" .. item.Description
-			lbl.Parent = row
+	for _, entry in ipairs(sortedItems) do
+		local itemId = entry.Id
+		local item = entry.Item
+		local row = Instance.new("Frame")
+		row.Size = UDim2.new(1, -12, 0, 68)
+		row.BackgroundColor3 = Color3.fromRGB(255, 252, 244)
+		row.Parent = scroll
+		addCorner(row, 10)
+		addStroke(row, Color3.fromRGB(212, 198, 174), 1.5)
 
-			local itemAny: any = item
-			local alreadyOwned = false
-			if item.Category == "Alat" and currentProfile and currentProfile.Upgrades then
-				alreadyOwned = currentProfile.Upgrades[itemAny.Upgrade] == true
-			end
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.new(1, -135, 1, -10)
+		lbl.Position = UDim2.fromOffset(12, 5)
+		lbl.BackgroundTransparency = 1
+		lbl.Font = Enum.Font.Nunito
+		lbl.TextSize = 13
+		lbl.TextWrapped = true
+		lbl.TextXAlignment = Enum.TextXAlignment.Left
+		lbl.TextColor3 = Color3.fromRGB(54, 46, 38)
+		lbl.Text = item.DisplayName .. " — " .. tostring(item.Price) .. " G\n" .. item.Description
+		lbl.Parent = row
 
-			local buyBtn = Instance.new("TextButton")
-			buyBtn.Size = UDim2.fromOffset(106, 36)
-			buyBtn.Position = UDim2.new(1, -118, 0.5, -18)
-			buyBtn.BackgroundColor3 = if alreadyOwned then Color3.fromRGB(132, 138, 128) else Color3.fromRGB(84, 148, 86)
-			buyBtn.Font = Enum.Font.Merriweather
-			buyBtn.TextSize = 13
-			buyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-			buyBtn.Text = if alreadyOwned then "Dimiliki ✓" elseif item.Category == "Alat" then "Upgrade" else "Beli (1x)"
-			buyBtn.Parent = row
-			addCorner(buyBtn, 8)
-			if not alreadyOwned then
-				buyBtn.MouseButton1Click:Connect(function()
-					if shopAction and shopAction:IsA("RemoteEvent") then
-						shopAction:FireServer({ Action = "BuyItem", Id = itemId, Qty = 1 })
-					end
-					if item.Category == "Alat" then
-						closeModal()
-					end
-				end)
-			end
+		local alreadyOwned = false
+		local lockedByTier = false
+		if item.Category == "Alat" and currentProfile then
+			local tl = currentProfile.ToolLevels or {}
+			local up = currentProfile.Upgrades or {}
+			local curTier = tl[item.Upgrade] or (if up[item.Upgrade] then 2 else 1)
+			local targetTier = item.Tier or 2
+			local reqTier = item.RequiresTier or 1
+			alreadyOwned = curTier >= targetTier
+			lockedByTier = curTier < reqTier
+		end
+
+		local buyBtn = Instance.new("TextButton")
+		buyBtn.Size = UDim2.fromOffset(106, 36)
+		buyBtn.Position = UDim2.new(1, -118, 0.5, -18)
+		buyBtn.BackgroundColor3 = if alreadyOwned
+			then Color3.fromRGB(132, 138, 128)
+			elseif lockedByTier then Color3.fromRGB(154, 146, 134)
+			else Color3.fromRGB(84, 148, 86)
+		buyBtn.Font = Enum.Font.Merriweather
+		buyBtn.TextSize = 12
+		buyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+		buyBtn.Text = if alreadyOwned
+			then "Dimiliki ✓"
+			elseif lockedByTier then ("Butuh Lv." .. tostring(item.RequiresTier or 2))
+			elseif item.Category == "Alat" then ("Upgrade Lv." .. tostring(item.Tier or 2))
+			else "Beli (1x)"
+		buyBtn.Parent = row
+		addCorner(buyBtn, 8)
+		if not alreadyOwned and not lockedByTier then
+			buyBtn.MouseButton1Click:Connect(function()
+				if shopAction and shopAction:IsA("RemoteEvent") then
+					shopAction:FireServer({ Action = "BuyItem", Id = itemId, Qty = 1 })
+				end
+				if item.Category == "Alat" then
+					closeModal()
+				end
+			end)
 		end
 	end
 end
@@ -1766,11 +2130,12 @@ function UIController.UpdateVespaHUD(riding: boolean, speedKmh: number)
 	end
 end
 
-function UIController.UpdateWeather(info: { WeatherId: string, DisplayName: string, Icon: string, Description: string })
+function UIController.UpdateWeather(info: { WeatherId: string, DisplayName: string, Icon: string, Description: string, TimePhase: string?, ClockTime: number? })
 	if weatherIconLbl then
-		weatherIconLbl.Text = info.Icon
+		weatherIconLbl.Text = if info.TimePhase == "Malam" then "🌙" elseif info.TimePhase == "Senja" then "🌅" else info.Icon
 	end
-	weatherTitleLbl.Text = info.DisplayName
+	local phaseSuffix = if info.TimePhase then (" • " .. info.TimePhase) else ""
+	weatherTitleLbl.Text = info.DisplayName .. phaseSuffix
 	if weatherDayBadgeLbl then
 		local dayNum = if currentProfile then (currentProfile.Day or 1) else 1
 		weatherDayBadgeLbl.Text = "HARI " .. tostring(dayNum)
@@ -1781,6 +2146,8 @@ end
 function UIController.Init(remotes: Folder)
 	remotesFolder = remotes
 	table.clear(hotbarButtons)
+	local toggleMinimapFn: (() -> ())? = nil
+	local syncMinimapVisFn: (() -> ())? = nil
 
 	-- Matikan Backpack bawaan Roblox agar tombol 1-5 hanya dipakai hotbar alat tani kita
 	pcall(function()
@@ -2003,7 +2370,7 @@ function UIController.Init(remotes: Folder)
 
 	-- Drawer Popover Menu Pintasan (Hanya muncul saat tombol "☰ Menu Pintasan" diklik -> layar tetap super lega!)
 	local menuDrawer = Instance.new("Frame")
-	menuDrawer.Size = UDim2.fromOffset(276, 134)
+	menuDrawer.Size = UDim2.fromOffset(276, 174)
 	menuDrawer.Position = UDim2.fromOffset(14, 158)
 	menuDrawer.BackgroundColor3 = Color3.fromRGB(14, 22, 28)
 	menuDrawer.BackgroundTransparency = 0.16
@@ -2115,13 +2482,24 @@ function UIController.Init(remotes: Folder)
 		end)
 	end
 
-	addQuickCard(1, "📖", "Kitab Tani", Color3.fromRGB(78, 196, 132), function()
-		UIController.OpenEducationBook()
+	addQuickCard(1, "📓", "Jurnal [J]", Color3.fromRGB(78, 196, 132), function()
+		UIController.OpenAgronomyJournal()
 	end)
-	addQuickCard(2, "🎒", "Tas Bekal", Color3.fromRGB(234, 168, 76), function()
+	addQuickCard(2, "📦", "Pesanan", Color3.fromRGB(242, 184, 72), function()
+		UIController.OpenDailyOrders()
+	end)
+	addQuickCard(3, "🎒", "Tas Bekal", Color3.fromRGB(234, 152, 76), function()
 		UIController.OpenInventory()
 	end)
-	addQuickCard(3, "🚲", "Sepeda", Color3.fromRGB(76, 194, 188), function()
+	addQuickCard(4, "📖", "Kitab Tani", Color3.fromRGB(96, 184, 148), function()
+		UIController.OpenEducationBook()
+	end)
+	addQuickCard(5, "🗺️", "Peta [M]", Color3.fromRGB(104, 178, 232), function()
+		if toggleMinimapFn then
+			toggleMinimapFn()
+		end
+	end)
+	addQuickCard(6, "🚲", "Sepeda", Color3.fromRGB(76, 194, 188), function()
 		if remotesFolder then
 			local summon = remotesFolder:FindFirstChild("SummonMotor")
 			if summon and summon:IsA("RemoteEvent") then
@@ -2129,7 +2507,7 @@ function UIController.Init(remotes: Folder)
 			end
 		end
 	end)
-	addQuickCard(4, "🏡", "Ke Gubuk", Color3.fromRGB(104, 168, 226), function()
+	addQuickCard(7, "🏡", "Ke Gubuk", Color3.fromRGB(122, 162, 224), function()
 		if remotesFolder then
 			local tp = remotesFolder:FindFirstChild("TeleportHome")
 			if tp and tp:IsA("RemoteEvent") then
@@ -2137,15 +2515,7 @@ function UIController.Init(remotes: Folder)
 			end
 		end
 	end)
-	addQuickCard(5, "🌿", "Kebun Riset", Color3.fromRGB(128, 204, 96), function()
-		if remotesFolder then
-			local tpRes = remotesFolder:FindFirstChild("TeleportResearch")
-			if tpRes and tpRes:IsA("RemoteEvent") then
-				tpRes:FireServer()
-			end
-		end
-	end)
-	addQuickCard(6, "🧭", "Panduan", Color3.fromRGB(178, 138, 224), function()
+	addQuickCard(8, "🧭", "Panduan", Color3.fromRGB(178, 138, 224), function()
 		UIController.OpenControlsGuide()
 	end)
 
@@ -2519,6 +2889,9 @@ function UIController.Init(remotes: Folder)
 		if isHudHidden then
 			menuDrawer.Visible = false
 			vespaCard.Visible = false
+			if syncMinimapVisFn then
+				syncMinimapVisFn()
+			end
 			hideUiLbl.Text = "👁 Tampilkan UI [V]"
 			hideUiCard.BackgroundTransparency = 0.50
 			hideUiStroke.Transparency = 0.55
@@ -2529,6 +2902,9 @@ function UIController.Init(remotes: Folder)
 			if isRidingVespa then
 				vespaCard.Visible = true
 			end
+			if syncMinimapVisFn then
+				syncMinimapVisFn()
+			end
 			hideUiLbl.Text = "👁 Sembunyikan UI [V]"
 			hideUiCard.BackgroundTransparency = 0.24
 			hideUiStroke.Transparency = 0.32
@@ -2537,13 +2913,23 @@ function UIController.Init(remotes: Folder)
 
 	hideUiBtn.MouseButton1Click:Connect(toggleCleanScreenMode)
 
-	-- Tombol keyboard: V untuk Sembunyikan/Tampilkan UI, 1-5 alat tani, Q/0 tangan kosong, Shift lari, H bel sepeda
+	-- Tombol keyboard: V Sembunyikan UI, M Peta Desa, J Jurnal Agronomi, 1-5 alat tani, Q/0 tangan kosong, Shift lari, H bel sepeda
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if processed then
 			return
 		end
 		if input.KeyCode == Enum.KeyCode.V then
 			toggleCleanScreenMode()
+			return
+		end
+		if input.KeyCode == Enum.KeyCode.M then
+			if toggleMinimapFn then
+				toggleMinimapFn()
+			end
+			return
+		end
+		if input.KeyCode == Enum.KeyCode.J then
+			UIController.OpenAgronomyJournal()
 			return
 		end
 		if input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.RightShift then
@@ -2644,6 +3030,172 @@ function UIController.Init(remotes: Folder)
 	honkBtn.Parent = vespaCard
 	addCorner(honkBtn, 8)
 	honkBtn.MouseButton1Click:Connect(honkVespa)
+
+	-- === 9. KANAN: MINIMAP / PETA DESA INTERAKTIF (Toggle [M] atau dari Menu Pintasan!) ===
+	local minimapVisible = false
+	local minimapCard = Instance.new("Frame")
+	minimapCard.Name = "MinimapCard"
+	minimapCard.Size = UDim2.fromOffset(186, 204)
+	minimapCard.Position = UDim2.new(1, -200, 0, 128)
+	minimapCard.BackgroundColor3 = Color3.fromRGB(14, 24, 28)
+	minimapCard.BackgroundTransparency = 0.16
+	minimapCard.BorderSizePixel = 0
+	minimapCard.Visible = false
+	minimapCard.Parent = mainGui
+	addCorner(minimapCard, 14)
+	addGlassStroke(minimapCard, Color3.fromRGB(142, 224, 192), 0.30, 1.2)
+
+	local mapHeader = Instance.new("TextLabel")
+	mapHeader.Size = UDim2.new(1, -34, 0, 22)
+	mapHeader.Position = UDim2.fromOffset(10, 4)
+	mapHeader.BackgroundTransparency = 1
+	mapHeader.Font = Enum.Font.GothamBold
+	mapHeader.TextSize = 11
+	mapHeader.TextXAlignment = Enum.TextXAlignment.Left
+	mapHeader.TextColor3 = Color3.fromRGB(232, 248, 240)
+	mapHeader.Text = "🗺️ Peta Desa [M]"
+	mapHeader.Parent = minimapCard
+
+	local closeMapBtn = Instance.new("TextButton")
+	closeMapBtn.Size = UDim2.fromOffset(20, 20)
+	closeMapBtn.Position = UDim2.new(1, -26, 0, 5)
+	closeMapBtn.BackgroundColor3 = Color3.fromRGB(40, 56, 62)
+	closeMapBtn.Font = Enum.Font.GothamBold
+	closeMapBtn.TextSize = 11
+	closeMapBtn.TextColor3 = Color3.fromRGB(224, 240, 236)
+	closeMapBtn.Text = "✕"
+	closeMapBtn.Parent = minimapCard
+	addCorner(closeMapBtn, 6)
+
+	local mapCanvas = Instance.new("Frame")
+	mapCanvas.Size = UDim2.fromOffset(168, 166)
+	mapCanvas.Position = UDim2.fromOffset(9, 29)
+	mapCanvas.BackgroundColor3 = Color3.fromRGB(36, 68, 50)
+	mapCanvas.BorderSizePixel = 0
+	mapCanvas.ClipsDescendants = true
+	mapCanvas.Parent = minimapCard
+	addCorner(mapCanvas, 10)
+	addGlassStroke(mapCanvas, Color3.fromRGB(116, 178, 136), 0.45, 1)
+
+	local villageMarkers = {
+		{ Label = "Alun", X = 0, Z = -10, Col = Color3.fromRGB(118, 214, 246) },
+		{ Label = "Kebun", X = -48, Z = 54, Col = Color3.fromRGB(132, 236, 114) },
+		{ Label = "Kaca", X = -102, Z = 36, Col = Color3.fromRGB(178, 242, 255) },
+		{ Label = "Ternak", X = -102, Z = 96, Col = Color3.fromRGB(246, 206, 112) },
+		{ Label = "Toko", X = 54, Z = -28, Col = Color3.fromRGB(252, 168, 92) },
+		{ Label = "Kincir", X = -85, Z = -225, Col = Color3.fromRGB(238, 224, 186) },
+		{ Label = "Gubuk", X = 30, Z = 640, Col = Color3.fromRGB(242, 132, 98) },
+		{ Label = "TANIRO", X = 12, Z = 926, Col = Color3.fromRGB(255, 224, 86) },
+	}
+	local researchMarkers = {
+		{ Label = "Kabut", X = 0, Z = 1775, Col = Color3.fromRGB(218, 242, 248) },
+		{ Label = "Tanah", X = -16, Z = 2094, Col = Color3.fromRGB(138, 224, 168) },
+		{ Label = "Layu", X = 16, Z = 2094, Col = Color3.fromRGB(244, 186, 86) },
+		{ Label = "Kaca", X = 43, Z = 2132, Col = Color3.fromRGB(176, 238, 255) },
+		{ Label = "Meja", X = 0, Z = 2134, Col = Color3.fromRGB(252, 214, 118) },
+	}
+
+	local markerNodes: { Frame } = {}
+	local currentMapRealm = ""
+
+	local function rebuildMapMarkers(realm: string)
+		if currentMapRealm == realm then
+			return
+		end
+		currentMapRealm = realm
+		for _, n in ipairs(markerNodes) do
+			n:Destroy()
+		end
+		table.clear(markerNodes)
+
+		local list = if realm == "Research" then researchMarkers else villageMarkers
+		mapHeader.Text = if realm == "Research" then "🗺️ Kebun Riset [M]" else "🗺️ Desa & Hutan [M]"
+
+		for _, mk in ipairs(list) do
+			local u, v
+			if realm == "Research" then
+				u = math.clamp((mk.X + 90) / 180, 0.08, 0.92)
+				v = math.clamp((mk.Z - 1730) / 480, 0.08, 0.92)
+			else
+				u = math.clamp((mk.X + 220) / 440, 0.08, 0.92)
+				v = math.clamp((mk.Z + 290) / 1320, 0.06, 0.94)
+			end
+			local dot = Instance.new("Frame")
+			dot.Size = UDim2.fromOffset(7, 7)
+			dot.AnchorPoint = Vector2.new(0.5, 0.5)
+			dot.Position = UDim2.fromScale(u, v)
+			dot.BackgroundColor3 = mk.Col
+			dot.BorderSizePixel = 0
+			dot.Parent = mapCanvas
+			addCorner(dot, 4)
+
+			local lbl = Instance.new("TextLabel")
+			lbl.Size = UDim2.fromOffset(48, 12)
+			lbl.Position = UDim2.fromOffset(6, -3)
+			lbl.BackgroundTransparency = 1
+			lbl.Font = Enum.Font.GothamBold
+			lbl.TextSize = 8
+			lbl.TextXAlignment = Enum.TextXAlignment.Left
+			lbl.TextColor3 = Color3.fromRGB(242, 250, 246)
+			lbl.TextStrokeTransparency = 0.45
+			lbl.Text = mk.Label
+			lbl.Parent = dot
+			table.insert(markerNodes, dot)
+		end
+	end
+
+	local playerBlip = Instance.new("TextLabel")
+	playerBlip.Size = UDim2.fromOffset(16, 16)
+	playerBlip.AnchorPoint = Vector2.new(0.5, 0.5)
+	playerBlip.Position = UDim2.fromScale(0.5, 0.5)
+	playerBlip.BackgroundColor3 = Color3.fromRGB(56, 232, 134)
+	playerBlip.TextColor3 = Color3.fromRGB(16, 36, 24)
+	playerBlip.Font = Enum.Font.GothamBold
+	playerBlip.TextSize = 11
+	playerBlip.Text = "▲"
+	playerBlip.ZIndex = 5
+	playerBlip.Parent = mapCanvas
+	addCorner(playerBlip, 8)
+	addStroke(playerBlip, Color3.fromRGB(255, 255, 255), 1.4)
+
+	syncMinimapVisFn = function()
+		minimapCard.Visible = minimapVisible and not isHudHidden
+	end
+	toggleMinimapFn = function()
+		minimapVisible = not minimapVisible
+		minimapCard.Visible = minimapVisible and not isHudHidden
+	end
+	closeMapBtn.MouseButton1Click:Connect(function()
+		minimapVisible = false
+		minimapCard.Visible = false
+	end)
+
+	task.spawn(function()
+		while mainGui and mainGui.Parent do
+			task.wait(0.18)
+			if minimapCard.Visible then
+				local char = localPlayer.Character
+				local hrp = if char then char:FindFirstChild("HumanoidRootPart") else nil
+				if hrp and hrp:IsA("BasePart") then
+					local p = hrp.Position
+					local realm = if p.Z >= 1450 then "Research" else "Village"
+					rebuildMapMarkers(realm)
+					local u, v
+					if realm == "Research" then
+						u = math.clamp((p.X + 90) / 180, 0.05, 0.95)
+						v = math.clamp((p.Z - 1730) / 480, 0.05, 0.95)
+					else
+						u = math.clamp((p.X + 220) / 440, 0.05, 0.95)
+						v = math.clamp((p.Z + 290) / 1320, 0.05, 0.95)
+					end
+					playerBlip.Position = UDim2.fromScale(u, v)
+					local look = hrp.CFrame.LookVector
+					local deg = math.deg(math.atan2(look.X, -look.Z))
+					playerBlip.Rotation = deg
+				end
+			end
+		end
+	end)
 
 	refreshHotbarVisuals()
 end

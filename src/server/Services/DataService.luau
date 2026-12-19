@@ -8,15 +8,17 @@ local Players = game:GetService("Players")
 
 local DataService = {}
 
-local DATASTORE_NAME = "DesaHarmoni_PKM_SemiFantasy_v3"
+local DATASTORE_NAME = "DesaHarmoni_PKM_SemiFantasy_v4"
 local store: DataStore? = nil
+local cloudSaveAvailable = false
 
 do
 	local ok, result = pcall(function()
 		return DataStoreService:GetDataStore(DATASTORE_NAME)
 	end)
-	if ok then
+	if ok and result then
 		store = result
+		cloudSaveAvailable = true
 	end
 end
 
@@ -49,6 +51,22 @@ local function createDefaultProfile()
 			Cangkul = false,
 			Penyiram = false,
 		},
+		ToolLevels = {
+			Cangkul = 1, -- 1 = Kayu, 2 = Baja, 3 = Emas
+			Penyiram = 1, -- 1 = Kaleng, 2 = Tembaga, 3 = Emas Embun
+		},
+		Journal = {
+			Crops = {}, -- { [cropId]: { Planted = n, Harvested = n } }
+			Diseases = {}, -- { [diseaseId]: { Seen = true, Cured = n } }
+			Weathers = { Cerah = true },
+			ResearchNotes = {}, -- { TanahUji = true, TanamanLayu = true, MejaCatatan = true }
+		},
+		DailyOrder = {
+			TemplateIndex = 1,
+			DayAssigned = 1,
+			Completed = false,
+			TotalCompleted = 0,
+		},
 		ActiveQuestIndex = 1,
 		Seeds = {
 			Tomat = 1, -- Bonus 1 bibit awal titipan TANIRO
@@ -74,6 +92,9 @@ local function createDefaultProfile()
 			CropsSold = 0,
 			DiseasesCured = 0,
 			AreasUnlocked = 0,
+			OrdersCompleted = 0,
+			ResearchChecks = 0,
+			CompostCollected = 0,
 			EndingReady = 0,
 		},
 	}
@@ -120,6 +141,16 @@ function DataService.Init(remotes: Folder)
 			DataService.LoadPlayer(player)
 		end
 	end
+
+	-- Auto-save periodik tiap 120 detik agar progres panen & koin selalu aman di DataStore Cloud!
+	task.spawn(function()
+		while true do
+			task.wait(120)
+			for _, player in ipairs(Players:GetPlayers()) do
+				DataService.SavePlayer(player)
+			end
+		end
+	end)
 end
 
 function DataService.LoadPlayer(player: Player)
@@ -132,10 +163,28 @@ function DataService.LoadPlayer(player: Player)
 		end)
 		if ok and result then
 			loadedData = result
+		elseif not ok then
+			-- Saat uji lokal di Roblox Studio tanpa Studio API Services, gunakan profil sesi lokal tanpa error
+			cloudSaveAvailable = false
 		end
 	end
 
 	local profile = mergeDefaults(loadedData, defaultData)
+	-- Migrasi kompatibel: bila profil lama punya Upgrades boolean, naikkan ToolLevels ke Lv.2
+	profile.ToolLevels = profile.ToolLevels or { Cangkul = 1, Penyiram = 1 }
+	if profile.Upgrades and profile.Upgrades.Cangkul == true and (profile.ToolLevels.Cangkul or 1) < 2 then
+		profile.ToolLevels.Cangkul = 2
+	end
+	if profile.Upgrades and profile.Upgrades.Penyiram == true and (profile.ToolLevels.Penyiram or 1) < 2 then
+		profile.ToolLevels.Penyiram = 2
+	end
+	profile.Journal = profile.Journal or { Crops = {}, Diseases = {}, Weathers = { Cerah = true }, ResearchNotes = {} }
+	profile.Journal.Crops = profile.Journal.Crops or {}
+	profile.Journal.Diseases = profile.Journal.Diseases or {}
+	profile.Journal.Weathers = profile.Journal.Weathers or { Cerah = true }
+	profile.Journal.ResearchNotes = profile.Journal.ResearchNotes or {}
+	profile.DailyOrder = profile.DailyOrder or { TemplateIndex = 1, DayAssigned = profile.Day or 1, Completed = false, TotalCompleted = 0 }
+
 	profiles[player.UserId] = profile
 	DataService.Sync(player)
 	return profile
@@ -143,12 +192,63 @@ end
 
 function DataService.SavePlayer(player: Player)
 	local profile = profiles[player.UserId]
-	if not profile or not store then
+	if not profile or not store or not cloudSaveAvailable then
 		return
 	end
 	pcall(function()
 		store:SetAsync("Player_" .. tostring(player.UserId), profile)
 	end)
+end
+
+function DataService.RecordJournalCrop(player: Player, cropId: string, kind: string)
+	local profile = DataService.Get(player)
+	profile.Journal = profile.Journal or { Crops = {}, Diseases = {}, Weathers = {}, ResearchNotes = {} }
+	profile.Journal.Crops = profile.Journal.Crops or {}
+	local entry = profile.Journal.Crops[cropId]
+	if not entry then
+		entry = { Planted = 0, Harvested = 0 }
+		profile.Journal.Crops[cropId] = entry
+	end
+	if kind == "Planted" then
+		entry.Planted = (entry.Planted or 0) + 1
+	elseif kind == "Harvested" then
+		entry.Harvested = (entry.Harvested or 0) + 1
+	end
+end
+
+function DataService.RecordJournalDisease(player: Player, diseaseId: string, cured: boolean)
+	local profile = DataService.Get(player)
+	profile.Journal = profile.Journal or { Crops = {}, Diseases = {}, Weathers = {}, ResearchNotes = {} }
+	profile.Journal.Diseases = profile.Journal.Diseases or {}
+	local entry = profile.Journal.Diseases[diseaseId]
+	if not entry then
+		entry = { Seen = true, Cured = 0 }
+		profile.Journal.Diseases[diseaseId] = entry
+	end
+	entry.Seen = true
+	if cured then
+		entry.Cured = (entry.Cured or 0) + 1
+	end
+end
+
+function DataService.RecordJournalWeather(player: Player, weatherId: string)
+	local profile = DataService.Get(player)
+	profile.Journal = profile.Journal or { Crops = {}, Diseases = {}, Weathers = {}, ResearchNotes = {} }
+	profile.Journal.Weathers = profile.Journal.Weathers or {}
+	profile.Journal.Weathers[weatherId] = true
+end
+
+function DataService.RecordResearchNote(player: Player, noteId: string): boolean
+	local profile = DataService.Get(player)
+	profile.Journal = profile.Journal or { Crops = {}, Diseases = {}, Weathers = {}, ResearchNotes = {} }
+	profile.Journal.ResearchNotes = profile.Journal.ResearchNotes or {}
+	if profile.Journal.ResearchNotes[noteId] then
+		return false
+	end
+	profile.Journal.ResearchNotes[noteId] = true
+	profile.Stats.ResearchChecks = (profile.Stats.ResearchChecks or 0) + 1
+	DataService.Sync(player)
+	return true
 end
 
 function DataService.Get(player: Player)

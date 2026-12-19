@@ -16,6 +16,7 @@ local ShopAndQuestService = require(Services:WaitForChild("ShopAndQuestService")
 local VehicleService = require(Services:WaitForChild("VehicleService"))
 local TrafficService = require(Services:WaitForChild("TrafficService"))
 local ToolVisualService = require(Services:WaitForChild("ToolVisualService"))
+local VillageDetailBuilder = require(Services:WaitForChild("VillageDetailBuilder"))
 
 -- 1. Buat seluruh RemoteEvents komunikasi Client <-> Server
 local remotes = ReplicatedStorage:FindFirstChild("Remotes")
@@ -107,14 +108,61 @@ for areaId, prompt in pairs(prompts.Expansions) do
 	end)
 end
 
--- Hubungkan interaksi Meja Penelitian Lapangan
+-- Hubungkan interaksi Meja Penelitian Lapangan & 2 Stasiun Pengamatan Kebun Riset (masuk Jurnal Agronomi!)
 if prompts.ResearchDesk then
 	prompts.ResearchDesk.Triggered:Connect(function(player)
+		DataService.RecordResearchNote(player, "MejaCatatan")
 		DataService.Notify(
 			player,
-			"Catatan Lapangan Selesai",
-			"Pengamatan petak uji sudah dirapikan. Melangkahlah ke arah utara menyusuri jalan pulang yang mulai diselimuti kabut sore.",
+			"📓 Catatan Lapangan Selesai",
+			"Pengamatan petak uji tercatat di Jurnal Agronomi [J]. Melangkahlah ke arah utara menyusuri jalan pulang yang mulai diselimuti kabut sore.",
 			"Education"
+		)
+	end)
+end
+
+for _, sampleInfo in ipairs(prompts.ResearchSamples or {}) do
+	sampleInfo.Prompt.Triggered:Connect(function(player)
+		local isNew = DataService.RecordResearchNote(player, sampleInfo.Id)
+		local tag = if isNew then " (Dicatat ke Jurnal [J]!)" else " (Sudah tercatat di Jurnal)"
+		DataService.Notify(player, "🔬 " .. sampleInfo.Title .. tag, sampleInfo.Note, "Education")
+	end)
+end
+
+-- Hubungkan Papan Pesanan Harian Warga di Alun-alun Desa
+if prompts.OrderBoard then
+	prompts.OrderBoard.Triggered:Connect(function(player)
+		openShopRemote:FireClient(player, "DailyOrders")
+	end)
+end
+
+-- Hubungkan Kotak Kompos Kandang Ternak (Pupuk Organik gratis tiap 90 detik!)
+local compostCooldown: { [number]: number } = {}
+local compostPrompt = VillageDetailBuilder.GetCompostPrompt()
+if compostPrompt then
+	compostPrompt.Triggered:Connect(function(player)
+		local now = os.clock()
+		local last = compostCooldown[player.UserId] or 0
+		if now - last < 90 then
+			local remain = math.ceil(90 - (now - last))
+			DataService.Notify(
+				player,
+				"Kompos Masih Difermentasi",
+				"Tunggu " .. tostring(remain) .. " detik lagi sampai pupuk organik dari kandang ternak siap diambil.",
+				"Info"
+			)
+			return
+		end
+		compostCooldown[player.UserId] = now
+		local profile = DataService.Get(player)
+		DataService.AddCount(profile.Items, "PupukOrganik", 1)
+		profile.Stats.CompostCollected = (profile.Stats.CompostCollected or 0) + 1
+		DataService.Sync(player)
+		DataService.Notify(
+			player,
+			"🌿 +1 Pupuk Organik Gratis!",
+			"Kamu mengambil 1x Pupuk Kompos Organik dari Kandang Ternak Desa. Gunakan pada tanaman untuk hasil Kualitas Unggul (+25%)!",
+			"Success"
 		)
 	end)
 end
@@ -323,12 +371,15 @@ requestSyncRemote.OnServerEvent:Connect(function(player)
 	local weatherRemote = remotes:FindFirstChild("WeatherChanged")
 	if weatherRemote and weatherRemote:IsA("RemoteEvent") then
 		local cfg = WeatherService.GetWeatherConfig()
+		local clk = game:GetService("Lighting").ClockTime
+		local tPhase = if clk >= 18.4 or clk < 5.8 then "Malam" elseif clk >= 16.0 then "Senja" elseif clk >= 11.0 then "Siang" else "Pagi"
 		weatherRemote:FireClient(player, {
 			WeatherId = WeatherService.GetCurrentWeather(),
 			DisplayName = cfg.DisplayName,
 			Icon = cfg.Icon,
 			Description = cfg.Description,
-			ClockTime = game:GetService("Lighting").ClockTime,
+			ClockTime = clk,
+			TimePhase = tPhase,
 		})
 	end
 end)

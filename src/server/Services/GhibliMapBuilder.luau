@@ -31,6 +31,7 @@ export type DialogNPCInfo = {
 local mapRoot: Model? = nil
 local lanternLights: { PointLight } = {}
 local lanternOrbs: { BasePart } = {}
+local fireflyEmitters: { ParticleEmitter } = {}
 local festivalDecorParts: { BasePart } = {}
 local expansionVisuals: { [string]: { LockSign: Model?, Weeds: Folder?, Plots: { Model } } } = {}
 local allPlotModels: { Model } = {}
@@ -40,6 +41,8 @@ local interactivePrompts: {
 	Expansions: { [string]: ProximityPrompt },
 	ResearchPortal: ProximityPrompt?,
 	ResearchDesk: ProximityPrompt?,
+	ResearchSamples: { { Prompt: ProximityPrompt, Id: string, Title: string, Note: string } },
+	OrderBoard: ProximityPrompt?,
 	HutDusts: { { Prompt: ProximityPrompt, Model: Model } },
 	GloveChest: { Prompt: ProximityPrompt, Lid: BasePart, OpenCF: CFrame }?,
 	DialogNPCs: { DialogNPCInfo },
@@ -49,6 +52,8 @@ local interactivePrompts: {
 	Expansions = {},
 	ResearchPortal = nil,
 	ResearchDesk = nil,
+	ResearchSamples = {},
+	OrderBoard = nil,
 	HutDusts = {},
 	GloveChest = nil,
 	DialogNPCs = {},
@@ -4371,6 +4376,74 @@ local function buildResearchPrologueZone(parent: Instance)
 	deskPrompt.Parent = deskTop
 	interactivePrompts.ResearchDesk = deskPrompt
 
+	-- 2 Stasiun Pengamatan Lapangan Interaktif di Kebun Riset (menghidupkan naskah awal mahasiswa pertanian!)
+	local soilProbePos = Vector3.new(-16, TerrainBuilder.GetGroundY(-16, 2094), 2094)
+	local soilStation = makePart({
+		Name = "StasiunUjiTanah",
+		Size = Vector3.new(2.2, 2.2, 2.2),
+		Position = soilProbePos + Vector3.new(0, 1.1, 0),
+		Color = Color3.fromRGB(134, 96, 62),
+		Material = Enum.Material.WoodPlanks,
+		Parent = zone,
+	})
+	makePart({
+		Name = "SoilSensorTube",
+		Size = Vector3.new(0.55, 1.3, 0.55),
+		Position = soilStation.Position + Vector3.new(0, 1.55, 0),
+		Color = Color3.fromRGB(116, 214, 188),
+		Material = Enum.Material.Glass,
+		Transparency = 0.25,
+		CanCollide = false,
+		Parent = zone,
+	})
+	addBillboard(soilStation, "Alat Uji pH Tanah", "Sampel Humus Kebun Riset", 3.6, nil, 85)
+	local soilPrompt = Instance.new("ProximityPrompt")
+	soilPrompt.ActionText = "Periksa pH & Kelembapan Tanah"
+	soilPrompt.ObjectText = "Sampel Tanah Uji"
+	soilPrompt.HoldDuration = 0.25
+	soilPrompt.MaxActivationDistance = 11
+	soilPrompt.RequiresLineOfSight = false
+	soilPrompt.Parent = soilStation
+	table.insert(interactivePrompts.ResearchSamples, {
+		Prompt = soilPrompt,
+		Id = "TanahUji",
+		Title = "Temuan Uji Tanah (pH 6,3)",
+		Note = "Tanah lempung berhumus memiliki pH 6,3 (ideal untuk tomat, cabai, jagung, dan kubis). Pupuk kompos organik menjaga kesuburan mikroba tanah!",
+	})
+
+	local specimenPos = Vector3.new(16, TerrainBuilder.GetGroundY(16, 2094), 2094)
+	local specimenBox = makePart({
+		Name = "KotakSpesimenTanaman",
+		Size = Vector3.new(2.6, 1.8, 2.2),
+		Position = specimenPos + Vector3.new(0, 0.9, 0),
+		Color = Color3.fromRGB(142, 104, 68),
+		Material = Enum.Material.WoodPlanks,
+		Parent = zone,
+	})
+	makePart({
+		Name = "WiltedSamplePlant",
+		Size = Vector3.new(1.4, 1.2, 1.4),
+		Position = specimenBox.Position + Vector3.new(0, 1.25, 0),
+		Color = Color3.fromRGB(162, 148, 72),
+		Material = Enum.Material.LeafyGrass,
+		CanCollide = false,
+		Parent = zone,
+	})
+	addBillboard(specimenBox, "Spesimen Daun Layu", "Pengamatan Penyakit Tanaman", 3.6, nil, 85)
+	local specPrompt = Instance.new("ProximityPrompt")
+	specPrompt.ActionText = "Amati Gejala Penyakit Daun"
+	specPrompt.ObjectText = "Spesimen Uji Layu"
+	specPrompt.HoldDuration = 0.25
+	specPrompt.MaxActivationDistance = 11
+	specPrompt.RequiresLineOfSight = false
+	specPrompt.Parent = specimenBox
+	table.insert(interactivePrompts.ResearchSamples, {
+		Prompt = specPrompt,
+		Id = "TanamanLayu",
+		Title = "Catatan Patologi Tanaman",
+		Note = "Bercak cokelat saat hujan menandakan Jamur Daun (atasi dengan Fungisida), sedangkan layu mendadak pada batang adalah Layu Bakteri (Bakterisida)!",
+	})
+
 	local hendraGY = TerrainBuilder.GetGroundY(9.5, 2130)
 	addDialogNPC(
 		zone,
@@ -4999,6 +5072,7 @@ function GhibliMapBuilder.Build()
 
 	table.clear(lanternLights)
 	table.clear(lanternOrbs)
+	table.clear(fireflyEmitters)
 	table.clear(festivalDecorParts)
 	table.clear(allPlotModels)
 	table.clear(expansionVisuals)
@@ -5007,9 +5081,11 @@ function GhibliMapBuilder.Build()
 	table.clear(interactivePrompts.Expansions)
 	table.clear(interactivePrompts.DialogNPCs)
 	table.clear(interactivePrompts.HutDusts)
+	table.clear(interactivePrompts.ResearchSamples)
 	interactivePrompts.Bed = nil
 	interactivePrompts.ResearchPortal = nil
 	interactivePrompts.ResearchDesk = nil
+	interactivePrompts.OrderBoard = nil
 	interactivePrompts.GloveChest = nil
 
 	local root = Instance.new("Model")
@@ -6083,8 +6159,92 @@ function GhibliMapBuilder.Build()
 		table.insert(festivalDecorParts, festLantern)
 	end
 
-	-- 10. DETAIL PEDESAAN ASLI (Kincir Air DI DALAM AIR, Rerumputan Desa, Pos Ronda, Sumur, Orang-orangan Sawah)
+	-- 10. DETAIL PEDESAAN ASLI (Kincir Air DI DALAM AIR, Rerumputan Desa, Pos Ronda, Sumur, Kandang Ternak & Kupu-kupu!)
 	VillageDetailBuilder.Build(root)
+
+	-- 11. PAPAN PESANAN HARIAN WARGA DESA (Alun-alun sisi Timur Laut -> Daily Orders!)
+	local orderBoardPos = Vector3.new(17, TerrainBuilder.GetGroundY(17, -23), -23)
+	local boardCF = CFrame.lookAt(orderBoardPos, Vector3.new(0, orderBoardPos.Y, -10))
+	for _, bx in ipairs({ -2.4, 2.4 }) do
+		makePart({
+			Name = "OrderBoardPost",
+			Size = Vector3.new(0.45, 6.2, 0.45),
+			CFrame = boardCF * CFrame.new(bx, 3.1, 0),
+			Color = Color3.fromRGB(108, 74, 46),
+			Material = Enum.Material.Wood,
+			Parent = propsFolder,
+		})
+	end
+	local orderPanel = makePart({
+		Name = "PapanPesananWarga",
+		Size = Vector3.new(5.6, 3.4, 0.36),
+		CFrame = boardCF * CFrame.new(0, 4.4, 0),
+		Color = Color3.fromRGB(154, 114, 70),
+		Material = Enum.Material.WoodPlanks,
+		Parent = propsFolder,
+	})
+	makePart({
+		Name = "OrderBoardRoof",
+		Size = Vector3.new(6.4, 0.45, 1.8),
+		CFrame = boardCF * CFrame.new(0, 6.3, 0),
+		Color = Color3.fromRGB(132, 74, 48),
+		Material = Enum.Material.WoodPlanks,
+		CanCollide = false,
+		Parent = propsFolder,
+	})
+	addCarvedSign(orderPanel, "Papan Pesanan Warga", "Kirim Panen • Bonus Koin & Pupuk")
+	local orderPrompt = Instance.new("ProximityPrompt")
+	orderPrompt.ActionText = "Lihat Pesanan Harian Warga"
+	orderPrompt.ObjectText = "Papan Pesanan Desa"
+	orderPrompt.HoldDuration = 0
+	orderPrompt.MaxActivationDistance = 12
+	orderPrompt.RequiresLineOfSight = false
+	orderPrompt.Parent = orderPanel
+	interactivePrompts.OrderBoard = orderPrompt
+
+	-- 12. KUNANG-KUNANG MALAM GHIBLI (Otomatis menyala hangat saat Senja & Malam di Kebun, Alun-alun, Sungai, & Gubuk!)
+	local fireflyZones = {
+		{ Vector3.new(-48, 3.8, 56), Vector3.new(64, 4, 68) },
+		{ Vector3.new(50, 3.8, 62), Vector3.new(62, 4, 66) },
+		{ Vector3.new(0, 4.2, -10), Vector3.new(56, 4, 56) },
+		{ Vector3.new(-138, 3.2, 16), Vector3.new(28, 4, 88) },
+		{ TerrainBuilder.GetForestHutPos() + Vector3.new(0, 4.0, 0), Vector3.new(48, 4, 48) },
+	}
+	for fIdx, fz in ipairs(fireflyZones) do
+		local ffAnchor = makePart({
+			Name = "KunangKunangZone_" .. tostring(fIdx),
+			Size = fz[2],
+			Position = fz[1],
+			Transparency = 1,
+			CanCollide = false,
+			Parent = propsFolder,
+		})
+		local ff = Instance.new("ParticleEmitter")
+		ff.Name = "KunangKunang"
+		ff.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 242, 128)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(184, 255, 118)),
+		})
+		ff.LightEmission = 1
+		ff.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.05),
+			NumberSequenceKeypoint.new(0.4, 0.24),
+			NumberSequenceKeypoint.new(1, 0.04),
+		})
+		ff.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.3, 0.05),
+			NumberSequenceKeypoint.new(0.75, 0.15),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		ff.Lifetime = NumberRange.new(3.2, 5.8)
+		ff.Rate = 7
+		ff.Speed = NumberRange.new(0.4, 1.4)
+		ff.SpreadAngle = Vector2.new(180, 45)
+		ff.Enabled = false
+		ff.Parent = ffAnchor
+		table.insert(fireflyEmitters, ff)
+	end
 
 	-- Pasang seluruh pohon & prop 3D secara asinkron bertahap (prioritas Zona Spawn Z > 1500 duluan!) agar server TIDAK PERNAH hang saat masuk game!
 	task.spawn(function()
@@ -6104,6 +6264,9 @@ function GhibliMapBuilder.SetLanternsEnabled(enabled: boolean)
 	end
 	for _, orb in ipairs(lanternOrbs) do
 		orb.Material = if enabled then Enum.Material.Neon else Enum.Material.SmoothPlastic
+	end
+	for _, ff in ipairs(fireflyEmitters) do
+		ff.Enabled = enabled
 	end
 end
 

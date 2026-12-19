@@ -501,14 +501,30 @@ local function resolveSeedToPlant(profile: any, preferredId: string): string?
 	return nil
 end
 
+local function getToolLevel(profile: any, toolKey: string): number
+	if profile and profile.ToolLevels and type(profile.ToolLevels[toolKey]) == "number" then
+		return profile.ToolLevels[toolKey]
+	end
+	if profile and profile.Upgrades and profile.Upgrades[toolKey] then
+		return 2
+	end
+	return 1
+end
+
 local function energyFor(profile: any, base: number, kind: string): number
-	local upgrades: any = profile.Upgrades
-	if upgrades then
-		if kind == "till" and upgrades.Cangkul then
+	if kind == "till" then
+		local lv = getToolLevel(profile, "Cangkul")
+		if lv >= 3 then
+			return math.max(1, math.floor(base * 0.3))
+		elseif lv >= 2 then
 			return math.max(1, math.floor(base * 0.5))
 		end
-		if kind == "water" and upgrades.Penyiram then
-			return math.max(1, math.floor(base * 0.4))
+	elseif kind == "water" then
+		local lv = getToolLevel(profile, "Penyiram")
+		if lv >= 3 then
+			return math.max(1, math.floor(base * 0.3))
+		elseif lv >= 2 then
+			return math.max(1, math.floor(base * 0.5))
 		end
 	end
 	return base
@@ -631,11 +647,15 @@ local function applyCure(player: Player, plotId: any, cureId: any)
 	ToolVisualService.Swing(player)
 
 	if cureId == disease.CureItemId then
+		local curedDiseaseId = plot.DiseaseId
 		plot.DiseaseId = nil
 		plot.State = "Tumbuh"
 		plot.Health = 100
 		renderPlantVisual(plot)
 		updatePlotPrompt(plot)
+		if curedDiseaseId and DataServiceRef.RecordJournalDisease then
+			DataServiceRef.RecordJournalDisease(player, curedDiseaseId, true)
+		end
 		DataServiceRef.Sync(player)
 		ToolVisualService.FX(plot.Soil.Position, "Cure", "Sembuh!")
 		DataServiceRef.Notify(
@@ -726,6 +746,9 @@ local function handlePlotInteraction(player: Player, plot: PlotState)
 
 		renderPlantVisual(plot)
 		updatePlotPrompt(plot)
+		if DataServiceRef.RecordJournalCrop then
+			DataServiceRef.RecordJournalCrop(player, seedId, "Planted")
+		end
 		DataServiceRef.Sync(player)
 
 		if QuestCallback then
@@ -770,7 +793,48 @@ local function handlePlotInteraction(player: Player, plot: PlotState)
 			updatePlotPrompt(plot)
 			ToolVisualService.Swing(player)
 			ToolVisualService.FX(plot.Soil.Position, "Water", "Disiram")
-			DataServiceRef.Notify(player, "Tanaman Disiram 💧", "Tanah kini lembap dan tanaman mulai menyerap nutrisi.", "Info")
+
+			-- Bonus Penyiram Tembaga (Lv.2: +1 petak tetangga) & Penyiram Emas (Lv.3: +3 petak tetangga)!
+			local waterLv = getToolLevel(profile, "Penyiram")
+			local bonusTargets = if waterLv >= 3 then 3 elseif waterLv >= 2 then 1 else 0
+			local extraWatered = 0
+			if bonusTargets > 0 then
+				local candidates: { { Plot: PlotState, Dist: number } } = {}
+				for _, other in pairs(plotsById) do
+					if
+						other ~= plot
+						and other.AreaId == plot.AreaId
+						and (other.State == "Tumbuh" or other.State == "Dicangkul")
+						and not other.Watered
+					then
+						local d = (other.Soil.Position - plot.Soil.Position).Magnitude
+						if d <= 26 then
+							table.insert(candidates, { Plot = other, Dist = d })
+						end
+					end
+				end
+				table.sort(candidates, function(a, b)
+					return a.Dist < b.Dist
+				end)
+				for i = 1, math.min(bonusTargets, #candidates) do
+					local nb = candidates[i].Plot
+					nb.Watered = true
+					updatePlotPrompt(nb)
+					ToolVisualService.FX(nb.Soil.Position, "Water", "Siram Otomatis!")
+					extraWatered += 1
+				end
+			end
+
+			if extraWatered > 0 then
+				DataServiceRef.Notify(
+					player,
+					"Siram Ganda (Lv." .. tostring(waterLv) .. ") 💧",
+					"Berhasil menyiram petak ini + " .. tostring(extraWatered) .. " petak tetangga sekaligus!",
+					"Success"
+				)
+			else
+				DataServiceRef.Notify(player, "Tanaman Disiram 💧", "Tanah kini lembap dan tanaman mulai menyerap nutrisi.", "Info")
+			end
 			return
 		elseif not plot.Fertilized and (profile.Items.PupukOrganik or 0) > 0 then
 			if not EnergyServiceRef.Consume(player, 3) then
@@ -820,6 +884,9 @@ local function handlePlotInteraction(player: Player, plot: PlotState)
 		plot.VisualStage = 0
 		plot.DiseaseId = nil
 		plot.Health = 100
+		if DataServiceRef.RecordJournalCrop then
+			DataServiceRef.RecordJournalCrop(player, cropId, "Harvested")
+		end
 		updatePlotPrompt(plot)
 		DataServiceRef.Sync(player)
 
@@ -990,6 +1057,18 @@ function FarmService.Init(
 							if plot.Fertilized then
 								speedMult += 0.35
 							end
+							-- Bonus Cangkul Baja (Lv.2: +20%) & Cangkul Emas (Lv.3: +40%)
+							if plot.OwnerUserId then
+								local ownerPlr = Players:GetPlayerByUserId(plot.OwnerUserId)
+								if ownerPlr then
+									local hoeLv = getToolLevel(DataServiceRef.Get(ownerPlr), "Cangkul")
+									if hoeLv >= 3 then
+										speedMult += 0.40
+									elseif hoeLv >= 2 then
+										speedMult += 0.20
+									end
+								end
+							end
 
 							local delta = (2 / crop.GrowTimeSeconds) * math.max(0.4, speedMult)
 							plot.Progress = math.min(1, plot.Progress + delta)
@@ -1011,6 +1090,10 @@ function FarmService.Init(
 										local owner = Players:GetPlayerByUserId(plot.OwnerUserId)
 										local dCfg = DiseaseConfig.Diseases[chosenDisease]
 										if owner and dCfg then
+											if DataServiceRef.RecordJournalDisease then
+												DataServiceRef.RecordJournalDisease(owner, chosenDisease, false)
+												DataServiceRef.Sync(owner)
+											end
 											DataServiceRef.Notify(
 												owner,
 												"⚠️ Tantangan: " .. dCfg.DisplayName,

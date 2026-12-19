@@ -101,7 +101,9 @@ end)
 
 local openShopRemote = remotes:WaitForChild("OpenShopUI") :: RemoteEvent
 openShopRemote.OnClientEvent:Connect(function(shopId)
-	if type(shopId) == "string" then
+	if shopId == "DailyOrders" then
+		UIController.OpenDailyOrders()
+	elseif type(shopId) == "string" then
 		UIController.OpenShop(shopId)
 	end
 end)

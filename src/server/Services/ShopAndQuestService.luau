@@ -118,8 +118,22 @@ function ShopAndQuestService.BuyItem(player: Player, itemId: string, qty: number
 		count = 1
 		local ownedProfile = DataServiceRef.Get(player)
 		ownedProfile.Upgrades = ownedProfile.Upgrades or {}
-		if ownedProfile.Upgrades[itemAny.Upgrade] then
+		ownedProfile.ToolLevels = ownedProfile.ToolLevels or { Cangkul = 1, Penyiram = 1 }
+		local upKey = itemAny.Upgrade
+		local curTier = ownedProfile.ToolLevels[upKey] or (if ownedProfile.Upgrades[upKey] then 2 else 1)
+		local targetTier = itemAny.Tier or 2
+		local reqTier = itemAny.RequiresTier or 1
+		if curTier >= targetTier then
 			DataServiceRef.Notify(player, "Sudah Dimiliki", item.DisplayName .. " sudah kamu miliki dan aktif otomatis.", "Info")
+			return
+		end
+		if curTier < reqTier then
+			DataServiceRef.Notify(
+				player,
+				"Upgrade Bertahap",
+				"Miliki dulu alat Lv." .. tostring(reqTier) .. " sebelum meningkatkan ke " .. item.DisplayName .. "!",
+				"Warning"
+			)
 			return
 		end
 	end
@@ -133,17 +147,119 @@ function ShopAndQuestService.BuyItem(player: Player, itemId: string, qty: number
 	local profile = DataServiceRef.Get(player)
 	if item.Category == "Alat" then
 		profile.Upgrades = profile.Upgrades or {}
-		profile.Upgrades[itemAny.Upgrade] = true
+		profile.ToolLevels = profile.ToolLevels or { Cangkul = 1, Penyiram = 1 }
+		local upKey = itemAny.Upgrade
+		local targetTier = itemAny.Tier or 2
+		profile.Upgrades[upKey] = true
+		profile.ToolLevels[upKey] = math.max(profile.ToolLevels[upKey] or 1, targetTier)
 	else
 		DataServiceRef.AddCount(profile.Items, itemId, count)
 	end
 	DataServiceRef.Notify(
 		player,
-		"Item Dibeli",
-		"Membeli " .. tostring(count) .. "x " .. item.DisplayName .. " (" .. tostring(totalCost) .. " G).",
+		if item.Category == "Alat" then "Alat Di-Upgrade! ⚒️" else "Item Dibeli",
+		(if item.Category == "Alat" then "Berhasil meningkatkan ke " else ("Membeli " .. tostring(count) .. "x "))
+			.. item.DisplayName
+			.. " ("
+			.. tostring(totalCost)
+			.. " G).",
 		"Success"
 	)
 	DataServiceRef.Sync(player)
+end
+
+-- === SISTEM PESANAN HARIAN WARGA DESA (DAILY ORDERS) ===
+local function getDailyOrderTemplate(profile: any)
+	local templates = ShopConfig.DailyOrderTemplates
+	if not templates or #templates == 0 then
+		return nil
+	end
+	profile.DailyOrder = profile.DailyOrder or { TemplateIndex = 1, DayAssigned = profile.Day or 1, Completed = false, TotalCompleted = 0 }
+	local dayNow = profile.Day or 1
+	if (profile.DailyOrder.DayAssigned or 1) ~= dayNow then
+		local nextIdx = ((dayNow - 1 + (profile.DailyOrder.TotalCompleted or 0)) % #templates) + 1
+		profile.DailyOrder.TemplateIndex = nextIdx
+		profile.DailyOrder.DayAssigned = dayNow
+		profile.DailyOrder.Completed = false
+	end
+	local idx = math.clamp(profile.DailyOrder.TemplateIndex or 1, 1, #templates)
+	return templates[idx]
+end
+
+function ShopAndQuestService.RefreshDailyOrderForNewDay(player: Player)
+	local profile = DataServiceRef.Get(player)
+	getDailyOrderTemplate(profile)
+	DataServiceRef.Sync(player)
+end
+
+function ShopAndQuestService.ClaimDailyOrder(player: Player)
+	local profile = DataServiceRef.Get(player)
+	local tpl = getDailyOrderTemplate(profile)
+	if not tpl then
+		return
+	end
+	if profile.DailyOrder.Completed then
+		DataServiceRef.Notify(
+			player,
+			"Pesanan Hari Ini Sudah Selesai",
+			"Kamu sudah mengirim pesanan warga hari ini. Tidur di gubuk untuk membuka pesanan baru besok!",
+			"Info"
+		)
+		return
+	end
+
+	-- Cek kecukupan hasil panen (boleh gabungan panen biasa + panen unggul)
+	profile.Harvests = profile.Harvests or {}
+	profile.PremiumHarvests = profile.PremiumHarvests or {}
+	for cropId, needQty in pairs(tpl.Requirements) do
+		local have = (profile.Harvests[cropId] or 0) + (profile.PremiumHarvests[cropId] or 0)
+		if have < needQty then
+			local crop = CropConfig.Crops[cropId]
+			local cname = if crop then crop.DisplayName else cropId
+			DataServiceRef.Notify(
+				player,
+				"Hasil Panen Belum Cukup",
+				"Pesanan '" .. tpl.Title .. "' butuh " .. tostring(needQty) .. "x " .. cname .. " (kamu baru punya " .. tostring(have) .. ").",
+				"Warning"
+			)
+			return
+		end
+	end
+
+	-- Potong dari panen biasa dulu, sisanya dari panen unggul
+	for cropId, needQty in pairs(tpl.Requirements) do
+		local remaining = needQty
+		local normalHave = profile.Harvests[cropId] or 0
+		if normalHave > 0 then
+			local take = math.min(normalHave, remaining)
+			DataServiceRef.AddCount(profile.Harvests, cropId, -take)
+			remaining -= take
+		end
+		if remaining > 0 then
+			DataServiceRef.AddCount(profile.PremiumHarvests, cropId, -remaining)
+		end
+	end
+
+	profile.DailyOrder.Completed = true
+	profile.DailyOrder.TotalCompleted = (profile.DailyOrder.TotalCompleted or 0) + 1
+	DataServiceRef.AddMoney(player, tpl.RewardMoney)
+	if (tpl.BonusPupuk or 0) > 0 then
+		DataServiceRef.AddCount(profile.Items, "PupukOrganik", tpl.BonusPupuk)
+	end
+
+	DataServiceRef.Notify(
+		player,
+		"📦 Pesanan Warga Terkirim!",
+		tpl.Requester
+			.. " sangat senang! Hadiah +"
+			.. tostring(tpl.RewardMoney)
+			.. " G & +"
+			.. tostring(tpl.BonusPupuk or 0)
+			.. " Pupuk Organik.",
+		"Success"
+	)
+	ShopAndQuestService.RecordMetric(player, "OrdersCompleted", 1)
+	DataServiceRef.SavePlayer(player)
 end
 
 function ShopAndQuestService.SellAllHarvests(player: Player)
@@ -242,6 +358,8 @@ function ShopAndQuestService.Init(dataService: any, mapBuilder: any, weatherServ
 				ShopAndQuestService.BuyItem(player, payload.Id, tonumber(payload.Qty) or 1)
 			elseif payload.Action == "SellAll" then
 				ShopAndQuestService.SellAllHarvests(player)
+			elseif payload.Action == "ClaimDailyOrder" then
+				ShopAndQuestService.ClaimDailyOrder(player)
 			end
 		end)
 	end
