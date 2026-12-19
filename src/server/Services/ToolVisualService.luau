@@ -1,0 +1,453 @@
+--!strict
+-- ServerScriptService/Services/ToolVisualService.luau
+-- 1. Alat tani BENAR-BENAR dipegang karakter (Cangkul, Penyiram, Kantong Bibit, Botol Obat, Keranjang)
+--    mengikuti pilihan hotbar 1-5. Otomatis dilepas saat naik Vespa & dipasang lagi saat turun/respawn.
+-- 2. Efek partikel + teks melayang (floating text) saat mencangkul, menyiram, menanam, memupuk, mengobati, memanen.
+
+local Debris = game:GetService("Debris")
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+
+local CustomAssetService = require(script.Parent.CustomAssetService)
+
+local ToolVisualService = {}
+
+local currentTool: { [number]: string? } = {}
+local glovedPlayers: { [number]: boolean } = {}
+
+local function newPart(parent: Instance, name: string, size: Vector3, color: Color3, material: Enum.Material?, shape: Enum.PartType?): Part
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Size = size
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	if shape then
+		p.Shape = shape
+	end
+	p.CanCollide = false
+	p.Massless = true
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Parent = parent
+	return p
+end
+
+local function attach(handle: Part, part: Part, offset: CFrame)
+	part.CFrame = handle.CFrame * offset
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = handle
+	weld.Part1 = part
+	weld.Parent = part
+end
+
+local function buildTool(key: string): Tool
+	local tool = Instance.new("Tool")
+	tool.Name = "Alat_" .. key
+	tool.RequiresHandle = true
+	tool.CanBeDropped = false
+	tool.ToolTip = key
+
+	local wood = Color3.fromRGB(150, 104, 66)
+
+	if key == "Cangkul" then
+		tool.GripPos = Vector3.new(0, 0, 1.0)
+		local handle = newPart(tool, "Handle", Vector3.new(0.34, 0.34, 3.6), wood, Enum.Material.Wood)
+		local blade = newPart(tool, "Blade", Vector3.new(1.3, 0.3, 0.8), Color3.fromRGB(176, 184, 192), Enum.Material.Metal)
+		attach(handle, blade, CFrame.new(0, -0.3, -1.85) * CFrame.Angles(math.rad(-25), 0, 0))
+	elseif key == "Siram" then
+		local blue = Color3.fromRGB(88, 148, 202)
+		local handle = newPart(tool, "Handle", Vector3.new(1.1, 1.0, 1.4), blue, Enum.Material.Metal)
+		local spout = newPart(tool, "Spout", Vector3.new(0.28, 0.28, 1.5), blue, Enum.Material.Metal)
+		attach(handle, spout, CFrame.new(0, 0.3, -1.3) * CFrame.Angles(math.rad(-25), 0, 0))
+		local rose = newPart(tool, "Rose", Vector3.new(0.7, 0.7, 0.2), Color3.fromRGB(160, 170, 180), Enum.Material.Metal)
+		attach(handle, rose, CFrame.new(0, 0.62, -1.95))
+		local arc = newPart(tool, "Arc", Vector3.new(0.18, 1.1, 0.18), Color3.fromRGB(70, 118, 168), Enum.Material.Metal)
+		attach(handle, arc, CFrame.new(0, 0.95, 0.45))
+	elseif key == "Bibit" then
+		local handle = newPart(tool, "Handle", Vector3.new(0.9, 1.3, 0.6), Color3.fromRGB(236, 222, 190), Enum.Material.Fabric)
+		local band = newPart(tool, "Band", Vector3.new(0.95, 0.25, 0.65), Color3.fromRGB(132, 90, 56), Enum.Material.Fabric)
+		attach(handle, band, CFrame.new(0, 0.45, 0))
+		local stem = newPart(tool, "Stem", Vector3.new(0.12, 0.55, 0.12), Color3.fromRGB(94, 160, 84))
+		attach(handle, stem, CFrame.new(0, 0.95, 0))
+		local leaf = newPart(tool, "Leaf", Vector3.new(0.45, 0.25, 0.45), Color3.fromRGB(112, 188, 98), Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+		attach(handle, leaf, CFrame.new(0.15, 1.25, 0))
+	elseif key == "Obat" then
+		local handle = newPart(tool, "Handle", Vector3.new(0.65, 1.1, 0.65), Color3.fromRGB(170, 120, 206), Enum.Material.Glass)
+		local head = newPart(tool, "SprayHead", Vector3.new(0.7, 0.35, 0.9), Color3.fromRGB(110, 114, 120), Enum.Material.Metal)
+		attach(handle, head, CFrame.new(0, 0.72, -0.1))
+		local nozzle = newPart(tool, "Nozzle", Vector3.new(0.15, 0.15, 0.6), Color3.fromRGB(90, 94, 100), Enum.Material.Metal)
+		attach(handle, nozzle, CFrame.new(0, 0.78, -0.7))
+	else
+		-- Keranjang panen
+		local handle = newPart(tool, "Handle", Vector3.new(1.5, 0.9, 1.5), wood, Enum.Material.WoodPlanks)
+		local arc = newPart(tool, "BasketArc", Vector3.new(1.4, 0.15, 0.15), Color3.fromRGB(122, 84, 52), Enum.Material.Wood)
+		attach(handle, arc, CFrame.new(0, 0.85, 0))
+	end
+
+	return tool
+end
+
+local function equip(player: Player, key: string?)
+	local char = player.Character
+	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+	if not char or not hum then
+		return
+	end
+
+	for _, child in ipairs(char:GetChildren()) do
+		if child:IsA("Tool") and string.sub(child.Name, 1, 5) == "Alat_" then
+			child:Destroy()
+		end
+	end
+
+	if not key or hum.SeatPart ~= nil or hum.Health <= 0 then
+		return
+	end
+	hum:EquipTool(buildTool(key))
+end
+
+function ToolVisualService.SetTool(player: Player, key: string?)
+	if not key or key == "" or key == "None" then
+		currentTool[player.UserId] = nil
+		equip(player, nil)
+	else
+		currentTool[player.UserId] = key
+		equip(player, key)
+	end
+end
+
+-- Pasang sarung tangan kulit 3D menggunakan MeshPart 3D tangan asli Roblox + manset silinder vertikal & gesper kuningan!
+local function weldAccessoryPart(parent: Instance, weldTo: BasePart, name: string, size: Vector3, offset: CFrame, color: Color3, material: Enum.Material, shape: Enum.PartType?): Part
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Size = size
+	p.Color = color
+	p.Material = material
+	if shape then
+		p.Shape = shape
+	end
+	p.Anchored = false
+	p.CanCollide = false
+	p.Massless = true
+	p.CastShadow = false
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.CFrame = weldTo.CFrame * offset
+	p.Parent = parent
+	local w = Instance.new("WeldConstraint")
+	w.Part0 = weldTo
+	w.Part1 = p
+	w.Parent = p
+	return p
+end
+
+function ToolVisualService.ApplyGloves(player: Player)
+	glovedPlayers[player.UserId] = true
+	local char = player.Character
+	if not char then
+		return
+	end
+
+	local leatherHand = Color3.fromRGB(106, 68, 40)
+	local leatherCuff = Color3.fromRGB(124, 82, 48)
+	local leatherDark = Color3.fromRGB(76, 46, 26)
+	local brassCol = Color3.fromRGB(228, 188, 88)
+
+	local sides = {
+		{ Hand = "LeftHand", Forearm = "LeftLowerArm", R6Arm = "Left Arm", Side = -1 },
+		{ Hand = "RightHand", Forearm = "RightLowerArm", R6Arm = "Right Arm", Side = 1 },
+	}
+
+	for _, info in ipairs(sides) do
+		local hand = char:FindFirstChild(info.Hand)
+		local forearm = char:FindFirstChild(info.Forearm)
+		local r6Arm = char:FindFirstChild(info.R6Arm)
+		local targetPart: BasePart? = nil
+		local isR15 = false
+
+		if hand and hand:IsA("BasePart") then
+			targetPart = hand
+			isR15 = true
+		elseif r6Arm and r6Arm:IsA("BasePart") then
+			targetPart = r6Arm
+		end
+
+		if not targetPart then
+			continue
+		end
+		local old = targetPart:FindFirstChild("ProtectiveGlove3D")
+		if old then
+			old:Destroy()
+		end
+
+		local gloveGroup = Instance.new("Folder")
+		gloveGroup.Name = "ProtectiveGlove3D"
+		gloveGroup.Parent = targetPart
+
+		-- 1. Prioritas 1: Pakai aset 3D SarungTangan dari ServerStorage/CustomAssets bila ditaruh dari Toolbox!
+		local customGlove = CustomAssetService.CloneSlot("SarungTangan", 1.05, true)
+		if customGlove then
+			if isR15 then
+				targetPart.Transparency = 1
+			end
+			for _, d in ipairs(customGlove:GetDescendants()) do
+				if d:IsA("BasePart") then
+					d.Anchored = false
+					d.CanCollide = false
+					d.Massless = true
+				end
+			end
+			local attachCF = if isR15 then targetPart.CFrame else (targetPart.CFrame * CFrame.new(0, -0.65, 0))
+			customGlove:PivotTo(attachCF)
+			customGlove.Parent = gloveGroup
+			for _, d in ipairs(customGlove:GetDescendants()) do
+				if d:IsA("BasePart") then
+					local w = Instance.new("WeldConstraint")
+					w.Part0 = targetPart
+					w.Part1 = d
+					w.Parent = d
+				end
+			end
+			continue
+		end
+
+		-- 2. Prioritas 2: Gunakan MeshPart 3D Tangan Asli Avatar Roblox (5 jari 3D utuh!) + Manset Kulit Gauntlet 3D!
+		if isR15 then
+			-- Clone langsung MeshPart 3D tangan asli Roblox (bebas dari override warna putih BodyColors & 100% berjari 3D!)
+			local gloveMesh = targetPart:Clone()
+			for _, ch in ipairs(gloveMesh:GetChildren()) do
+				-- Pertahankan SpecialMesh bila ada, hapus joint/attachment/folder agar tidak merusak rig Humanoid
+				if not ch:IsA("SpecialMesh") then
+					ch:Destroy()
+				end
+			end
+			gloveMesh.Name = "Glove3DMeshAsset"
+			if gloveMesh:IsA("MeshPart") then
+				gloveMesh.TextureID = ""
+			end
+			gloveMesh.Color = leatherHand
+			gloveMesh.Material = Enum.Material.Leather
+			gloveMesh.Size = targetPart.Size * 1.065
+			gloveMesh.Transparency = 0
+			gloveMesh.Anchored = false
+			gloveMesh.CanCollide = false
+			gloveMesh.Massless = true
+			gloveMesh.CastShadow = false
+			gloveMesh.CFrame = targetPart.CFrame
+			gloveMesh.Parent = gloveGroup
+
+			local handWeld = Instance.new("WeldConstraint")
+			handWeld.Part0 = targetPart
+			handWeld.Part1 = gloveMesh
+			handWeld.Parent = gloveMesh
+
+			-- Sembunyikan tangan kulit putih di dalamnya agar jari putih tidak menembus sarung tangan!
+			targetPart.Transparency = 1
+
+			-- Manset Gauntlet Kulit 3D vertikal membalut pergelangan lengan bawah (PartType.Cylinder diputar 90° ke sumbu Y!)
+			local cuffArm: BasePart = if forearm and forearm:IsA("BasePart") then forearm else targetPart
+			local armDiam = math.max(cuffArm.Size.X, cuffArm.Size.Z)
+			local baseYOff = if cuffArm == forearm then -(cuffArm.Size.Y * 0.26) else (targetPart.Size.Y * 0.35)
+
+			-- Selongsong kulit pergelangan bawah (menutup kulit putih pergelangan tangan!)
+			weldAccessoryPart(
+				gloveGroup,
+				cuffArm,
+				"GauntletSleeve3D",
+				Vector3.new(0.54, armDiam * 1.12, armDiam * 1.12),
+				CFrame.new(0, baseYOff, 0) * CFrame.Angles(0, 0, math.rad(90)),
+				leatherCuff,
+				Enum.Material.Leather,
+				Enum.PartType.Cylinder
+			)
+			-- Bibir atas manset kulit melebar (flared cuff rim)
+			weldAccessoryPart(
+				gloveGroup,
+				cuffArm,
+				"GauntletFlaredRim3D",
+				Vector3.new(0.16, armDiam * 1.20, armDiam * 1.20),
+				CFrame.new(0, baseYOff + 0.28, 0) * CFrame.Angles(0, 0, math.rad(90)),
+				leatherDark,
+				Enum.Material.Leather,
+				Enum.PartType.Cylinder
+			)
+			-- Sabuk pengikat pergelangan + gesper logam kuningan 3D
+			weldAccessoryPart(
+				gloveGroup,
+				cuffArm,
+				"GauntletStrap3D",
+				Vector3.new(0.10, armDiam * 1.16, armDiam * 1.16),
+				CFrame.new(0, baseYOff + 0.05, 0) * CFrame.Angles(0, 0, math.rad(90)),
+				leatherDark,
+				Enum.Material.Leather,
+				Enum.PartType.Cylinder
+			)
+			weldAccessoryPart(
+				gloveGroup,
+				cuffArm,
+				"GauntletBrassBuckle3D",
+				Vector3.new(0.08, 0.20, 0.22),
+				CFrame.new(info.Side * (armDiam * 0.57), baseYOff + 0.05, 0),
+				brassCol,
+				Enum.Material.Metal,
+				nil
+			)
+		else
+			-- Avatar R6: selongsong tangan melengkung vertikal (MeshType.Head sumbu Y!) + manset silinder & gesper kuningan
+			local as = targetPart.Size
+			local armDiam = math.max(as.X, as.Z)
+			local palm = weldAccessoryPart(
+				gloveGroup,
+				targetPart,
+				"R6GloveHand3D",
+				Vector3.new(as.X * 1.08, 0.82, as.Z * 1.08),
+				CFrame.new(0, -as.Y * 0.30, 0),
+				leatherHand,
+				Enum.Material.Leather,
+				nil
+			)
+			local sm = Instance.new("SpecialMesh")
+			sm.MeshType = Enum.MeshType.Head
+			sm.Parent = palm
+
+			weldAccessoryPart(
+				gloveGroup,
+				targetPart,
+				"R6GauntletRim3D",
+				Vector3.new(0.18, armDiam * 1.18, armDiam * 1.18),
+				CFrame.new(0, -as.Y * 0.02, 0) * CFrame.Angles(0, 0, math.rad(90)),
+				leatherDark,
+				Enum.Material.Leather,
+				Enum.PartType.Cylinder
+			)
+			weldAccessoryPart(
+				gloveGroup,
+				targetPart,
+				"R6BrassBuckle3D",
+				Vector3.new(0.08, 0.20, 0.22),
+				CFrame.new(info.Side * (armDiam * 0.58), -as.Y * 0.12, 0),
+				brassCol,
+				Enum.Material.Metal,
+				nil
+			)
+		end
+	end
+end
+
+function ToolVisualService.Swing(player: Player)
+	local char = player.Character
+	local tool = if char then char:FindFirstChildWhichIsA("Tool") else nil
+	if tool then
+		local anim = Instance.new("StringValue")
+		anim.Name = "toolanim"
+		anim.Value = "Slash"
+		anim.Parent = tool
+	end
+end
+
+local FX_STYLES: { [string]: { Color: Color3, Count: number, Gravity: boolean, TextColor: Color3 } } = {
+	Till = { Color = Color3.fromRGB(122, 90, 58), Count = 14, Gravity = true, TextColor = Color3.fromRGB(236, 214, 176) },
+	Water = { Color = Color3.fromRGB(120, 196, 238), Count = 18, Gravity = true, TextColor = Color3.fromRGB(176, 228, 255) },
+	Plant = { Color = Color3.fromRGB(122, 208, 112), Count = 12, Gravity = false, TextColor = Color3.fromRGB(190, 255, 176) },
+	Fertilize = { Color = Color3.fromRGB(184, 150, 102), Count = 12, Gravity = true, TextColor = Color3.fromRGB(240, 220, 170) },
+	Cure = { Color = Color3.fromRGB(150, 236, 170), Count = 22, Gravity = false, TextColor = Color3.fromRGB(190, 255, 200) },
+	Harvest = { Color = Color3.fromRGB(255, 226, 110), Count = 24, Gravity = false, TextColor = Color3.fromRGB(255, 240, 160) },
+	Fail = { Color = Color3.fromRGB(232, 96, 84), Count = 16, Gravity = true, TextColor = Color3.fromRGB(255, 176, 168) },
+}
+
+function ToolVisualService.FX(position: Vector3, kind: string, text: string?)
+	local style = FX_STYLES[kind] or FX_STYLES.Plant
+
+	local anchor = Instance.new("Part")
+	anchor.Name = "FarmFX"
+	anchor.Anchored = true
+	anchor.CanCollide = false
+	anchor.Transparency = 1
+	anchor.Size = Vector3.new(1, 1, 1)
+	anchor.Position = position + Vector3.new(0, 1.6, 0)
+	anchor.Parent = Workspace
+
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Color = ColorSequence.new(style.Color)
+	emitter.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.55),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	emitter.Lifetime = NumberRange.new(0.5, 0.95)
+	emitter.Speed = NumberRange.new(5, 10)
+	emitter.SpreadAngle = Vector2.new(70, 70)
+	emitter.Acceleration = if style.Gravity then Vector3.new(0, -26, 0) else Vector3.new(0, 4, 0)
+	emitter.Rate = 0
+	emitter.Parent = anchor
+	emitter:Emit(style.Count)
+
+	if text and text ~= "" then
+		local bb = Instance.new("BillboardGui")
+		bb.Size = UDim2.fromOffset(190, 36)
+		bb.StudsOffset = Vector3.new(0, 1.5, 0)
+		bb.AlwaysOnTop = true
+		bb.MaxDistance = 90
+		bb.Parent = anchor
+
+		local label = Instance.new("TextLabel")
+		label.Size = UDim2.fromScale(1, 1)
+		label.BackgroundTransparency = 1
+		label.Font = Enum.Font.GothamBold
+		label.TextScaled = true
+		label.Text = text
+		label.TextColor3 = style.TextColor
+		label.TextStrokeColor3 = Color3.fromRGB(40, 32, 24)
+		label.TextStrokeTransparency = 0.35
+		label.Parent = bb
+
+		TweenService:Create(bb, TweenInfo.new(1.4, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {
+			StudsOffset = Vector3.new(0, 5.5, 0),
+		}):Play()
+		TweenService:Create(label, TweenInfo.new(1.4, Enum.EasingStyle.Sine, Enum.EasingDirection.In), {
+			TextTransparency = 1,
+			TextStrokeTransparency = 1,
+		}):Play()
+	end
+
+	Debris:AddItem(anchor, 1.8)
+end
+
+function ToolVisualService.Init()
+	local function hookPlayer(player: Player)
+		player.CharacterAdded:Connect(function(char)
+			local humInst = char:WaitForChild("Humanoid", 8)
+			task.wait(0.5)
+			-- Biarkan tangan kosong saat pertama kali spawn/respawn (tidak menghalangi pandangan!)
+			if currentTool[player.UserId] then
+				equip(player, currentTool[player.UserId])
+			end
+			if glovedPlayers[player.UserId] then
+				ToolVisualService.ApplyGloves(player)
+			end
+			if humInst and humInst:IsA("Humanoid") then
+				humInst.Seated:Connect(function(active: boolean)
+					if active then
+						equip(player, nil)
+					else
+						task.wait(0.25)
+						if currentTool[player.UserId] then
+							equip(player, currentTool[player.UserId])
+						end
+					end
+				end)
+			end
+		end)
+	end
+
+	for _, player in ipairs(Players:GetPlayers()) do
+		hookPlayer(player)
+	end
+	Players.PlayerAdded:Connect(hookPlayer)
+	Players.PlayerRemoving:Connect(function(player)
+		currentTool[player.UserId] = nil
+		glovedPlayers[player.UserId] = nil
+	end)
+end
+
+return ToolVisualService

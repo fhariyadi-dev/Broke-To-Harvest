@@ -1,0 +1,758 @@
+--!strict
+-- ServerScriptService/Services/CustomAssetService.luau
+-- Mengelola seluruh aset 3D custom dari Roblox Toolbox / Blender dengan aman & 0% tembok transparan:
+--   1. Otomatis menyerap model 3D lepas di Workspace (mis. Mesh_AlpTrees4, Realistic Tree,
+--      Shedletsky/Chicken, Insect/Larval Insect, Tanaman) ke ServerStorage/CustomAssets
+--      agar TIDAK tertinggal di tengah kebun dan TIDAK menimbulkan tembok transparan!
+--   2. Sanitasi penuh: menghapus script liar, menonaktifkan CanCollide pada daun/mesh besar
+--      (khusus pohon hanya diberi collider batang tipis di tengah -> 0% tembok transparan!).
+--   3. Menyediakan fungsi CloneSlot(slot) untuk FarmService (tanaman & hama 3D) dan TANIRO!
+
+local InsertService = game:GetService("InsertService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
+local Workspace = game:GetService("Workspace")
+
+local AssetSlotConfig = require(ReplicatedStorage.Configs.AssetSlotConfig)
+
+local CustomAssetService = {}
+
+local FOLDER_NAME = "CustomAssets"
+local templateCache: { [string]: { Model } | boolean } = {}
+local variantCounter = 0
+local harvestedOnce = false
+
+local PROTECTED_WORKSPACE_NAMES: { [string]: boolean } = {
+	Terrain = true,
+	Camera = true,
+	DesaHarmoniMap = true,
+	Vehicles = true,
+	VillageWalkers = true,
+	Baseplate = true,
+}
+
+local function ensureFolder(): Folder
+	local existing = ServerStorage:FindFirstChild(FOLDER_NAME)
+	if existing and existing:IsA("Folder") then
+		return existing
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = FOLDER_NAME
+	folder.Parent = ServerStorage
+
+	local readme = Instance.new("StringValue")
+	readme.Name = "BACA_SAYA"
+	readme.Value = "Taruh Model 3D (Toolbox/Blender) di sini dengan nama: Pohon (mis. Realistic Tree), PohonCemara (mis. Mesh_AlpTrees4), Jembatan, SarungTangan, TANIRO, Tanaman_Tomat, Tanaman_Cabai, Tanaman_Jagung, Tanaman_Kubis, Tanaman_Padi, Tanaman_Stroberi, Hama, atau RumahWarga."
+	readme.Parent = folder
+	return folder
+end
+
+local function isPlayerCharacter(inst: Instance): boolean
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr.Character == inst then
+			return true
+		end
+	end
+	return false
+end
+
+local function classifyWorkspaceModel(name: string): string?
+	local low = string.lower(name)
+	if string.find(low, "shedletsky", 1, true)
+		or string.find(low, "telamon", 1, true)
+		or string.find(low, "chicken", 1, true)
+		or string.find(low, "taniro", 1, true)
+		or string.find(low, "ayam", 1, true)
+		or string.find(low, "chica", 1, true)
+	then
+		return "TANIRO"
+	end
+	if string.find(low, "alptree", 1, true)
+		or string.find(low, "pine", 1, true)
+		or string.find(low, "cemara", 1, true)
+		or string.find(low, "spruce", 1, true)
+	then
+		return "PohonCemara"
+	end
+	if string.find(low, "tree", 1, true)
+		or string.find(low, "pohon", 1, true)
+		or string.find(low, "oak", 1, true)
+	then
+		return "Pohon"
+	end
+	if string.find(low, "insect", 1, true)
+		or string.find(low, "larva", 1, true)
+		or string.find(low, "ulat", 1, true)
+		or string.find(low, "hama", 1, true)
+	then
+		return "Hama"
+	end
+	if string.find(low, "tomat", 1, true) then
+		return "Tanaman_Tomat"
+	end
+	if string.find(low, "cabai", 1, true) or string.find(low, "chili", 1, true) or string.find(low, "pepper", 1, true) then
+		return "Tanaman_Cabai"
+	end
+	if string.find(low, "jagung", 1, true) or string.find(low, "corn", 1, true) then
+		return "Tanaman_Jagung"
+	end
+	if string.find(low, "kubis", 1, true) or string.find(low, "cabbage", 1, true) or string.find(low, "sawi", 1, true) or string.find(low, "lettuce", 1, true) or string.find(low, "kol", 1, true) then
+		return "Tanaman_Kubis"
+	end
+	if string.find(low, "padi", 1, true) or string.find(low, "rice", 1, true) or string.find(low, "wheat", 1, true) then
+		return "Tanaman_Padi"
+	end
+	if string.find(low, "stroberi", 1, true) or string.find(low, "strawberr", 1, true) then
+		return "Tanaman_Stroberi"
+	end
+	if string.find(low, "bridge", 1, true) or string.find(low, "jembatan", 1, true) then
+		return "Jembatan"
+	end
+	if string.find(low, "glove", 1, true) or string.find(low, "sarung", 1, true) or string.find(low, "gauntlet", 1, true) then
+		return "SarungTangan"
+	end
+	if string.find(low, "plant", 1, true) or string.find(low, "crop", 1, true) or string.find(low, "tanaman", 1, true) then
+		return "Tanaman_Tomat"
+	end
+	return nil
+end
+
+local function wrapAsModel(inst: Instance, name: string): Model?
+	if inst:IsA("Model") then
+		inst.Name = name
+		return inst
+	elseif inst:IsA("BasePart") then
+		local m = Instance.new("Model")
+		m.Name = name
+		inst.Parent = m
+		m.PrimaryPart = inst
+		return m
+	end
+	return nil
+end
+
+-- Serap model 3D yang sempat ditaruh di Workspace agar tidak nyasar di tengah lahan & tidak jadi tembok transparan!
+function CustomAssetService.HarvestWorkspaceAssets()
+	if harvestedOnce then
+		return
+	end
+	harvestedOnce = true
+
+	local folder = ensureFolder()
+	local children = Workspace:GetChildren()
+	for _, child in ipairs(children) do
+		if PROTECTED_WORKSPACE_NAMES[child.Name] or isPlayerCharacter(child) then
+			continue
+		end
+		if child:IsA("Model") or child:IsA("BasePart") or child:IsA("Folder") then
+			local slot = classifyWorkspaceModel(child.Name)
+			-- Deteksi juga model generik bernama "Model" yang berisi MeshPart pohon/daun
+			if not slot and child:IsA("Model") then
+				for _, d in ipairs(child:GetDescendants()) do
+					local dLow = string.lower(d.Name)
+					if string.find(dLow, "leaf", 1, true) or string.find(dLow, "leaves", 1, true) or string.find(dLow, "bark", 1, true) or string.find(dLow, "trunk", 1, true) or string.find(dLow, "tree", 1, true) then
+						slot = "Pohon"
+						break
+					end
+				end
+			end
+
+			if slot then
+				-- Simpan SEMUA variasi unik (mis. 6x Mesh_AlpTrees4 & Realistic Tree!) ke ServerStorage/CustomAssets agar hutan beragam!
+				local targetName = slot
+				local idx = 1
+				while folder:FindFirstChild(targetName) do
+					idx += 1
+					targetName = slot .. "_" .. tostring(idx)
+				end
+				local wrapped = wrapAsModel(child, targetName)
+				if wrapped then
+					wrapped.Parent = folder
+					templateCache[slot] = nil
+					print("[CustomAssetService] Menyerap aset 3D '" .. child.Name .. "' dari Workspace ke slot '" .. targetName .. "'!")
+				else
+					child.Parent = folder
+				end
+			elseif child:IsA("Folder") and #child:GetChildren() == 0 then
+				child:Destroy()
+			end
+		end
+	end
+end
+
+local function collectFolderVariants(folder: Folder, slot: string): { Model }
+	local list: { Model } = {}
+	local prefix = slot .. "_"
+	for _, child in ipairs(folder:GetChildren()) do
+		if child:IsA("Model") then
+			if child.Name == slot or string.sub(child.Name, 1, #prefix) == prefix then
+				table.insert(list, child)
+			elseif classifyWorkspaceModel(child.Name) == slot then
+				table.insert(list, child)
+			end
+		end
+	end
+	return list
+end
+
+local function findInFolder(slot: string): { Model }?
+	local folder = ensureFolder()
+	local direct = collectFolderVariants(folder, slot)
+	if #direct > 0 then
+		return direct
+	end
+	-- Fallback: jika slot PohonCemara kosong tapi Pohon ada (atau sebaliknya)
+	if slot == "PohonCemara" then
+		local alt = collectFolderVariants(folder, "Pohon")
+		if #alt > 0 then
+			return alt
+		end
+	elseif slot == "Pohon" then
+		local alt = collectFolderVariants(folder, "PohonCemara")
+		if #alt > 0 then
+			return alt
+		end
+	end
+	return nil
+end
+
+local function loadFromAssetId(slot: string): Model?
+	local ids: any = AssetSlotConfig.AssetIds
+	local raw = ids[slot]
+	if raw == nil or tostring(raw) == "" then
+		return nil
+	end
+	local idNumber = tonumber(string.match(tostring(raw), "%d+"))
+	if not idNumber then
+		return nil
+	end
+	local ok, container = pcall(function()
+		return InsertService:LoadAsset(idNumber)
+	end)
+	if not ok or not container then
+		warn("[CustomAssetService] Gagal memuat Asset ID untuk slot '" .. slot .. "': " .. tostring(container))
+		return nil
+	end
+	local box = container :: Model
+	local inner = box:FindFirstChildWhichIsA("Model")
+	if inner then
+		inner.Parent = nil
+		box:Destroy()
+		return inner
+	end
+	return box
+end
+
+local function getTemplate(slot: string): Model?
+	local cached = templateCache[slot]
+	if cached == false then
+		return nil
+	end
+	if type(cached) == "table" then
+		local list = cached :: { Model }
+		if #list > 0 then
+			variantCounter += 1
+			return list[((variantCounter - 1) % #list) + 1]
+		end
+		return nil
+	end
+	local folderList = findInFolder(slot)
+	if folderList and #folderList > 0 then
+		templateCache[slot] = folderList
+		variantCounter += 1
+		return folderList[((variantCounter - 1) % #folderList) + 1]
+	end
+	local fromId = loadFromAssetId(slot)
+	if fromId then
+		templateCache[slot] = { fromId }
+		return fromId
+	end
+	templateCache[slot] = false
+	return nil
+end
+
+-- Sanitasi penuh: hapus script liar, Anchored = true, dan MATIKAN CanCollide pada semua foliage/mesh
+-- agar 0% TEMBOK TRANSPARAN dari bounding-box MeshPart!
+local function sanitize(clone: Model, disableAllCollisions: boolean)
+	for _, d in ipairs(clone:GetDescendants()) do
+		if d:IsA("BaseScript") or d:IsA("ProximityPrompt") or d:IsA("BillboardGui") then
+			d:Destroy()
+		elseif d:IsA("BasePart") then
+			d.Anchored = true
+			d.CastShadow = false
+			if disableAllCollisions then
+				d.CanCollide = false
+				d.CanTouch = false
+				d.CanQuery = false
+			end
+		end
+	end
+end
+
+-- === OTOMATIS MEMUAT POHON 3D REALISTIS RESMI ROBLOX (TANPA GUNDUKAN TANAH MELAYANG & TANPA POHON MATI!) ===
+-- Prioritas 1: Official Roblox Synty Nature Pack (6933438443 — batang pohon lurus bersih tanpa gundukan tanah melayang!)
+-- Prioritas 2: Official Roblox Forest Pack (6432306802 — khusus pohon Cemara/Conifer berbatang bersih!)
+local OFFICIAL_FOREST_PACK_IDS = { 6933438443, 6432306802 }
+local autoLoadedTreesOnce = false
+
+local NON_TREE_KEYWORDS = {
+	"rock", "boulder", "stone", "cliff", "pebble", "bush", "shrub", "fern",
+	"grass", "weed", "flower", "mushroom", "log", "stump", "branch", "stick",
+	"twig", "ground", "terrain", "pile", "debris", "moss", "clover", "reed",
+	"dead", "dying", "bare", "wither", "dry", "burnt", "fallen", "root",
+	"mound", "dirt", "soil", "mud", "swamp", "mangrove", "sapling", "seedling",
+	"vine", "ivy", "cluster", "group", "scene", "winter", "snow", "hedge",
+}
+
+local STRIP_PART_KEYWORDS = {
+	"dirt", "mound", "ground", "soil", "terrain", "base", "grass", "rock",
+	"stone", "pebble", "shadow", "plane", "plate", "skirt", "root", "decal",
+}
+
+local CONIFER_KEYWORDS = {
+	"pine", "redwood", "fir", "spruce", "conifer", "cedar", "cypress", "evergreen", "alptree",
+}
+
+local BROADLEAF_KEYWORDS = {
+	"tree", "oak", "birch", "beech", "maple", "aspen", "elm", "willow", "poplar", "ash",
+}
+
+local function containsAny(str: string, words: { string }): boolean
+	for _, w in ipairs(words) do
+		if string.find(str, w, 1, true) then
+			return true
+		end
+	end
+	return false
+end
+
+local function getPartWorldBounds(p: BasePart): (number, number, number, number, number, number)
+	local cf = p.CFrame
+	local x, y, z, r00, r01, r02, r10, r11, r12, r20, r21, r22 = cf:GetComponents()
+	local hx, hy, hz = p.Size.X * 0.5, p.Size.Y * 0.5, p.Size.Z * 0.5
+	local wx = math.abs(r00) * hx + math.abs(r01) * hy + math.abs(r02) * hz
+	local wy = math.abs(r10) * hx + math.abs(r11) * hy + math.abs(r12) * hz
+	local wz = math.abs(r20) * hx + math.abs(r21) * hy + math.abs(r22) * hz
+	return x - wx, x + wx, y - wy, y + wy, z - wz, z + wz
+end
+
+local function computeModelWorldBounds(model: Model): (boolean, number, number, number, number, number, number)
+	local minX, maxX = math.huge, -math.huge
+	local minY, maxY = math.huge, -math.huge
+	local minZ, maxZ = math.huge, -math.huge
+	local found = false
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("BasePart") and d.Name ~= "SlimTrunkCollider" and d.Name ~= "RootAnchorTrunk" then
+			local x0, x1, y0, y1, z0, z1 = getPartWorldBounds(d)
+			if x0 < minX then
+				minX = x0
+			end
+			if x1 > maxX then
+				maxX = x1
+			end
+			if y0 < minY then
+				minY = y0
+			end
+			if y1 > maxY then
+				maxY = y1
+			end
+			if z0 < minZ then
+				minZ = z0
+			end
+			if z1 > maxZ then
+				maxZ = z1
+			end
+			found = true
+		end
+	end
+	return found, minX, maxX, minY, maxY, minZ, maxZ
+end
+
+-- Bersihkan piringan tanah/lumut/akar liar pada dasar model pohon & tolak model pohon yang memiliki gundukan tanah menyatu!
+local function cleanAndValidateTreeModel(model: Model, packId: number, isConifer: boolean): boolean
+	-- Pada Forest Pack 6432306802, pohon broadleaf memiliki mesh gundukan tanah coklat & akar menggantung yang menyatu -> tolak broadleaf dari pack ini!
+	if packId == 6432306802 and not isConifer then
+		return false
+	end
+
+	-- 1. Hapus sub-part tanah/akar/batu dasar bila terpisah
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("BasePart") then
+			local lowP = string.lower(d.Name)
+			if containsAny(lowP, STRIP_PART_KEYWORDS) then
+				d:Destroy()
+			end
+		end
+	end
+
+	local okB, minX, maxX, minY, maxY, minZ, maxZ = computeModelWorldBounds(model)
+	if not okB then
+		return false
+	end
+	local totalH = maxY - minY
+	local totalW = math.max(maxX - minX, maxZ - minZ)
+	if totalH < 9.5 or totalH > 190 or totalW < 2.5 or totalW > 105 then
+		return false
+	end
+	-- Proporsi pohon tegak sejati (bukan semak pendek atau kluster melebar)
+	if totalH < totalW * 0.92 then
+		return false
+	end
+
+	local remainingParts: { BasePart } = {}
+	local hasLushFoliage = false
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("BasePart") then
+			table.insert(remainingParts, d)
+			local lp = string.lower(d.Name)
+			local col = d.Color
+			if
+				string.find(lp, "leaf", 1, true)
+				or string.find(lp, "leaves", 1, true)
+				or string.find(lp, "foliage", 1, true)
+				or string.find(lp, "needle", 1, true)
+				or string.find(lp, "crown", 1, true)
+				or string.find(lp, "canopy", 1, true)
+				or (col.G > col.R * 1.04 and col.G > col.B * 1.04)
+			then
+				hasLushFoliage = true
+			end
+		end
+	end
+	if #remainingParts == 0 then
+		return false
+	end
+
+	-- Cek apakah ada part non-daun di bagian bawah pohon yang melebar seperti piringan/gundukan tanah (seperti gambar 3!)
+	for _, p in ipairs(remainingParts) do
+		local lp = string.lower(p.Name)
+		local col = p.Color
+		local isGreen = (col.G > col.R * 1.05 and col.G > col.B * 1.05)
+			or string.find(lp, "leaf", 1, true) ~= nil
+			or string.find(lp, "leaves", 1, true) ~= nil
+			or string.find(lp, "foliage", 1, true) ~= nil
+		local x0, x1, y0, y1, z0, z1 = getPartWorldBounds(p)
+		local hSpan = math.max(x1 - x0, z1 - z0)
+		local vSpan = y1 - y0
+
+		if not isGreen then
+			-- Jika part batang menyatu dengan gundukan tanah lebar di bawah (lebar batang > 32% tinggi pohon), tolak model ini!
+			if hSpan > math.max(5.2, totalH * 0.30) then
+				return false
+			end
+			-- Jika part dasar pipih & lebar di 35% bawah pohon, hapus/tolak!
+			if y1 <= (minY + totalH * 0.38) and hSpan > 3.6 and hSpan > vSpan * 1.1 then
+				if #remainingParts > 1 then
+					p:Destroy()
+				else
+					return false
+				end
+			end
+		end
+		local _ = y0
+	end
+
+	-- Jika model multi-part tidak punya dedaunan hijau sama sekali (pohon kering/mati), tolak!
+	if #remainingParts >= 2 and not hasLushFoliage then
+		local hasSA = model:FindFirstChildWhichIsA("SurfaceAppearance", true) ~= nil
+		if not hasSA then
+			return false
+		end
+	end
+
+	local okAfter = computeModelWorldBounds(model)
+	return okAfter
+end
+
+local function autoLoadOfficialForestTrees()
+	if autoLoadedTreesOnce then
+		return
+	end
+	autoLoadedTreesOnce = true
+
+	local folder = ensureFolder()
+	-- Jika user sudah menaruh pohon custom sendiri di ServerStorage/CustomAssets, utamakan pilihan user!
+	if #collectFolderVariants(folder, "Pohon") > 0 and #collectFolderVariants(folder, "PohonCemara") > 0 then
+		return
+	end
+
+	local pineAdded = #collectFolderVariants(folder, "PohonCemara")
+	local oakAdded = #collectFolderVariants(folder, "Pohon")
+
+	for _, packId in ipairs(OFFICIAL_FOREST_PACK_IDS) do
+		if pineAdded >= 5 and oakAdded >= 5 then
+			break
+		end
+		local ok, packContainer = pcall(function()
+			return InsertService:LoadAsset(packId)
+		end)
+		if ok and packContainer then
+			local candidates: { Model } = {}
+
+			for _, inst in ipairs(packContainer:GetDescendants()) do
+				if inst:IsA("Model") and inst ~= packContainer then
+					local lowName = string.lower(inst.Name)
+					local parentLow = if inst.Parent then string.lower(inst.Parent.Name) else ""
+					if not containsAny(lowName, NON_TREE_KEYWORDS) and not containsAny(parentLow, NON_TREE_KEYWORDS) then
+						local looksLikeTreeName = containsAny(lowName, CONIFER_KEYWORDS)
+							or containsAny(lowName, BROADLEAF_KEYWORDS)
+							or string.find(parentLow, "tree", 1, true) ~= nil
+						if looksLikeTreeName then
+							local meshCount = 0
+							local partCount = 0
+							local subModelWithMesh = 0
+							for _, ch in ipairs(inst:GetChildren()) do
+								if ch:IsA("Model") and ch:FindFirstChildWhichIsA("MeshPart", true) then
+									subModelWithMesh += 1
+								end
+							end
+							for _, d in ipairs(inst:GetDescendants()) do
+								if d:IsA("BasePart") then
+									partCount += 1
+									if d:IsA("MeshPart") then
+										meshCount += 1
+									end
+								end
+							end
+							if subModelWithMesh <= 1 and meshCount >= 1 and partCount >= 1 and partCount <= 24 then
+								table.insert(candidates, inst)
+							end
+						end
+					end
+				end
+			end
+
+			for _, cand in ipairs(candidates) do
+				local low = string.lower(cand.Name)
+				local isConifer = containsAny(low, CONIFER_KEYWORDS)
+				local needThis = (isConifer and pineAdded < 5) or ((not isConifer) and oakAdded < 5)
+				if needThis then
+					local extracted = cand:Clone()
+					sanitize(extracted, true)
+					if cleanAndValidateTreeModel(extracted, packId, isConifer) then
+						local slotName = if isConifer then "PohonCemara" else "Pohon"
+						local targetName = slotName
+						local idx = 1
+						while folder:FindFirstChild(targetName) do
+							idx += 1
+							targetName = slotName .. "_" .. tostring(idx)
+						end
+						extracted.Name = targetName
+						extracted.Parent = folder
+						if isConifer then
+							pineAdded += 1
+						else
+							oakAdded += 1
+						end
+					else
+						extracted:Destroy()
+					end
+				end
+			end
+
+			packContainer:Destroy()
+		end
+	end
+
+	if (pineAdded + oakAdded) > 0 then
+		templateCache["Pohon"] = nil
+		templateCache["PohonCemara"] = nil
+		print(
+			string.format(
+				"[CustomAssetService] Pohon 3D bersih siap dipakai (Cemara=%d, Daun Lebar=%d, 0%% gundukan melayang)!",
+				pineAdded,
+				oakAdded
+			)
+		)
+	end
+end
+
+function CustomAssetService.HasSlot(slot: string): boolean
+	if not AssetSlotConfig.Enabled then
+		return false
+	end
+	return getTemplate(slot) ~= nil
+end
+
+function CustomAssetService.CloneSlot(slot: string, targetHeight: number?, disableCollisions: boolean?): Model?
+	if not AssetSlotConfig.Enabled then
+		return nil
+	end
+	local template = getTemplate(slot)
+	if not template then
+		return nil
+	end
+	local clone = template:Clone()
+	sanitize(clone, if disableCollisions ~= nil then disableCollisions else true)
+	if targetHeight and targetHeight > 0.1 then
+		pcall(function()
+			local ext = clone:GetExtentsSize()
+			if ext.Y > 0.1 then
+				clone:ScaleTo(targetHeight / ext.Y)
+			end
+		end)
+	end
+	return clone
+end
+
+function CustomAssetService.Apply(root: Instance): number
+	ensureFolder()
+	if not AssetSlotConfig.Enabled then
+		return 0
+	end
+
+	-- Otomatis muat pohon 3D PBR resmi Roblox bila belum ada model pohon custom di folder!
+	autoLoadOfficialForestTrees()
+
+	local targets: { Model } = {}
+	for _, inst in ipairs(root:GetDescendants()) do
+		if inst:IsA("Model") and inst:GetAttribute("AssetSlot") ~= nil then
+			table.insert(targets, inst)
+		end
+	end
+
+	local replaced = 0
+	for _, original in ipairs(targets) do
+		local slot = tostring(original:GetAttribute("AssetSlot"))
+		local template = getTemplate(slot)
+		local cf = original:GetAttribute("SlotCFrame")
+		if template and typeof(cf) == "CFrame" then
+			local isTree = (slot == "Pohon" or slot == "PohonCemara")
+			local clone = template:Clone()
+			-- Pohon custom: matikan CanCollide seluruh mesh daun/cabang (anti tembok transparan!)
+			sanitize(clone, isTree)
+
+			pcall(function()
+				local sizeAttr = original:GetAttribute("SlotSize")
+				if typeof(sizeAttr) == "Vector3" then
+					local ext = clone:GetExtentsSize()
+					if slot == "Jembatan" then
+						local curSpan = math.max(ext.X, ext.Z)
+						if curSpan > 0.1 then
+							clone:ScaleTo(sizeAttr.Z / curSpan)
+							if ext.X > ext.Z then
+								cf = cf * CFrame.Angles(0, math.rad(90), 0)
+							end
+						end
+					elseif ext.Y > 0.1 then
+						local heightBoost = if isTree then 1.22 else 1.0
+						clone:ScaleTo((sizeAttr.Y * heightBoost) / ext.Y)
+					end
+				end
+			end)
+
+			if isTree then
+				cf = cf * CFrame.Angles(0, math.rad((replaced * 73) % 360), 0)
+			end
+			clone:PivotTo(cf)
+
+			if isTree then
+				-- 1. Hitung AABB World-Space SEJATI (akurat meskipun child MeshPart miring/dirotasi!)
+				local okB, minX, maxX, minY, maxY, minZ, maxZ = computeModelWorldBounds(clone)
+				if okB then
+					-- Cari titik tengah horizontal pangkal batang (25% terbawah pohon) agar batang selalu tepat di atas titik X,Z target!
+					local baseCutY = minY + (maxY - minY) * 0.25
+					local bMinX, bMaxX = math.huge, -math.huge
+					local bMinZ, bMaxZ = math.huge, -math.huge
+					local foundBase = false
+					for _, d in ipairs(clone:GetDescendants()) do
+						if d:IsA("BasePart") then
+							local x0, x1, y0, _y1, z0, z1 = getPartWorldBounds(d)
+							if y0 <= baseCutY then
+								if x0 < bMinX then
+									bMinX = x0
+								end
+								if x1 > bMaxX then
+									bMaxX = x1
+								end
+								if z0 < bMinZ then
+									bMinZ = z0
+								end
+								if z1 > bMaxZ then
+									bMaxZ = z1
+								end
+								foundBase = true
+							end
+						end
+					end
+					local trunkCenterX = if foundBase then (bMinX + bMaxX) * 0.5 else (minX + maxX) * 0.5
+					local trunkCenterZ = if foundBase then (bMinZ + bMaxZ) * 0.5 else (minZ + maxZ) * 0.5
+					local shiftX = cf.Position.X - trunkCenterX
+					local shiftZ = cf.Position.Z - trunkCenterZ
+
+					-- 2. Raycast 5 titik pada permukaan Smooth Terrain tepat di sekitar pangkal batang untuk mengambil tanah TERENDAH di lereng bukit!
+					local rayParams = RaycastParams.new()
+					rayParams.FilterType = Enum.RaycastFilterType.Include
+					rayParams.FilterDescendantsInstances = { Workspace.Terrain }
+					rayParams.IgnoreWater = true
+
+					local minGroundY = cf.Position.Y
+					local sampleOffsets = {
+						{ 0, 0 },
+						{ -1.8, 0 },
+						{ 1.8, 0 },
+						{ 0, -1.8 },
+						{ 0, 1.8 },
+					}
+					for _, off in ipairs(sampleOffsets) do
+						local hit = Workspace:Raycast(
+							Vector3.new(cf.Position.X + off[1], 280, cf.Position.Z + off[2]),
+							Vector3.new(0, -340, 0),
+							rayParams
+						)
+						if hit and hit.Position.Y < minGroundY then
+							minGroundY = hit.Position.Y
+						end
+					end
+
+					-- Benamkan pangkal batang 1.45 stud KE DALAM titik tanah terendah agar 0% pohon melayang meski di lereng curam!
+					local shiftY = (minGroundY - 1.45) - minY
+					clone:PivotTo(clone:GetPivot() + Vector3.new(shiftX, shiftY, shiftZ))
+
+					-- 3. Tambahkan silinder pangkal batang kayu tertanam dalam ke tanah + collider ramping!
+					local rootAnchor = Instance.new("Part")
+					rootAnchor.Name = "RootAnchorTrunk"
+					rootAnchor.Shape = Enum.PartType.Cylinder
+					rootAnchor.Size = Vector3.new(6.8, 1.55, 1.55)
+					rootAnchor.CFrame = CFrame.new(cf.Position.X, minGroundY - 1.1, cf.Position.Z)
+						* CFrame.Angles(0, 0, math.rad(90))
+					rootAnchor.Color = Color3.fromRGB(96, 68, 44)
+					rootAnchor.Material = Enum.Material.Wood
+					rootAnchor.Anchored = true
+					rootAnchor.CanCollide = false
+					rootAnchor.CastShadow = false
+					rootAnchor.Parent = clone
+
+					local trunkCol = Instance.new("Part")
+					trunkCol.Name = "SlimTrunkCollider"
+					trunkCol.Shape = Enum.PartType.Cylinder
+					trunkCol.Size = Vector3.new(9.0, 1.8, 1.8)
+					trunkCol.CFrame = CFrame.new(cf.Position.X, minGroundY + 3.8, cf.Position.Z)
+						* CFrame.Angles(0, 0, math.rad(90))
+					trunkCol.Anchored = true
+					trunkCol.CanCollide = true
+					trunkCol.Transparency = 1
+					trunkCol.CastShadow = false
+					trunkCol.Parent = clone
+				end
+			else
+				local boxCF, boxSize = clone:GetBoundingBox()
+				local bottomY = boxCF.Position.Y - boxSize.Y / 2
+				clone:PivotTo(clone:GetPivot() + Vector3.new(0, cf.Position.Y - bottomY - 0.15, 0))
+			end
+
+			clone.Name = original.Name
+			clone.Parent = original.Parent
+			original:Destroy()
+			replaced += 1
+		end
+	end
+
+	if replaced > 0 then
+		print("[CustomAssetService] " .. tostring(replaced) .. " objek diganti dengan model 3D custom (0% tembok transparan).")
+	end
+	return replaced
+end
+
+return CustomAssetService

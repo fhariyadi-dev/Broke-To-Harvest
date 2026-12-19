@@ -1,0 +1,344 @@
+--!strict
+-- ServerScriptService/Services/ShopAndQuestService.luau
+-- Mengatur transaksi Toko Bibit/Peralatan/Pestisida/Pasar Desa, perbesaran lahan,
+-- progres Quest bertahap, serta pemicu Ending Festival Panen Desa Harmoni.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local CropConfig = require(ReplicatedStorage.Configs.CropConfig)
+local QuestConfig = require(ReplicatedStorage.Configs.QuestConfig)
+local QuizConfig = require(ReplicatedStorage.Configs.QuizConfig)
+local ShopConfig = require(ReplicatedStorage.Configs.ShopConfig)
+local TerrainBuilder = require(script.Parent:WaitForChild("TerrainBuilder"))
+
+local ShopAndQuestService = {}
+
+local DataServiceRef: any = nil
+local MapBuilderRef: any = nil
+local WeatherServiceRef: any = nil
+local remotesFolder: Folder? = nil
+
+local function checkQuestProgress(player: Player)
+	local profile = DataServiceRef.Get(player)
+
+	-- Cek syarat ending: kedua ekspansi terbuka & total panen >= 6
+	if
+		profile.UnlockedAreas.KebunTerbengkalai
+		and profile.UnlockedAreas.AreaEkspansi
+		and (profile.Stats.CropsHarvested or 0) >= 6
+	then
+		profile.Stats.EndingReady = 1
+	end
+
+	local qIdx = profile.ActiveQuestIndex or 1
+	local quest = QuestConfig.Quests[qIdx]
+	if not quest then
+		return
+	end
+
+	local currentVal = profile.Stats[quest.Metric] or 0
+	if currentVal >= quest.Target then
+		-- Quest selesai!
+		DataServiceRef.AddMoney(player, quest.RewardMoney)
+		profile.ActiveQuestIndex = qIdx + 1
+
+		DataServiceRef.Notify(
+			player,
+			"🎉 Misi Selesai: " .. quest.Title,
+			"Hadiah +" .. tostring(quest.RewardMoney) .. " G ditambahkan ke kantong koinmu!",
+			"Success"
+		)
+
+		if quest.TriggersEnding and not profile.HasCompletedEnding then
+			profile.HasCompletedEnding = true
+			if MapBuilderRef then
+				MapBuilderRef.SetFestivalMode(true)
+			end
+			if WeatherServiceRef then
+				WeatherServiceRef.SetFestivalGoldenHour(true)
+			end
+			if remotesFolder then
+				local endingRemote = remotesFolder:FindFirstChild("TriggerEnding")
+				if endingRemote and endingRemote:IsA("RemoteEvent") then
+					endingRemote:FireClient(player, {
+						Day = profile.Day,
+						Money = profile.Money,
+						Stats = profile.Stats,
+						QuizBestScore = profile.QuizBestScore or 0,
+					})
+				end
+			end
+		end
+
+		DataServiceRef.Sync(player)
+		-- Cek berantai kalau quest berikutnya juga sudah memenuhi syarat
+		checkQuestProgress(player)
+	end
+end
+
+function ShopAndQuestService.RecordMetric(player: Player, metric: string, delta: number)
+	local profile = DataServiceRef.Get(player)
+	profile.Stats[metric] = (profile.Stats[metric] or 0) + delta
+	checkQuestProgress(player)
+	DataServiceRef.Sync(player)
+end
+
+function ShopAndQuestService.BuySeed(player: Player, cropId: string, qty: number)
+	local crop = CropConfig.Crops[cropId]
+	if not crop then
+		return
+	end
+	local count = math.clamp(math.floor(qty), 1, 20)
+	local totalCost = crop.SeedPrice * count
+
+	if not DataServiceRef.SpendMoney(player, totalCost) then
+		DataServiceRef.Notify(player, "Koin Tidak Cukup", "Butuh " .. tostring(totalCost) .. " G untuk membeli bibit ini.", "Warning")
+		return
+	end
+
+	local profile = DataServiceRef.Get(player)
+	DataServiceRef.AddCount(profile.Seeds, cropId, count)
+	DataServiceRef.Notify(
+		player,
+		"Pembelian Berhasil 🌱",
+		"Membeli " .. tostring(count) .. "x Bibit " .. crop.DisplayName .. ". Baca prosedur menanamnya di Buku Edukasi!",
+		"Success"
+	)
+	ShopAndQuestService.RecordMetric(player, "SeedsBought", count)
+end
+
+function ShopAndQuestService.BuyItem(player: Player, itemId: string, qty: number)
+	local item = ShopConfig.Items[itemId]
+	if not item then
+		return
+	end
+	local count = math.clamp(math.floor(qty), 1, 20)
+	local itemAny: any = item
+	if item.Category == "Alat" then
+		count = 1
+		local ownedProfile = DataServiceRef.Get(player)
+		ownedProfile.Upgrades = ownedProfile.Upgrades or {}
+		if ownedProfile.Upgrades[itemAny.Upgrade] then
+			DataServiceRef.Notify(player, "Sudah Dimiliki", item.DisplayName .. " sudah kamu miliki dan aktif otomatis.", "Info")
+			return
+		end
+	end
+	local totalCost = item.Price * count
+
+	if not DataServiceRef.SpendMoney(player, totalCost) then
+		DataServiceRef.Notify(player, "Koin Tidak Cukup", "Butuh " .. tostring(totalCost) .. " G untuk membeli " .. item.DisplayName .. ".", "Warning")
+		return
+	end
+
+	local profile = DataServiceRef.Get(player)
+	if item.Category == "Alat" then
+		profile.Upgrades = profile.Upgrades or {}
+		profile.Upgrades[itemAny.Upgrade] = true
+	else
+		DataServiceRef.AddCount(profile.Items, itemId, count)
+	end
+	DataServiceRef.Notify(
+		player,
+		"Item Dibeli",
+		"Membeli " .. tostring(count) .. "x " .. item.DisplayName .. " (" .. tostring(totalCost) .. " G).",
+		"Success"
+	)
+	DataServiceRef.Sync(player)
+end
+
+function ShopAndQuestService.SellAllHarvests(player: Player)
+	local profile = DataServiceRef.Get(player)
+	local totalEarned = 0
+	local totalSold = 0
+	local premiumSold = 0
+
+	for cropId, count in pairs(profile.Harvests) do
+		local crop = CropConfig.Crops[cropId]
+		if crop and count > 0 then
+			totalEarned += crop.SellPrice * count
+			totalSold += count
+		end
+	end
+
+	for cropId, count in pairs(profile.PremiumHarvests or {}) do
+		local crop = CropConfig.Crops[cropId]
+		if crop and count > 0 then
+			local premiumPrice = math.floor(crop.SellPrice * 1.25)
+			totalEarned += premiumPrice * count
+			totalSold += count
+			premiumSold += count
+		end
+	end
+
+	if totalSold <= 0 then
+		DataServiceRef.Notify(player, "Keranjang Panen Kosong", "Belum ada hasil panen untuk dijual. Panen kebunmu dulu!", "Warning")
+		return
+	end
+
+	profile.Harvests = {}
+	profile.PremiumHarvests = {}
+	DataServiceRef.AddMoney(player, totalEarned)
+	local bonusNote = if premiumSold > 0
+		then " (termasuk " .. tostring(premiumSold) .. "x ⭐ Kualitas Unggul +25%!)"
+		else ""
+	DataServiceRef.Notify(
+		player,
+		"Hasil Panen Terjual! 🪙",
+		"Menjual " .. tostring(totalSold) .. " hasil panen di Pasar Desa sebesar " .. tostring(totalEarned) .. " G" .. bonusNote,
+		"Success"
+	)
+	ShopAndQuestService.RecordMetric(player, "CropsSold", totalSold)
+end
+
+function ShopAndQuestService.UnlockArea(player: Player, areaId: string)
+	local expCfg = ShopConfig.Expansions[areaId]
+	if not expCfg then
+		return
+	end
+	local profile = DataServiceRef.Get(player)
+	if profile.UnlockedAreas[areaId] then
+		return
+	end
+
+	if not DataServiceRef.SpendMoney(player, expCfg.Price) then
+		DataServiceRef.Notify(
+			player,
+			"Koin Belum Cukup",
+			"Butuh " .. tostring(expCfg.Price) .. " G untuk membuka " .. expCfg.DisplayName .. ".",
+			"Warning"
+		)
+		return
+	end
+
+	profile.UnlockedAreas[areaId] = true
+	if MapBuilderRef then
+		MapBuilderRef.UnlockExpansionVisuals(areaId)
+	end
+
+	DataServiceRef.Notify(
+		player,
+		"🌾 Lahan Diperluas!",
+		expCfg.DisplayName .. " berhasil dibuka! " .. tostring(expCfg.PlotCount) .. " petak tanam baru siap digunakan.",
+		"Success"
+	)
+	ShopAndQuestService.RecordMetric(player, "AreasUnlocked", 1)
+end
+
+function ShopAndQuestService.Init(dataService: any, mapBuilder: any, weatherService: any, remotes: Folder)
+	DataServiceRef = dataService
+	MapBuilderRef = mapBuilder
+	WeatherServiceRef = weatherService
+	remotesFolder = remotes
+
+	local shopActionRemote = remotes:FindFirstChild("ShopAction")
+	if shopActionRemote and shopActionRemote:IsA("RemoteEvent") then
+		shopActionRemote.OnServerEvent:Connect(function(player, payload)
+			if type(payload) ~= "table" then
+				return
+			end
+			if payload.Action == "BuySeed" and type(payload.Id) == "string" then
+				ShopAndQuestService.BuySeed(player, payload.Id, tonumber(payload.Qty) or 1)
+			elseif payload.Action == "BuyItem" and type(payload.Id) == "string" then
+				ShopAndQuestService.BuyItem(player, payload.Id, tonumber(payload.Qty) or 1)
+			elseif payload.Action == "SellAll" then
+				ShopAndQuestService.SellAllHarvests(player)
+			end
+		end)
+	end
+
+	local introDoneRemote = remotes:FindFirstChild("MarkIntroWatched")
+	if introDoneRemote and introDoneRemote:IsA("RemoteEvent") then
+		introDoneRemote.OnServerEvent:Connect(function(player)
+			local profile = DataServiceRef.Get(player)
+			profile.HasWatchedIntro = true
+			DataServiceRef.Sync(player)
+		end)
+	end
+
+	local teleportRemote = remotes:FindFirstChild("TeleportHome")
+	if teleportRemote and teleportRemote:IsA("RemoteEvent") then
+		teleportRemote.OnServerEvent:Connect(function(player)
+			local char = player.Character
+			if char and char.PrimaryPart then
+				local hutPos = TerrainBuilder.GetForestHutPos()
+				char:PivotTo(CFrame.lookAt(hutPos + Vector3.new(-16, 3.2, -2), hutPos + Vector3.new(0, 3.5, 0)))
+			end
+		end)
+	end
+
+	local teleportResearchRemote = remotes:FindFirstChild("TeleportResearch")
+	if teleportResearchRemote and teleportResearchRemote:IsA("RemoteEvent") then
+		teleportResearchRemote.OnServerEvent:Connect(function(player)
+			local char = player.Character
+			if char and char.PrimaryPart then
+				char:PivotTo(CFrame.lookAt(Vector3.new(0, 3.2, 2010), Vector3.new(0, 3.2, 1966)))
+			end
+		end)
+	end
+
+	-- Validasi jawaban Kuis Edukasi Pertanian TANIRO di Server
+	local submitQuizRemote = remotes:FindFirstChild("SubmitQuiz")
+	local quizResultRemote = remotes:FindFirstChild("QuizResult")
+	if submitQuizRemote and submitQuizRemote:IsA("RemoteEvent") then
+		submitQuizRemote.OnServerEvent:Connect(function(player, answers)
+			if type(answers) ~= "table" then
+				return
+			end
+			local total = #QuizConfig.Questions
+			local correct = 0
+			for i, q in ipairs(QuizConfig.Questions) do
+				if tonumber(answers[i]) == q.CorrectIndex then
+					correct += 1
+				end
+			end
+			local scorePct = math.floor((correct / math.max(1, total)) * 100)
+			local passed = scorePct >= QuizConfig.PassScorePercent
+			local profile = DataServiceRef.Get(player)
+			if scorePct > (profile.QuizBestScore or 0) then
+				profile.QuizBestScore = scorePct
+			end
+
+			local rewardGiven = false
+			if passed and not profile.HasClaimedQuizReward then
+				profile.HasClaimedQuizReward = true
+				rewardGiven = true
+				DataServiceRef.AddMoney(player, 150)
+				DataServiceRef.AddCount(profile.Items, "PupukOrganik", 2)
+				DataServiceRef.AddCount(profile.Seeds, "Stroberi", 1)
+				DataServiceRef.Notify(
+					player,
+					"🎓 Lulus Ujian TANIRO (" .. tostring(scorePct) .. "%)!",
+					"Hadiah Sang Petani Agung: +150 G, +2 Pupuk Kompos Organik, & +1 Bibit Stroberi!",
+					"Success"
+				)
+			elseif passed then
+				DataServiceRef.Notify(
+					player,
+					"🎓 Skor Kuis: " .. tostring(scorePct) .. "%",
+					"Hebat! Literasi pertanianmu sangat baik!",
+					"Success"
+				)
+			else
+				DataServiceRef.Notify(
+					player,
+					"📖 Skor Kuis: " .. tostring(scorePct) .. "%",
+					"Baca kembali Buku Edukasi lalu coba lagi ya — minimal " .. tostring(QuizConfig.PassScorePercent) .. "% untuk hadiah!",
+					"Education"
+				)
+			end
+
+			DataServiceRef.Sync(player)
+			if quizResultRemote and quizResultRemote:IsA("RemoteEvent") then
+				quizResultRemote:FireClient(player, {
+					Correct = correct,
+					Total = total,
+					ScorePercent = scorePct,
+					Passed = passed,
+					RewardGiven = rewardGiven,
+				})
+			end
+		end)
+	end
+end
+
+return ShopAndQuestService

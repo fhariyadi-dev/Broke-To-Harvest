@@ -1,0 +1,1050 @@
+--!strict
+-- ServerScriptService/Services/FarmService.luau
+-- Sistem bertanam lengkap: Cangkul -> Tanam Bibit -> Pupuk -> Siram -> Tumbuh 4 Tahap 3D
+-- -> Tantangan Hama/Bakteri/Jamur (dengan notifikasi edukatif) -> Obati -> Panen.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local CropConfig = require(ReplicatedStorage.Configs.CropConfig)
+local DiseaseConfig = require(ReplicatedStorage.Configs.DiseaseConfig)
+local ShopConfig = require(ReplicatedStorage.Configs.ShopConfig)
+local CustomAssetService = require(script.Parent:WaitForChild("CustomAssetService"))
+local ToolVisualService = require(script.Parent:WaitForChild("ToolVisualService"))
+
+local FarmService = {}
+
+type PlotState = {
+	PlotId: string,
+	AreaId: string,
+	Model: Model,
+	Soil: BasePart,
+	Prompt: ProximityPrompt,
+	State: string, -- "Kosong" | "Dicangkul" | "Tumbuh" | "Terserang" | "SiapPanen"
+	CropId: string?,
+	OwnerUserId: number?,
+	Watered: boolean,
+	Fertilized: boolean,
+	Progress: number, -- 0 sampai 1
+	VisualStage: number, -- 0 sampai 4
+	DiseaseId: string?,
+	PlantVisual: Model?,
+	Health: number,
+	DiseaseLabel: TextLabel?,
+}
+
+local plotsById: { [string]: PlotState } = {}
+local playerSelection: { [number]: { Tool: string, SeedId: string, CureId: string } } = {}
+
+local DataServiceRef: any = nil
+local EnergyServiceRef: any = nil
+local WeatherServiceRef: any = nil
+local QuestCallback: ((Player, string, number) -> ())? = nil
+local remotesRef: Folder? = nil
+
+local COLOR_SOIL_DRY = Color3.fromRGB(148, 118, 86)
+local COLOR_SOIL_TILLED = Color3.fromRGB(122, 90, 58)
+local COLOR_SOIL_WET = Color3.fromRGB(82, 58, 38)
+
+local function getSelection(player: Player)
+	local sel = playerSelection[player.UserId]
+	if not sel then
+		sel = {
+			Tool = "Cangkul",
+			SeedId = "Tomat",
+			CureId = "PestisidaNabati",
+		}
+		playerSelection[player.UserId] = sel
+	end
+	return sel
+end
+
+local function clearPlantVisual(plot: PlotState)
+	if plot.PlantVisual then
+		plot.PlantVisual:Destroy()
+		plot.DiseaseLabel = nil
+		plot.PlantVisual = nil
+	end
+end
+
+local function makePlantPart(parent: Instance, name: string, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material?, shape: Enum.PartType?): Part
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Anchored = true
+	p.CanCollide = false
+	p.CastShadow = false
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Size = size
+	p.CFrame = cf
+	p.Color = color
+	p.Material = material or Enum.Material.LeafyGrass
+	if shape then
+		p.Shape = shape
+	end
+	p.Parent = parent
+	return p
+end
+
+-- Daun / kelopak / buah organik 3D halus memakai SpecialMesh Sphere yang dipipihkan & dilengkungkan (bukan segitiga kotak!)
+local function makeOrganicMeshPart(
+	parent: Instance,
+	name: string,
+	scaleVec: Vector3,
+	cf: CFrame,
+	color: Color3,
+	material: Enum.Material?,
+	reflectance: number?
+): Part
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Anchored = true
+	p.CanCollide = false
+	p.CastShadow = false
+	p.Size = Vector3.new(1, 1, 1)
+	p.CFrame = cf
+	p.Color = color
+	p.Material = material or Enum.Material.LeafyGrass
+	if reflectance then
+		p.Reflectance = reflectance
+	end
+	local sm = Instance.new("SpecialMesh")
+	sm.MeshType = Enum.MeshType.Sphere
+	sm.Scale = scaleVec
+	sm.Parent = p
+	p.Parent = parent
+	return p
+end
+
+-- Rumpun daun majemuk 3 helai organik 3D (compound leaflet cluster) untuk tomat, cabai, & stroberi
+local function addLeafCluster(parent: Instance, origin: Vector3, yawRad: number, pitchDeg: number, length: number, width: number, colMain: Color3, colTip: Color3)
+	local baseCF = CFrame.new(origin) * CFrame.Angles(0, yawRad, 0) * CFrame.Angles(math.rad(pitchDeg), 0, 0)
+	-- Tangkai daun halus
+	makePlantPart(parent, "Petiole", Vector3.new(0.06, 0.06, length * 0.6), baseCF * CFrame.new(0, 0, -length * 0.3), colMain, Enum.Material.Grass)
+	-- Daun ujung utama (oval organik halus)
+	makeOrganicMeshPart(parent, "LeafTip", Vector3.new(width, 0.07, length * 0.85), baseCF * CFrame.new(0, 0.02, -length * 0.85) * CFrame.Angles(math.rad(-12), 0, 0), colTip, Enum.Material.LeafyGrass)
+	-- Sepasang anak daun kiri & kanan
+	for _, side in ipairs({ -1, 1 }) do
+		makeOrganicMeshPart(
+			parent,
+			"LeafSide",
+			Vector3.new(width * 0.78, 0.06, length * 0.62),
+			baseCF * CFrame.new(side * width * 0.48, 0.01, -length * 0.45) * CFrame.Angles(math.rad(-8), math.rad(side * 42), 0),
+			colMain,
+			Enum.Material.LeafyGrass
+		)
+	end
+end
+
+-- Bangun visual 3D tanaman REALISTIS per spesies (mendukung Custom 3D Asset dari ServerStorage/CustomAssets + 3D SpecialMesh organik!)
+local function renderPlantVisual(plot: PlotState)
+	clearPlantVisual(plot)
+	if not plot.CropId or plot.VisualStage <= 0 then
+		return
+	end
+
+	local crop = CropConfig.Crops[plot.CropId]
+	if not crop then
+		return
+	end
+
+	local vis = Instance.new("Model")
+	vis.Name = "PlantVisual"
+	vis.Parent = plot.Model
+
+	local basePos = plot.Soil.Position + Vector3.new(0, plot.Soil.Size.Y / 2, 0)
+	local leafColor = crop.LeafColor
+	local leafDark = Color3.new(leafColor.R * 0.76, leafColor.G * 0.80, leafColor.B * 0.74)
+	local leafLight = Color3.new(
+		math.min(1, leafColor.R * 1.16),
+		math.min(1, leafColor.G * 1.14),
+		math.min(1, leafColor.B * 1.05)
+	)
+	local diseaseCfg = if plot.DiseaseId then DiseaseConfig.Diseases[plot.DiseaseId] else nil
+	if diseaseCfg then
+		leafColor = diseaseCfg.TintColor
+		leafDark = Color3.new(leafColor.R * 0.78, leafColor.G * 0.78, leafColor.B * 0.78)
+		leafLight = leafColor
+	end
+
+	local stage = plot.VisualStage
+	local cropId = plot.CropId
+	local droopBias = if diseaseCfg then 20 else 0
+
+	-- 4 rumpun tanaman alami di dalam 1 petak
+	local offsets = {
+		{ Vector3.new(-1.7, 0, -1.7), 18 },
+		{ Vector3.new(1.7, 0, -1.65), 112 },
+		{ Vector3.new(-1.65, 0, 1.7), 208 },
+		{ Vector3.new(1.7, 0, 1.7), 302 },
+	}
+
+	-- Cek apakah ada Model 3D Custom untuk tanaman ini di ServerStorage/CustomAssets/Tanaman_<CropId>
+	local customSlotName = "Tanaman_" .. cropId
+	local hasCustomCrop = CustomAssetService.HasSlot(customSlotName)
+	local stageScaleH = ({ 1.1, 2.0, 2.9, 3.8 })[math.clamp(stage, 1, 4)]
+
+	for idx, entry in ipairs(offsets) do
+		local pBase = basePos + entry[1]
+		local yaw0 = math.rad(entry[2])
+
+		-- Gundukan tanah subur 3D di pangkal tiap rumpun
+		makeOrganicMeshPart(
+			vis,
+			"SoilMound",
+			Vector3.new(1.45, 0.34, 1.45),
+			CFrame.new(pBase + Vector3.new(0, 0.04, 0)),
+			if plot.Watered then Color3.fromRGB(74, 52, 34) else Color3.fromRGB(108, 78, 50),
+			Enum.Material.Ground
+		)
+
+		if hasCustomCrop then
+			local customClone = CustomAssetService.CloneSlot(customSlotName, stageScaleH, true)
+			if customClone then
+				customClone:PivotTo(CFrame.new(pBase) * CFrame.Angles(0, yaw0, 0))
+				local boxCF, boxSize = customClone:GetBoundingBox()
+				local bottomY = boxCF.Position.Y - boxSize.Y / 2
+				customClone:PivotTo(customClone:GetPivot() + Vector3.new(0, pBase.Y - bottomY, 0))
+				if diseaseCfg then
+					for _, d in ipairs(customClone:GetDescendants()) do
+						if d:IsA("BasePart") then
+							d.Color = diseaseCfg.TintColor
+						end
+					end
+				end
+				customClone.Parent = vis
+				continue
+			end
+		end
+
+		if stage == 1 then
+			-- TAHAP 1: Tunas kecambah organik 3D (batang lentur + 2 helai daun kotiledon oval)
+			makePlantPart(vis, "SproutStem", Vector3.new(0.10, 0.58, 0.10), CFrame.new(pBase + Vector3.new(0, 0.28, 0)), leafDark, Enum.Material.Grass, Enum.PartType.Cylinder)
+			for _, side in ipairs({ -1, 1 }) do
+				makeOrganicMeshPart(
+					vis,
+					"Cotyledon",
+					Vector3.new(0.32, 0.07, 0.56),
+					CFrame.new(pBase + Vector3.new(0, 0.54, 0))
+						* CFrame.Angles(0, yaw0 + (if side == 1 then 0 else math.pi), 0)
+						* CFrame.new(0, 0, -0.26)
+						* CFrame.Angles(math.rad(-22 - droopBias), 0, 0),
+					leafLight,
+					Enum.Material.LeafyGrass
+				)
+			end
+		elseif cropId == "Jagung" then
+			-- JAGUNG MANIS 3D: Batang beruas silindris, daun melengkung 2-segmen, tongkol emas berklobot, & rumbai!
+			local stalkH = 1.6 + stage * 0.92
+			makePlantPart(
+				vis,
+				"CornStalk",
+				Vector3.new(stalkH, 0.28, 0.28),
+				CFrame.new(pBase + Vector3.new(0, stalkH / 2, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+				leafDark,
+				Enum.Material.Grass,
+				Enum.PartType.Cylinder
+			)
+			local leafPairs = stage + 2
+			for l = 1, leafPairs do
+				local ang = yaw0 + math.rad(l * 118)
+				local y = 0.55 + (l / (leafPairs + 1)) * (stalkH - 0.5)
+				local len = 1.0 + stage * 0.22
+				local seg1CF = CFrame.new(pBase + Vector3.new(0, y, 0)) * CFrame.Angles(0, ang, 0) * CFrame.Angles(math.rad(16 - droopBias * 0.5), 0, 0)
+				makeOrganicMeshPart(vis, "CornLeafBase", Vector3.new(0.28, 0.06, len * 0.72), seg1CF * CFrame.new(0, 0, -len * 0.35), leafColor, Enum.Material.LeafyGrass)
+				makeOrganicMeshPart(vis, "CornLeafTip", Vector3.new(0.22, 0.05, len * 0.72), seg1CF * CFrame.new(0, -0.14, -len * 0.88) * CFrame.Angles(math.rad(-42 - droopBias), 0, 0), leafLight, Enum.Material.LeafyGrass)
+			end
+			if stage >= 3 then
+				for t = 1, 4 do
+					local tAng = yaw0 + math.rad(t * 90)
+					makeOrganicMeshPart(
+						vis,
+						"CornTassel",
+						Vector3.new(0.12, 0.78, 0.12),
+						CFrame.new(pBase + Vector3.new(0, stalkH + 0.35, 0)) * CFrame.Angles(0, tAng, 0) * CFrame.Angles(math.rad(22), 0, 0),
+						Color3.fromRGB(228, 198, 102),
+						Enum.Material.Grass
+					)
+				end
+			end
+			if stage >= 4 and not diseaseCfg then
+				for c = 1, 2 do
+					local cAng = yaw0 + math.rad(c * 170)
+					local cY = stalkH * (0.48 + c * 0.14)
+					local cobCF = CFrame.new(pBase + Vector3.new(0, cY, 0)) * CFrame.Angles(0, cAng, 0) * CFrame.new(0, 0, -0.34) * CFrame.Angles(math.rad(-26), 0, 0)
+					makeOrganicMeshPart(vis, "CornCob", Vector3.new(0.42, 1.05, 0.42), cobCF, crop.FruitColor, Enum.Material.Cobblestone)
+					makeOrganicMeshPart(vis, "CornHuskL", Vector3.new(0.32, 0.82, 0.12), cobCF * CFrame.new(-0.18, -0.12, 0.14) * CFrame.Angles(0, 0, math.rad(14)), leafDark, Enum.Material.LeafyGrass)
+					makeOrganicMeshPart(vis, "CornHuskR", Vector3.new(0.32, 0.82, 0.12), cobCF * CFrame.new(0.18, -0.12, 0.14) * CFrame.Angles(0, 0, math.rad(-14)), leafColor, Enum.Material.LeafyGrass)
+				end
+			end
+		elseif cropId == "Padi" then
+			-- PADI ORGANIK 3D: Rumpun daun ramping melengkung 2-segmen + malai bulir padi emas merunduk!
+			local bladeCount = 7 + stage * 2
+			local bladeH = 1.15 + stage * 0.56
+			for b = 1, bladeCount do
+				local ang = yaw0 + math.rad((b / bladeCount) * 360)
+				local tilt = math.rad(18 + (b % 3) * 10 + droopBias)
+				makeOrganicMeshPart(
+					vis,
+					"RiceBlade",
+					Vector3.new(0.14, bladeH, 0.05),
+					CFrame.new(pBase + Vector3.new(0, bladeH * 0.42, 0)) * CFrame.Angles(0, ang, 0) * CFrame.Angles(tilt, 0, 0),
+					if b % 2 == 0 then leafColor else leafLight,
+					Enum.Material.Grass
+				)
+			end
+			if stage >= 3 then
+				local grainCol = if stage >= 4 and not diseaseCfg then crop.FruitColor else Color3.fromRGB(168, 198, 92)
+				local panicleCount = if stage >= 4 then 6 else 3
+				for g = 1, panicleCount do
+					local gAng = yaw0 + math.rad((g / panicleCount) * 360 + 20)
+					local archCF = CFrame.new(pBase + Vector3.new(0, bladeH * 0.85, 0)) * CFrame.Angles(0, gAng, 0) * CFrame.new(0, 0, -0.52) * CFrame.Angles(math.rad(62), 0, 0)
+					makeOrganicMeshPart(vis, "RicePanicleA", Vector3.new(0.24, 0.68, 0.22), archCF, grainCol, Enum.Material.Grass)
+					makeOrganicMeshPart(vis, "RicePanicleB", Vector3.new(0.18, 0.56, 0.18), archCF * CFrame.new(0, -0.45, -0.14) * CFrame.Angles(math.rad(28), 0, 0), grainCol, Enum.Material.Grass)
+				end
+			end
+		elseif cropId == "Stroberi" then
+			-- STROBERI DESA 3D: Roset daun trifoliat rimbun organik, bunga putih berkelopak, & buah stroberi mengkilap!
+			local clusterCount = 3 + stage
+			for cl = 1, clusterCount do
+				local ang = yaw0 + math.rad((cl / clusterCount) * 360)
+				local colA = if cl % 2 == 0 then leafColor else leafDark
+				addLeafCluster(vis, pBase + Vector3.new(0, 0.25, 0), ang, -18 - droopBias * 0.5, 0.82 + stage * 0.14, 0.58 + stage * 0.08, colA, leafLight)
+			end
+			if stage >= 3 and not diseaseCfg then
+				for fl = 1, 3 do
+					local fAng = yaw0 + math.rad(fl * 120 + 25)
+					local fPos = pBase + Vector3.new(math.cos(fAng) * 0.55, 0.68, math.sin(fAng) * 0.55)
+					makeOrganicMeshPart(vis, "StrawberryFlower", Vector3.new(0.32, 0.09, 0.32), CFrame.new(fPos), Color3.fromRGB(255, 252, 246), Enum.Material.SmoothPlastic)
+					makeOrganicMeshPart(vis, "FlowerCenter", Vector3.new(0.14, 0.12, 0.14), CFrame.new(fPos + Vector3.new(0, 0.03, 0)), Color3.fromRGB(252, 212, 62), Enum.Material.SmoothPlastic)
+				end
+			end
+			if stage >= 4 and not diseaseCfg then
+				for sb = 1, 4 do
+					local sAng = yaw0 + math.rad(sb * 90 + 35)
+					local sPos = pBase + Vector3.new(math.cos(sAng) * 0.88, 0.36, math.sin(sAng) * 0.88)
+					-- Buah stroberi 3D mengerucut halus (2 segmen ovoid tirus + kelopak hijau!)
+					makeOrganicMeshPart(vis, "BerryTop", Vector3.new(0.42, 0.38, 0.42), CFrame.new(sPos + Vector3.new(0, 0.06, 0)), crop.FruitColor, Enum.Material.SmoothPlastic, 0.12)
+					makeOrganicMeshPart(vis, "BerryTip", Vector3.new(0.26, 0.34, 0.26), CFrame.new(sPos + Vector3.new(0, -0.14, 0)), crop.FruitColor, Enum.Material.SmoothPlastic, 0.12)
+					makeOrganicMeshPart(vis, "BerryCalyx", Vector3.new(0.38, 0.10, 0.38), CFrame.new(sPos + Vector3.new(0, 0.24, 0)), leafDark, Enum.Material.LeafyGrass)
+				end
+			end
+		elseif cropId == "Cabai" then
+			-- CABAI RAWIT 3D: Semak berkayu bercabang, daun rimbun organik, & buah cabai mengkilap melengkung menggantung!
+			local bushH = 0.9 + stage * 0.5
+			makePlantPart(vis, "ChiliTrunk", Vector3.new(bushH * 0.65, 0.18, 0.18), CFrame.new(pBase + Vector3.new(0, bushH * 0.32, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(92, 114, 62), Enum.Material.Wood, Enum.PartType.Cylinder)
+			for br = 1, 4 do
+				local bAng = yaw0 + math.rad(br * 90 + 15)
+				local bStart = pBase + Vector3.new(0, bushH * 0.42, 0)
+				local bTop = pBase + Vector3.new(math.cos(bAng) * (0.45 + stage * 0.14), bushH * (0.85 + (br % 2) * 0.15), math.sin(bAng) * (0.45 + stage * 0.14))
+				local bLen = (bTop - bStart).Magnitude
+				makePlantPart(vis, "ChiliBranch", Vector3.new(0.10, 0.10, bLen), CFrame.lookAt(bStart, bTop) * CFrame.new(0, 0, -bLen * 0.5), leafDark, Enum.Material.Wood)
+				addLeafCluster(vis, bTop, bAng, -14 - droopBias, 0.72 + stage * 0.1, 0.38, leafColor, leafLight)
+				if stage >= 4 and not diseaseCfg then
+					local chiliCol = if br == 2 then Color3.fromRGB(246, 124, 34) else crop.FruitColor
+					local podBase = bTop + Vector3.new(0, -0.26, 0)
+					makeOrganicMeshPart(vis, "ChiliUpper", Vector3.new(0.18, 0.42, 0.18), CFrame.new(podBase) * CFrame.Angles(math.rad(10), bAng, 0), chiliCol, Enum.Material.SmoothPlastic, 0.18)
+					makeOrganicMeshPart(vis, "ChiliTip", Vector3.new(0.11, 0.36, 0.11), CFrame.new(podBase + Vector3.new(math.cos(bAng) * 0.05, -0.28, math.sin(bAng) * 0.05)) * CFrame.Angles(math.rad(24), bAng, 0), chiliCol, Enum.Material.SmoothPlastic, 0.18)
+				end
+			end
+		else
+			-- TOMAT MERAH 3D: Ajir bambu, batang merambat, daun majemuk 3D rimbun organik, & buah tomat mengkilap berkelopak!
+			local vineH = 0.95 + stage * 0.65
+			if stage >= 3 then
+				makePlantPart(vis, "TomatoStake", Vector3.new(vineH + 0.55, 0.16, 0.16), CFrame.new(pBase + Vector3.new(0.22, (vineH + 0.55) / 2, 0.14)) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(168, 134, 82), Enum.Material.Wood, Enum.PartType.Cylinder)
+			end
+			makePlantPart(vis, "TomatoStem", Vector3.new(vineH, 0.20, 0.20), CFrame.new(pBase + Vector3.new(0, vineH / 2, 0)) * CFrame.Angles(0, 0, math.rad(90)), leafDark, Enum.Material.Grass, Enum.PartType.Cylinder)
+			local tiers = stage + 3
+			for t = 1, tiers do
+				local ang = yaw0 + math.rad(t * 108)
+				local ty = 0.42 + (t / (tiers + 1)) * (vineH - 0.25)
+				local colA = if t % 2 == 0 then leafColor else leafDark
+				addLeafCluster(vis, pBase + Vector3.new(0, ty, 0), ang, -16 - droopBias, 0.78 + stage * 0.12, 0.44, colA, leafLight)
+			end
+			if stage == 3 and not diseaseCfg then
+				for bl = 1, 2 do
+					local blAng = yaw0 + math.rad(bl * 165)
+					makeOrganicMeshPart(vis, "TomatoBlossom", Vector3.new(0.24, 0.10, 0.24), CFrame.new(pBase + Vector3.new(math.cos(blAng) * 0.48, vineH * 0.72, math.sin(blAng) * 0.48)), Color3.fromRGB(252, 224, 72), Enum.Material.SmoothPlastic)
+				end
+			end
+			if stage >= 4 and not diseaseCfg then
+				for f = 1, 3 do
+					local fAng = yaw0 + math.rad(f * 120 + idx * 18)
+					local fY = vineH * (0.42 + f * 0.16)
+					local fPos = pBase + Vector3.new(math.cos(fAng) * 0.58, fY, math.sin(fAng) * 0.58)
+					-- Buah tomat 3D mengkilap sedikit pipih + tangkai + kelopak bintang hijau
+					makeOrganicMeshPart(vis, "TomatoFruit", Vector3.new(0.62, 0.50, 0.62), CFrame.new(fPos), crop.FruitColor, Enum.Material.SmoothPlastic, 0.16)
+					makeOrganicMeshPart(vis, "TomatoCalyxA", Vector3.new(0.36, 0.08, 0.12), CFrame.new(fPos + Vector3.new(0, 0.25, 0)), leafDark, Enum.Material.LeafyGrass)
+					makeOrganicMeshPart(vis, "TomatoCalyxB", Vector3.new(0.12, 0.08, 0.36), CFrame.new(fPos + Vector3.new(0, 0.25, 0)), leafDark, Enum.Material.LeafyGrass)
+				end
+			end
+		end
+	end
+
+	-- Jika terserang Hama Ulat & ada model 3D Hama di ServerStorage/CustomAssets (mis. Larval Insect / Insect), tampilkan di tanaman!
+	if plot.DiseaseId == "UlatBuah" and CustomAssetService.HasSlot("Hama") then
+		for h = 1, 2 do
+			local pestClone = CustomAssetService.CloneSlot("Hama", 0.95, true)
+			if pestClone then
+				local pOff = if h == 1 then Vector3.new(-1.2, 1.5, -1.2) else Vector3.new(1.3, 1.2, 1.1)
+				pestClone:PivotTo(CFrame.new(basePos + pOff) * CFrame.Angles(0, math.rad(h * 115), 0))
+				pestClone.Parent = vis
+			end
+		end
+	end
+
+	-- Efek visual peringatan penyakit / hama
+	if diseaseCfg then
+		local indicator = Instance.new("Part")
+		indicator.Name = "DiseaseAnchor"
+		indicator.Anchored = true
+		indicator.CanCollide = false
+		indicator.Transparency = 1
+		indicator.Size = Vector3.new(1, 1, 1)
+		indicator.Position = basePos + Vector3.new(0, 3.8, 0)
+		indicator.Parent = vis
+
+		local particles = Instance.new("ParticleEmitter")
+		particles.Color = ColorSequence.new(diseaseCfg.ParticleColor)
+		particles.Size = NumberSequence.new(0.4, 0.15)
+		particles.Lifetime = NumberRange.new(0.8, 1.5)
+		particles.Rate = 5
+		particles.Speed = NumberRange.new(1.5, 3)
+		particles.Parent = indicator
+
+		local bb = Instance.new("BillboardGui")
+		bb.Size = UDim2.fromOffset(180, 40)
+		bb.StudsOffset = Vector3.new(0, 1.8, 0)
+		bb.AlwaysOnTop = true
+		bb.MaxDistance = 60
+		bb.Parent = indicator
+
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.fromScale(1, 1)
+		lbl.BackgroundColor3 = Color3.fromRGB(178, 48, 42)
+		lbl.BackgroundTransparency = 0.1
+		lbl.TextColor3 = Color3.fromRGB(255, 248, 240)
+		lbl.Font = Enum.Font.GothamBold
+		lbl.TextScaled = true
+		lbl.Text = "⚠️ " .. diseaseCfg.DisplayName
+		lbl.Parent = bb
+		plot.DiseaseLabel = lbl
+
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0, 8)
+		corner.Parent = lbl
+	elseif stage >= 4 then
+		-- Tanda siap panen berkilau
+		local readyAnchor = Instance.new("Part")
+		readyAnchor.Name = "ReadyAnchor"
+		readyAnchor.Anchored = true
+		readyAnchor.CanCollide = false
+		readyAnchor.Transparency = 1
+		readyAnchor.Size = Vector3.new(1, 1, 1)
+		readyAnchor.Position = basePos + Vector3.new(0, 4.4, 0)
+		readyAnchor.Parent = vis
+
+		local sparkle = Instance.new("ParticleEmitter")
+		sparkle.Color = ColorSequence.new(Color3.fromRGB(255, 240, 152))
+		sparkle.Size = NumberSequence.new(0.3, 0)
+		sparkle.Lifetime = NumberRange.new(0.7, 1.2)
+		sparkle.Rate = 3
+		sparkle.Speed = NumberRange.new(1, 2.5)
+		sparkle.Parent = readyAnchor
+	end
+
+	plot.PlantVisual = vis
+end
+
+local function updatePlotPrompt(plot: PlotState)
+	if plot.State == "Kosong" then
+		plot.Soil.Color = COLOR_SOIL_DRY
+		plot.Prompt.ObjectText = "Petak Kosong"
+		plot.Prompt.ActionText = "Cangkul Tanah (Alat #2)"
+	elseif plot.State == "Dicangkul" then
+		plot.Soil.Color = if plot.Watered then COLOR_SOIL_WET else COLOR_SOIL_TILLED
+		plot.Prompt.ObjectText = "Tanah Gembur"
+		plot.Prompt.ActionText = "Tanam Bibit (Alat #3)"
+	elseif plot.State == "Terserang" and plot.DiseaseId then
+		local d = DiseaseConfig.Diseases[plot.DiseaseId]
+		plot.Prompt.ObjectText = "⚠️ " .. (if d then d.DisplayName else "Sakit")
+		plot.Prompt.ActionText = "Periksa & Obati Tanaman (Kesehatan " .. tostring(math.floor(plot.Health)) .. "%)"
+	elseif plot.State == "Tumbuh" and plot.CropId then
+		local crop = CropConfig.Crops[plot.CropId]
+		local pct = math.floor(plot.Progress * 100)
+		plot.Soil.Color = if plot.Watered then COLOR_SOIL_WET else COLOR_SOIL_TILLED
+		plot.Prompt.ObjectText = (if crop then crop.DisplayName else plot.CropId) .. " (" .. tostring(pct) .. "%)"
+		if not plot.Watered then
+			plot.Prompt.ActionText = "Siram Tanaman (Alat #1)"
+		elseif not plot.Fertilized then
+			plot.Prompt.ActionText = "Beri Pupuk Organik (Alat #5) / Tunggu"
+		else
+			plot.Prompt.ActionText = "Sedang Tumbuh Subur..."
+		end
+	elseif plot.State == "SiapPanen" and plot.CropId then
+		local crop = CropConfig.Crops[plot.CropId]
+		plot.Prompt.ObjectText = "✨ " .. (if crop then crop.DisplayName else plot.CropId) .. " Siap Panen!"
+		plot.Prompt.ActionText = "Panen Hasil Kebun"
+	end
+end
+
+-- Pilih bibit tersedia secara otomatis bila pilihan saat ini habis
+local function resolveSeedToPlant(profile: any, preferredId: string): string?
+	if (profile.Seeds[preferredId] or 0) > 0 then
+		return preferredId
+	end
+	for _, cropId in ipairs(CropConfig.Order) do
+		if (profile.Seeds[cropId] or 0) > 0 then
+			return cropId
+		end
+	end
+	return nil
+end
+
+local function energyFor(profile: any, base: number, kind: string): number
+	local upgrades: any = profile.Upgrades
+	if upgrades then
+		if kind == "till" and upgrades.Cangkul then
+			return math.max(1, math.floor(base * 0.5))
+		end
+		if kind == "water" and upgrades.Penyiram then
+			return math.max(1, math.floor(base * 0.4))
+		end
+	end
+	return base
+end
+
+local function refreshDiseaseLabel(plot: PlotState)
+	if plot.DiseaseLabel and plot.DiseaseId then
+		local d = DiseaseConfig.Diseases[plot.DiseaseId]
+		if d then
+			plot.DiseaseLabel.Text = "⚠️ " .. d.DisplayName .. " (" .. tostring(math.floor(plot.Health)) .. "%)"
+		end
+	end
+end
+
+local function killPlot(plot: PlotState, reason: string)
+	local ownerId = plot.OwnerUserId
+	clearPlantVisual(plot)
+	plot.State = "Kosong"
+	plot.CropId = nil
+	plot.Watered = false
+	plot.Fertilized = false
+	plot.Progress = 0
+	plot.VisualStage = 0
+	plot.DiseaseId = nil
+	plot.Health = 100
+	updatePlotPrompt(plot)
+	ToolVisualService.FX(plot.Soil.Position, "Fail", "Tanaman mati")
+	if ownerId then
+		local owner = Players:GetPlayerByUserId(ownerId)
+		if owner then
+			DataServiceRef.Notify(owner, "💀 Tanaman Mati", reason, "Danger")
+		end
+	end
+end
+
+local function describeCureTarget(cureId: string): string
+	for _, d in pairs(DiseaseConfig.Diseases) do
+		if d.CureItemId == cureId then
+			return d.Category .. " (" .. d.DisplayName .. ")"
+		end
+	end
+	return "penyakit tertentu"
+end
+
+local function openDiagnosis(player: Player, plot: PlotState)
+	if not remotesRef or not plot.DiseaseId then
+		return
+	end
+	local disease = DiseaseConfig.Diseases[plot.DiseaseId]
+	if not disease then
+		return
+	end
+	local diagRemote = remotesRef:FindFirstChild("OpenDiagnosis")
+	if not diagRemote or not diagRemote:IsA("RemoteEvent") then
+		return
+	end
+
+	local profile = DataServiceRef.Get(player)
+	local cures = {}
+	for itemId, item in pairs(ShopConfig.Items) do
+		local itemAny: any = item
+		if itemAny.Category == "Obat" then
+			table.insert(cures, {
+				Id = itemId,
+				Name = itemAny.DisplayName,
+				Description = itemAny.Description,
+				Count = profile.Items[itemId] or 0,
+			})
+		end
+	end
+	table.sort(cures, function(a, b)
+		return a.Name < b.Name
+	end)
+
+	local crop = if plot.CropId then CropConfig.Crops[plot.CropId] else nil
+	local diseaseAny: any = disease
+	diagRemote:FireClient(player, {
+		PlotId = plot.PlotId,
+		CropName = if crop then crop.DisplayName else "Tanaman",
+		DiseaseName = disease.DisplayName,
+		Category = disease.Category,
+		Symptom = diseaseAny.Symptom or disease.EducationNote,
+		Health = math.floor(plot.Health),
+		Cures = cures,
+	})
+end
+
+local function applyCure(player: Player, plotId: any, cureId: any)
+	if type(plotId) ~= "string" or type(cureId) ~= "string" then
+		return
+	end
+	local plot = plotsById[plotId]
+	if not plot or plot.State ~= "Terserang" or not plot.DiseaseId then
+		return
+	end
+	local disease = DiseaseConfig.Diseases[plot.DiseaseId]
+	local itemsAny: any = ShopConfig.Items
+	local cureCfg: any = itemsAny[cureId]
+	if not disease or not cureCfg or cureCfg.Category ~= "Obat" then
+		return
+	end
+
+	local char = player.Character
+	local hrp = if char then char:FindFirstChild("HumanoidRootPart") else nil
+	if hrp and hrp:IsA("BasePart") and (hrp.Position - plot.Soil.Position).Magnitude > 45 then
+		DataServiceRef.Notify(player, "Terlalu Jauh", "Dekati petak tanaman yang sakit terlebih dahulu.", "Warning")
+		return
+	end
+
+	local profile = DataServiceRef.Get(player)
+	if (profile.Items[cureId] or 0) <= 0 then
+		DataServiceRef.Notify(player, "Obat Habis", "Kamu belum punya " .. cureCfg.DisplayName .. ". Beli di Toko Pestisida!", "Warning")
+		return
+	end
+	if not EnergyServiceRef.Consume(player, 5) then
+		return
+	end
+
+	DataServiceRef.AddCount(profile.Items, cureId, -1)
+	ToolVisualService.Swing(player)
+
+	if cureId == disease.CureItemId then
+		plot.DiseaseId = nil
+		plot.State = "Tumbuh"
+		plot.Health = 100
+		renderPlantVisual(plot)
+		updatePlotPrompt(plot)
+		DataServiceRef.Sync(player)
+		ToolVisualService.FX(plot.Soil.Position, "Cure", "Sembuh!")
+		DataServiceRef.Notify(
+			player,
+			"Tanaman Sembuh! 🌿",
+			"Diagnosa tepat! " .. disease.DisplayName .. " berhasil diatasi dengan " .. disease.CureItemName .. ". " .. disease.EducationNote,
+			"Success"
+		)
+		if QuestCallback then
+			QuestCallback(player, "DiseasesCured", 1)
+		end
+	else
+		plot.Health = math.max(0, plot.Health - 20)
+		DataServiceRef.Sync(player)
+		ToolVisualService.FX(plot.Soil.Position, "Fail", "Salah obat! -20%")
+		DataServiceRef.Notify(
+			player,
+			"Obat Kurang Tepat ❌",
+			cureCfg.DisplayName .. " ditujukan untuk " .. describeCureTarget(cureId) .. ", sedangkan tanamanmu terserang " .. disease.DisplayName .. " (" .. disease.Category .. "). Gunakan " .. disease.CureItemName .. ". Kesehatan tanaman -20%.",
+			"Education"
+		)
+		if plot.Health <= 0 then
+			killPlot(plot, "Tanaman mati karena salah penanganan penyakit. Pelajari lagi Buku Edukasi!")
+		else
+			refreshDiseaseLabel(plot)
+			updatePlotPrompt(plot)
+			openDiagnosis(player, plot)
+		end
+	end
+end
+
+local function handlePlotInteraction(player: Player, plot: PlotState)
+	local profile = DataServiceRef.Get(player)
+	if not profile.UnlockedAreas[plot.AreaId] then
+		DataServiceRef.Notify(player, "Lahan Masih Terkunci", "Buka lahan ini terlebih dahulu lewat papan gembok di depan kebun!", "Warning")
+		return
+	end
+
+	local sel = getSelection(player)
+
+	-- 1. Cangkul tanah kosong
+	if plot.State == "Kosong" then
+		if not EnergyServiceRef.Consume(player, energyFor(profile, 4, "till")) then
+			return
+		end
+		plot.State = "Dicangkul"
+		ToolVisualService.Swing(player)
+		ToolVisualService.FX(plot.Soil.Position, "Till", "Tanah digemburkan")
+		plot.OwnerUserId = player.UserId
+		local weatherCfg = WeatherServiceRef.GetWeatherConfig()
+		plot.Watered = weatherCfg and weatherCfg.AutoWater or false
+		updatePlotPrompt(plot)
+		return
+	end
+
+	-- 2. Tanam bibit di tanah gembur
+	if plot.State == "Dicangkul" then
+		local seedId = resolveSeedToPlant(profile, sel.SeedId)
+		if not seedId then
+			DataServiceRef.Notify(
+				player,
+				"Bibit Habis!",
+				"Kamu belum punya bibit. Kunjungi Toko Bibit di dekat alun-alun untuk membeli bibit & baca cara menanamnya.",
+				"Warning"
+			)
+			return
+		end
+
+		local crop = CropConfig.Crops[seedId]
+		if not EnergyServiceRef.Consume(player, crop.EnergyCost) then
+			return
+		end
+
+		DataServiceRef.AddCount(profile.Seeds, seedId, -1)
+		plot.State = "Tumbuh"
+		plot.CropId = seedId
+		plot.OwnerUserId = player.UserId
+		plot.Progress = 0.05
+		plot.Health = 100
+		plot.VisualStage = 1
+		plot.Fertilized = false
+		plot.DiseaseId = nil
+
+		local weatherCfg = WeatherServiceRef.GetWeatherConfig()
+		if weatherCfg and weatherCfg.AutoWater then
+			plot.Watered = true
+		end
+
+		renderPlantVisual(plot)
+		updatePlotPrompt(plot)
+		DataServiceRef.Sync(player)
+
+		if QuestCallback then
+			QuestCallback(player, "CropsPlanted", 1)
+			ToolVisualService.FX(plot.Soil.Position, "Plant", "Ditanam: " .. crop.DisplayName)
+		end
+
+		-- Info kecocokan cuaca musiman (nilai edukasi!)
+		local curWeather = WeatherServiceRef.GetCurrentWeather()
+		if crop.PreferredWeather[curWeather] then
+			DataServiceRef.Notify(
+				player,
+				"Bibit " .. crop.DisplayName .. " Ditanam!",
+				"Cuaca " .. curWeather .. " sangat cocok! Tanaman akan tumbuh lebih cepat (+30%).",
+				"Success"
+			)
+		else
+			DataServiceRef.Notify(
+				player,
+				"Bibit " .. crop.DisplayName .. " Ditanam",
+				"Tips Musiman: " .. crop.DisplayName .. " tumbuh paling optimal saat cuaca " .. crop.SeasonLabel .. ".",
+				"Education"
+			)
+		end
+		return
+	end
+
+	-- 3. Diagnosa & obati hama / bakteri / penyakit (pemain memilih obat sendiri!)
+	if plot.State == "Terserang" and plot.DiseaseId then
+		ToolVisualService.Swing(player)
+		openDiagnosis(player, plot)
+		return
+	end
+
+	-- 4. Siram atau beri pupuk saat tumbuh
+	if plot.State == "Tumbuh" then
+		if not plot.Watered then
+			if not EnergyServiceRef.Consume(player, energyFor(profile, 3, "water")) then
+				return
+			end
+			plot.Watered = true
+			updatePlotPrompt(plot)
+			ToolVisualService.Swing(player)
+			ToolVisualService.FX(plot.Soil.Position, "Water", "Disiram")
+			DataServiceRef.Notify(player, "Tanaman Disiram 💧", "Tanah kini lembap dan tanaman mulai menyerap nutrisi.", "Info")
+			return
+		elseif not plot.Fertilized and (profile.Items.PupukOrganik or 0) > 0 then
+			if not EnergyServiceRef.Consume(player, 3) then
+				return
+			end
+			DataServiceRef.AddCount(profile.Items, "PupukOrganik", -1)
+			plot.Fertilized = true
+			updatePlotPrompt(plot)
+			DataServiceRef.Sync(player)
+			ToolVisualService.Swing(player)
+			ToolVisualService.FX(plot.Soil.Position, "Fertilize", "+35% tumbuh")
+			DataServiceRef.Notify(player, "Pupuk Organik Diberikan!", "Pertumbuhan tanaman meningkat +35% dan tanah semakin subur.", "Success")
+			return
+		else
+			DataServiceRef.Notify(player, "Sedang Tumbuh", "Tanaman sudah disiram! Tunggu hingga matang untuk dipanen.", "Info")
+			return
+		end
+	end
+
+	-- 5. Panen tanaman matang (Kualitas Unggul +25% bila dipupuk organik & sehat!)
+	if plot.State == "SiapPanen" and plot.CropId then
+		if not EnergyServiceRef.Consume(player, 5) then
+			return
+		end
+		local cropId = plot.CropId
+		local crop = CropConfig.Crops[cropId]
+		local isPremium = plot.Fertilized and (plot.Health >= 90)
+		profile.PremiumHarvests = profile.PremiumHarvests or {}
+
+		if isPremium then
+			DataServiceRef.AddCount(profile.PremiumHarvests, cropId, 1)
+			ToolVisualService.Swing(player)
+			ToolVisualService.FX(plot.Soil.Position, "Harvest", "⭐ +1 " .. (if crop then crop.DisplayName else cropId) .. " Unggul!")
+		else
+			DataServiceRef.AddCount(profile.Harvests, cropId, 1)
+			ToolVisualService.Swing(player)
+			ToolVisualService.FX(plot.Soil.Position, "Harvest", "+1 " .. (if crop then crop.DisplayName else cropId))
+		end
+
+		-- Reset petak ke kosong
+		clearPlantVisual(plot)
+		plot.State = "Kosong"
+		plot.CropId = nil
+		plot.Watered = false
+		plot.Fertilized = false
+		plot.Progress = 0
+		plot.VisualStage = 0
+		plot.DiseaseId = nil
+		plot.Health = 100
+		updatePlotPrompt(plot)
+		DataServiceRef.Sync(player)
+
+		if isPremium then
+			DataServiceRef.Notify(
+				player,
+				"⭐ Panen Kualitas Unggul! (+25%)",
+				"Berkat Pupuk Organik & perawatan sehat, kamu memanen 1x " .. (if crop then crop.DisplayName else cropId) .. " Kualitas Unggul! Harga jual +25% di Pasar Desa.",
+				"Success"
+			)
+		else
+			DataServiceRef.Notify(
+				player,
+				"Panen Berhasil! 🧺",
+				"Kamu memanen 1x " .. (if crop then crop.DisplayName else cropId) .. "! Tips: beri Pupuk Organik untuk meraih Kualitas Unggul (+25% harga jual).",
+				"Success"
+			)
+		end
+
+		if QuestCallback then
+			QuestCallback(player, "CropsHarvested", 1)
+		end
+	end
+end
+
+-- Dipanggil saat pemain tidur: tanaman yang sudah disiram tumbuh semalam, tanah mengering lagi
+function FarmService.AdvanceDay(): number
+	local grown = 0
+	for _, plot in pairs(plotsById) do
+		if plot.State == "Tumbuh" and plot.CropId and plot.Watered then
+			plot.Progress = math.min(1, plot.Progress + 0.3)
+			grown += 1
+			local newStage = 1
+			if plot.Progress >= 1 then
+				newStage = 4
+				plot.State = "SiapPanen"
+			elseif plot.Progress >= 0.66 then
+				newStage = 3
+			elseif plot.Progress >= 0.33 then
+				newStage = 2
+			end
+			plot.VisualStage = newStage
+			renderPlantVisual(plot)
+		end
+		if plot.State == "Tumbuh" then
+			plot.Watered = false
+		end
+		if plot.State == "Terserang" then
+			plot.Health = math.max(1, plot.Health - 20)
+			refreshDiseaseLabel(plot)
+		end
+		updatePlotPrompt(plot)
+	end
+	return grown
+end
+
+function FarmService.Init(
+	dataService: any,
+	energyService: any,
+	weatherService: any,
+	plotModels: { Model },
+	remotes: Folder,
+	onQuestProgress: (Player, string, number) -> ()
+)
+	DataServiceRef = dataService
+	EnergyServiceRef = energyService
+	WeatherServiceRef = weatherService
+	QuestCallback = onQuestProgress
+	remotesRef = remotes
+
+	local applyRemote = remotes:FindFirstChild("ApplyCure")
+	if applyRemote and applyRemote:IsA("RemoteEvent") then
+		applyRemote.OnServerEvent:Connect(function(player, plotId, cureId)
+			applyCure(player, plotId, cureId)
+		end)
+	end
+
+	for _, model in ipairs(plotModels) do
+		local plotId = model:GetAttribute("PlotId") :: string
+		local areaId = model:GetAttribute("AreaId") :: string
+		local soil = model:FindFirstChild("Soil") :: BasePart
+		local prompt = soil:FindFirstChild("FarmPrompt") :: ProximityPrompt
+
+		local plotState: PlotState = {
+			PlotId = plotId,
+			AreaId = areaId,
+			Model = model,
+			Soil = soil,
+			Prompt = prompt,
+			State = "Kosong",
+			CropId = nil,
+			OwnerUserId = nil,
+			Watered = false,
+			Fertilized = false,
+			Progress = 0,
+			VisualStage = 0,
+			DiseaseId = nil,
+			PlantVisual = nil,
+			Health = 100,
+			DiseaseLabel = nil,
+		}
+		plotsById[plotId] = plotState
+		updatePlotPrompt(plotState)
+
+		prompt.Triggered:Connect(function(player)
+			handlePlotInteraction(player, plotState)
+		end)
+	end
+
+	-- Sinkronkan pilihan tool & bibit aktif dari client hotbar
+	local selectRemote = remotes:FindFirstChild("SelectLoadout")
+	if selectRemote and selectRemote:IsA("RemoteEvent") then
+		selectRemote.OnServerEvent:Connect(function(player, payload)
+			if type(payload) ~= "table" then
+				return
+			end
+			local sel = getSelection(player)
+			if type(payload.Tool) == "string" then
+				if payload.Tool == "None" then
+					sel.Tool = "Cangkul"
+					ToolVisualService.SetTool(player, nil)
+				else
+					sel.Tool = payload.Tool
+					ToolVisualService.SetTool(player, payload.Tool)
+				end
+			end
+			if type(payload.SeedId) == "string" and CropConfig.Crops[payload.SeedId] then
+				sel.SeedId = payload.SeedId
+			end
+			if type(payload.CureId) == "string" then
+				sel.CureId = payload.CureId
+			end
+		end)
+	end
+
+	-- Loop pertumbuhan & kemunculan tantangan hama/bakteri/jamur tiap 2 detik
+	task.spawn(function()
+		while true do
+			task.wait(2)
+			local weatherId = WeatherServiceRef.GetCurrentWeather()
+			local weatherCfg = WeatherServiceRef.GetWeatherConfig()
+
+			for _, plot in pairs(plotsById) do
+				if plot.State == "Terserang" then
+					plot.Health = plot.Health - 1.5
+					if plot.Health <= 0 then
+						killPlot(plot, "Tanaman mati karena hama/penyakit tidak segera diobati. Segera tangani lebih cepat lain kali!")
+					else
+						refreshDiseaseLabel(plot)
+						updatePlotPrompt(plot)
+					end
+				end
+				if plot.State == "Tumbuh" and plot.CropId then
+					if weatherCfg and weatherCfg.AutoWater and not plot.Watered then
+						plot.Watered = true
+					end
+
+					if plot.Watered then
+						local crop = CropConfig.Crops[plot.CropId]
+						if crop then
+							-- Kecepatan tumbuh dipengaruhi kecocokan cuaca & pupuk organik
+							local speedMult = 1.0
+							if crop.PreferredWeather[weatherId] then
+								speedMult += 0.30
+							else
+								speedMult -= 0.15
+							end
+							if plot.Fertilized then
+								speedMult += 0.35
+							end
+
+							local delta = (2 / crop.GrowTimeSeconds) * math.max(0.4, speedMult)
+							plot.Progress = math.min(1, plot.Progress + delta)
+
+							-- Cek serangan hama/bakteri/penyakit saat pertumbuhan 25%-80%
+							local diseaseChance = 0.032 * (if weatherCfg then weatherCfg.DiseaseMultiplier else 1)
+							if plot.Progress > 0.25 and plot.Progress < 0.80 and math.random() < diseaseChance then
+								local possible = crop.PossibleDiseases
+								if possible and #possible > 0 then
+									local chosenDisease = possible[math.random(1, #possible)]
+									plot.DiseaseId = chosenDisease
+									plot.State = "Terserang"
+									plot.Health = 100
+									renderPlantVisual(plot)
+									updatePlotPrompt(plot)
+
+									-- Kirim notifikasi tantangan ke pemilik petak!
+									if plot.OwnerUserId then
+										local owner = Players:GetPlayerByUserId(plot.OwnerUserId)
+										local dCfg = DiseaseConfig.Diseases[chosenDisease]
+										if owner and dCfg then
+											DataServiceRef.Notify(
+												owner,
+												"⚠️ Tantangan: " .. dCfg.DisplayName,
+												dCfg.AlertMessage,
+												"Danger"
+											)
+										end
+									end
+									continue
+								end
+							end
+
+							-- Perbarui tahap visual 3D (1 -> 2 -> 3 -> 4)
+							local newStage = 1
+							if plot.Progress >= 1 then
+								newStage = 4
+								plot.State = "SiapPanen"
+							elseif plot.Progress >= 0.66 then
+								newStage = 3
+							elseif plot.Progress >= 0.33 then
+								newStage = 2
+							end
+
+							if newStage ~= plot.VisualStage then
+								plot.VisualStage = newStage
+								renderPlantVisual(plot)
+							end
+							updatePlotPrompt(plot)
+						end
+					end
+				end
+			end
+		end
+	end)
+end
+
+return FarmService

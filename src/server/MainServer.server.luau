@@ -1,0 +1,334 @@
+--!strict
+-- ServerScriptService/MainServer.server.luau
+-- Entry point utama server game "Desa Harmoni" (PKM Roblox Ghibli Farming).
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Services = script.Parent:WaitForChild("Services")
+local DataService = require(Services:WaitForChild("DataService"))
+local TerrainBuilder = require(Services:WaitForChild("TerrainBuilder"))
+local GhibliMapBuilder = require(Services:WaitForChild("GhibliMapBuilder"))
+local WeatherService = require(Services:WaitForChild("WeatherService"))
+local EnergyService = require(Services:WaitForChild("EnergyService"))
+local FarmService = require(Services:WaitForChild("FarmService"))
+local ShopAndQuestService = require(Services:WaitForChild("ShopAndQuestService"))
+local VehicleService = require(Services:WaitForChild("VehicleService"))
+local TrafficService = require(Services:WaitForChild("TrafficService"))
+local ToolVisualService = require(Services:WaitForChild("ToolVisualService"))
+
+-- 1. Buat seluruh RemoteEvents komunikasi Client <-> Server
+local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+if not remotes then
+	remotes = Instance.new("Folder")
+	remotes.Name = "Remotes"
+	remotes.Parent = ReplicatedStorage
+end
+
+local remoteNames = {
+	"SyncState",
+	"RequestInitialSync",
+	"NotifyPlayer",
+	"WeatherChanged",
+	"OpenShopUI",
+	"OpenNPCDialog",
+	"ShopAction",
+	"UseFood",
+	"SelectLoadout",
+	"MarkIntroWatched",
+	"TriggerEnding",
+	"TeleportHome",
+	"TeleportResearch",
+	"ToggleSprint",
+	"SummonMotor",
+	"VespaTelemetry",
+	"SubmitQuiz",
+	"QuizResult",
+	"OpenDiagnosis",
+	"ApplyCure",
+	"PlaySleep",
+	"PlayRealmTransition",
+}
+
+for _, rName in ipairs(remoteNames) do
+	if not remotes:FindFirstChild(rName) then
+		local ev = Instance.new("RemoteEvent")
+		ev.Name = rName
+		ev.Parent = remotes
+	end
+end
+
+-- 2. Bangun Map Desa Harmoni bergaya Studio Ghibli
+-- Tahan spawn karakter sampai terrain & map selesai dibangun (anti jatuh ke void)
+Players.CharacterAutoLoads = false
+GhibliMapBuilder.Build()
+
+-- 3. Inisialisasi seluruh sistem gameplay & kendaraan motor
+DataService.Init(remotes)
+WeatherService.Init(remotes, GhibliMapBuilder)
+EnergyService.Init(DataService, WeatherService, remotes)
+ShopAndQuestService.Init(DataService, GhibliMapBuilder, WeatherService, remotes)
+VehicleService.Init(remotes)
+TrafficService.Init()
+FarmService.Init(
+	DataService,
+	EnergyService,
+	WeatherService,
+	GhibliMapBuilder.GetPlotModels(),
+	remotes,
+	function(player, metric, delta)
+		ShopAndQuestService.RecordMetric(player, metric, delta)
+	end
+)
+
+EnergyService.SetFarmService(FarmService)
+ToolVisualService.Init()
+
+-- 4. Hubungkan ProximityPrompt Toko, Rumah Pemain (Tidur), dan Papan Ekspansi Lahan
+local prompts = GhibliMapBuilder.GetPrompts()
+local openShopRemote = remotes:WaitForChild("OpenShopUI") :: RemoteEvent
+
+for shopId, prompt in pairs(prompts.Shops) do
+	prompt.Triggered:Connect(function(player)
+		openShopRemote:FireClient(player, shopId)
+	end)
+end
+
+if prompts.Bed then
+	prompts.Bed.Triggered:Connect(function(player)
+		EnergyService.RestAtHome(player)
+	end)
+end
+
+for areaId, prompt in pairs(prompts.Expansions) do
+	prompt.Triggered:Connect(function(player)
+		ShopAndQuestService.UnlockArea(player, areaId)
+	end)
+end
+
+-- Hubungkan interaksi Meja Penelitian Lapangan
+if prompts.ResearchDesk then
+	prompts.ResearchDesk.Triggered:Connect(function(player)
+		DataService.Notify(
+			player,
+			"Catatan Lapangan Selesai",
+			"Pengamatan petak uji sudah dirapikan. Melangkahlah ke arah utara menyusuri jalan pulang yang mulai diselimuti kabut sore.",
+			"Education"
+		)
+	end)
+end
+
+-- Hubungkan interaksi Task Membersihkan Gubuk Tua yang Kotor (5 titik lumut, sarang laba-laba, & kotoran luar-dalam!)
+local TOTAL_HUT_DIRT = 5
+for _, dustInfo in ipairs(prompts.HutDusts or {}) do
+	dustInfo.Prompt.Triggered:Connect(function(player)
+		if not dustInfo.Model.Parent then
+			return
+		end
+		local pos = dustInfo.Model:GetPivot().Position
+		ToolVisualService.FX(pos, "Cure", "Bersih!")
+		dustInfo.Model:Destroy()
+
+		ShopAndQuestService.RecordMetric(player, "HutCleaned", 1)
+		local profile = DataService.Get(player)
+		local count = math.min(TOTAL_HUT_DIRT, profile.Stats.HutCleaned or 0)
+		if count < TOTAL_HUT_DIRT then
+			DataService.Notify(
+				player,
+				"Membersihkan Gubuk (" .. tostring(count) .. "/" .. tostring(TOTAL_HUT_DIRT) .. ")",
+				"Kotoran tersapu bersih! Sisa " .. tostring(TOTAL_HUT_DIRT - count) .. " titik kotoran lagi di sekitar teras & dalam gubuk.",
+				"Info"
+			)
+		else
+			GhibliMapBuilder.RestoreCleanHutVisuals()
+			DataService.Notify(
+				player,
+				"Gubuk Tua Kini Bersih & Hangat!",
+				"Seluruh lumut, lumpur, dan sarang laba-laba telah lenyap! Buka Peti Kayu Tua di sudut dalam gubuk.",
+				"Success"
+			)
+		end
+	end)
+end
+
+-- Hubungkan interaksi Peti Kayu Tua di dalam Gubuk (Sarung Tangan Pelindung penutup kutukan!)
+if prompts.GloveChest then
+	local chestData = prompts.GloveChest
+	chestData.Prompt.Triggered:Connect(function(player)
+		local profile = DataService.Get(player)
+		if profile.HasGloves then
+			DataService.Notify(
+				player,
+				"Sarung Tangan Sudah Dipakai",
+				"Kamu sudah mengenakan sarung tangan kulit pelindung. Ikuti jalan hutan panjang ke utara menuju Desa Harmoni!",
+				"Info"
+			)
+			return
+		end
+		local cleaned = profile.Stats.HutCleaned or 0
+		if cleaned < TOTAL_HUT_DIRT then
+			DataService.Notify(
+				player,
+				"Gubuk Masih Kotor",
+				"Selesaikan dulu tugas membersihkan seluruh kotoran gubuk (" .. tostring(cleaned) .. "/" .. tostring(TOTAL_HUT_DIRT) .. ") sebelum membuka Peti Kayu Tua!",
+				"Warning"
+			)
+			return
+		end
+
+		profile.HasGloves = true
+		chestData.Lid.CFrame = chestData.OpenCF
+		chestData.Prompt.ActionText = "Peti Sudah Dibuka"
+		ToolVisualService.FX(chestData.Lid.Position, "Harvest", "Sarung Tangan Pelindung!")
+		ToolVisualService.ApplyGloves(player)
+		DataService.Notify(
+			player,
+			"Sarung Tangan Pelindung Ditemukan",
+			"Kamu mengenakan sepasang sarung tangan kulit dari dalam peti. Kutukan di tanganmu tertutup — kini kamu siap bertani dan melangkah jauh ke utara menuju Desa Harmoni!",
+			"Success"
+		)
+		ShopAndQuestService.RecordMetric(player, "FoundGloves", 1)
+	end)
+end
+
+-- Deteksi batas alami Jalan Pulang Berkabut (TANPA PORTAL!):
+-- Saat mahasiswa melangkah masuk ke Kabut Jalan Pulang (Z <= 1368 di Zona Penelitian),
+-- langsung muncul Loading Screen lalu terbangun TEPAT DI DEPAN KABUT TEPI HUTAN (Z = 636), dekat TANIRO (Z = 610)!
+local realmTransitionRemote = remotes:WaitForChild("PlayRealmTransition") :: RemoteEvent
+local realmCooldown: { [number]: number } = {}
+
+local tpResReset = remotes:FindFirstChild("TeleportResearch")
+if tpResReset and tpResReset:IsA("RemoteEvent") then
+	tpResReset.OnServerEvent:Connect(function(player)
+		realmCooldown[player.UserId] = 0
+	end)
+end
+
+task.spawn(function()
+	while true do
+		task.wait(0.15)
+		local now = os.clock()
+		for _, plr in ipairs(Players:GetPlayers()) do
+			local last = realmCooldown[plr.UserId] or 0
+			if now - last < 6 then
+				continue
+			end
+			local char = plr.Character
+			local hrp = if char then char:FindFirstChild("HumanoidRootPart") else nil
+			if hrp and hrp:IsA("BasePart") then
+				local p = hrp.Position
+				if p.Z <= 1868 and p.Z >= 1825 and math.abs(p.X) <= 44 then
+					realmCooldown[plr.UserId] = now
+					realmTransitionRemote:FireClient(plr, {
+						Title = "Hujan & Kabut Sore",
+						Subtitle = "Langkah pulang terasa semakin berat di tengah kabut... kelopak matamu berkedip sejenak.",
+					})
+					task.delay(1.35, function()
+						local c = plr.Character
+						local hum = if c then c:FindFirstChildOfClass("Humanoid") else nil
+						if hum and hum.SeatPart then
+							hum.Sit = false
+							task.wait(0.1)
+						end
+						if c and c.PrimaryPart then
+							local wakePos = TerrainBuilder.GetForestWakePos()
+							local taniroPos = TerrainBuilder.GetForestTaniroPos()
+							c:PivotTo(CFrame.lookAt(wakePos + Vector3.new(0, 3.2, 0), taniroPos + Vector3.new(0, 3.2, 0)))
+						end
+					end)
+					task.delay(3.6, function()
+						DataService.Notify(
+							plr,
+							"Terbangun di Hutan Belantara",
+							"Kabut membawamu ke tepi jalur hutan belantara yang lebat. Sapa TANIRO di depanmu sebelum menyusuri hutan menuju Gubuk Tua!",
+							"Success"
+						)
+					end)
+				end
+			end
+		end
+	end
+end)
+
+-- Hubungkan seluruh NPC Dialog (TANIRO Sang Petani Agung, Kades, Warga Lembah)
+local dialogRemote = remotes:WaitForChild("OpenNPCDialog") :: RemoteEvent
+for _, npcInfo in ipairs(prompts.DialogNPCs) do
+	npcInfo.Prompt.Triggered:Connect(function(player)
+		local isTaniro = (npcInfo.Name == "TANIRO")
+		if isTaniro then
+			local profile = DataService.Get(player)
+			if (profile.Stats.MetTaniro or 0) <= 0 then
+				DataService.Notify(
+					player,
+					"Tugas Baru: Bersihkan Gubuk Tua",
+					"Susuri jalan setapak hutan belantara ke utara menuju Gubuk Tua, lalu bersihkan 5 titik kotoran & sarang laba-labanya!",
+					"Success"
+				)
+				ShopAndQuestService.RecordMetric(player, "MetTaniro", 1)
+			end
+		end
+		dialogRemote:FireClient(player, {
+			Name = npcInfo.Name,
+			Role = npcInfo.Role,
+			Lines = npcInfo.Lines,
+			CanOpenQuiz = isTaniro,
+		})
+	end)
+end
+
+-- Pastikan WalkSpeed open world aktif & sarung tangan terpasang ulang tiap karakter spawn
+Players.PlayerAdded:Connect(function(player)
+	player.CharacterAdded:Connect(function()
+		task.wait(0.25)
+		EnergyService.ApplyDefaultSpeed(player)
+		local profile = DataService.Get(player)
+		if profile and profile.HasGloves then
+			ToolVisualService.ApplyGloves(player)
+		end
+	end)
+end)
+
+-- 5. Sinkronisasi aman begitu client selesai memuat MainClient (anti race-condition)
+local requestSyncRemote = remotes:WaitForChild("RequestInitialSync") :: RemoteEvent
+requestSyncRemote.OnServerEvent:Connect(function(player)
+	local profile = DataService.Get(player)
+	for areaId, isUnlocked in pairs(profile.UnlockedAreas) do
+		if isUnlocked and areaId ~= "KebunUtama" then
+			GhibliMapBuilder.UnlockExpansionVisuals(areaId)
+		end
+	end
+	if (profile.Stats.HutCleaned or 0) >= TOTAL_HUT_DIRT then
+		GhibliMapBuilder.RestoreCleanHutVisuals()
+		for _, dustInfo in ipairs(prompts.HutDusts or {}) do
+			if dustInfo.Model and dustInfo.Model.Parent then
+				dustInfo.Model:Destroy()
+			end
+		end
+	end
+	if profile.HasCompletedEnding then
+		GhibliMapBuilder.SetFestivalMode(true)
+	end
+	DataService.Sync(player)
+	local weatherRemote = remotes:FindFirstChild("WeatherChanged")
+	if weatherRemote and weatherRemote:IsA("RemoteEvent") then
+		local cfg = WeatherService.GetWeatherConfig()
+		weatherRemote:FireClient(player, {
+			WeatherId = WeatherService.GetCurrentWeather(),
+			DisplayName = cfg.DisplayName,
+			Icon = cfg.Icon,
+			Description = cfg.Description,
+			ClockTime = game:GetService("Lighting").ClockTime,
+		})
+	end
+end)
+
+-- 6. Map siap: izinkan client minta sinkronisasi & spawn karakter
+ReplicatedStorage:SetAttribute("MapReady", true)
+Players.CharacterAutoLoads = true
+for _, plr in ipairs(Players:GetPlayers()) do
+	task.spawn(function()
+		plr:LoadCharacter()
+	end)
+end
+
+print("[Desa Harmoni PKM] Server berhasil diinisialisasi! Selamat bertani di Desa Harmoni.")

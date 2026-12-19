@@ -1,0 +1,14 @@
+# Roblox Studio & Rojo
+*.rbxl
+*.rbxl.lock
+*.rbxlx.lock
+sourcemap.json
+
+# Local Reference Mockups (not uploaded to repo)
+mockup-pkm/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+__pycache__/

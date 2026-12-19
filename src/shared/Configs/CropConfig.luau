@@ -1,0 +1,117 @@
+--!strict
+-- ReplicatedStorage/Configs/CropConfig.luau
+-- Konfigurasi tanaman, kecocokan musim/cuaca, ekonomi, dan materi edukasi PKM.
+
+local CropConfig = {}
+
+CropConfig.Order = { "Tomat", "Cabai", "Jagung", "Padi", "Stroberi" }
+
+CropConfig.Crops = {
+	Tomat = {
+		Id = "Tomat",
+		DisplayName = "Tomat Merah",
+		SeasonLabel = "Cerah / Berangin",
+		SeedPrice = 50,
+		SellPrice = 150,
+		GrowTimeSeconds = 40,
+		PreferredWeather = { Cerah = true, Berangin = true },
+		EnergyCost = 6,
+		FruitColor = Color3.fromRGB(228, 72, 58),
+		LeafColor = Color3.fromRGB(92, 165, 86),
+		PossibleDiseases = { "UlatBuah", "LayuBakteri" },
+		Summary = "Cocok untuk pemula. Tumbuh cepat di cuaca cerah dan bernilai jual stabil.",
+		EducationSteps = {
+			"1. Gemburkan tanah menggunakan Cangkul agar sirkulasi udara akar optimal.",
+			"2. Tanam bibit tomat pada petak yang sudah digemburkan.",
+			"3. (Opsional) Beri Pupuk Organik untuk mempercepat pertumbuhan +35%.",
+			"4. Siram secara rutin saat cuaca cerah/berangin. Hujan otomatis menyiram tanaman.",
+			"5. Jika muncul notifikasi Ulat Buah gunakan Pestisida Nabati; jika Layu Bakteri gunakan Bakterisida.",
+		},
+	},
+	Cabai = {
+		Id = "Cabai",
+		DisplayName = "Cabai Rawit",
+		SeasonLabel = "Cerah",
+		SeedPrice = 80,
+		SellPrice = 240,
+		GrowTimeSeconds = 55,
+		PreferredWeather = { Cerah = true },
+		EnergyCost = 8,
+		FruitColor = Color3.fromRGB(235, 92, 42),
+		LeafColor = Color3.fromRGB(78, 152, 74),
+		PossibleDiseases = { "UlatBuah", "JamurDaun" },
+		Summary = "Komoditas pedas bernilai tinggi yang menyukai sinar matahari penuh.",
+		EducationSteps = {
+			"1. Cangkul tanah hingga gembur dan tidak tergenang air berlebih.",
+			"2. Tanam bibit cabai dan tambahkan Pupuk Organik agar buah lebat.",
+			"3. Siram secukupnya. Waspadai kelembapan tinggi saat hujan karena memicu Jamur Daun.",
+			"4. Jika terserang Jamur Daun, segera semprot Fungisida Organik.",
+			"5. Panen saat buah cabai memerah cerah untuk harga jual maksimal di Pasar Desa.",
+		},
+	},
+	Jagung = {
+		Id = "Jagung",
+		DisplayName = "Jagung Manis",
+		SeasonLabel = "Cerah / Berangin",
+		SeedPrice = 110,
+		SellPrice = 320,
+		GrowTimeSeconds = 65,
+		PreferredWeather = { Cerah = true, Berangin = true },
+		EnergyCost = 9,
+		FruitColor = Color3.fromRGB(246, 206, 74),
+		LeafColor = Color3.fromRGB(102, 168, 76),
+		PossibleDiseases = { "UlatBuah", "JamurDaun" },
+		Summary = "Tanaman pangan tangguh dengan batang tinggi dan keuntungan besar.",
+		EducationSteps = {
+			"1. Olah tanah dengan cangkul sampai kedalaman cukup untuk akar penopang.",
+			"2. Tanam bibit jagung pada musim cerah atau berangin ringan.",
+			"3. Berikan pupuk organik pada awal tanam untuk memperbesar tongkol jagung.",
+			"4. Siram teratur dan pantau serangan ulat pemakan daun/tongkol.",
+			"5. Panen saat warna tongkol kuning keemasan.",
+		},
+	},
+	Padi = {
+		Id = "Padi",
+		DisplayName = "Padi Organik",
+		SeasonLabel = "Hujan (Musiman)",
+		SeedPrice = 130,
+		SellPrice = 390,
+		GrowTimeSeconds = 75,
+		PreferredWeather = { Hujan = true, Berangin = true },
+		EnergyCost = 10,
+		FruitColor = Color3.fromRGB(224, 188, 88),
+		LeafColor = Color3.fromRGB(118, 178, 84),
+		PossibleDiseases = { "LayuBakteri", "JamurDaun" },
+		Summary = "Tanaman musiman khas pedesaan yang tumbuh paling subur saat musim hujan!",
+		EducationSteps = {
+			"1. Gemburkan petak tanah sebelum tanam agar akar padi mudah menyerap air.",
+			"2. Padi sangat menyukai cuaca Hujan — kecepatan tumbuhnya meningkat drastis saat hujan.",
+			"3. Pastikan tanah selalu lembap dengan menyiram rutin saat cuaca cerah.",
+			"4. Waspadai penyakit Layu Bakteri & Jamur Daun; sediakan Bakterisida dan Fungisida.",
+			"5. Panen ketika bulir padi menguning merunduk.",
+		},
+	},
+	Stroberi = {
+		Id = "Stroberi",
+		DisplayName = "Stroberi Desa",
+		SeasonLabel = "Hujan / Berangin (Musiman)",
+		SeedPrice = 200,
+		SellPrice = 620,
+		GrowTimeSeconds = 90,
+		PreferredWeather = { Hujan = true, Berangin = true },
+		EnergyCost = 12,
+		FruitColor = Color3.fromRGB(232, 68, 96),
+		LeafColor = Color3.fromRGB(84, 158, 92),
+		PossibleDiseases = { "JamurDaun", "UlatBuah", "LayuBakteri" },
+		Summary = "Komoditas unggulan bernilai premium untuk menyukseskan Festival Panen Desa.",
+		EducationSteps = {
+			"1. Siapkan petak tanah subur yang sudah dicangkul dan dipupuk organik.",
+			"2. Stroberi tumbuh optimal di udara sejuk (Berangin atau Hujan ringan).",
+			"3. Jaga kebersihan tanaman dari jamur daun, bakteri, dan ulat buah.",
+			"4. Perhatikan energi tubuhmu karena merawat stroberi membutuhkan tenaga ekstra.",
+			"5. Jual hasil panen di Pasar Desa untuk mempercepat perluasan lahan!",
+		},
+	},
+}
+
+return CropConfig
