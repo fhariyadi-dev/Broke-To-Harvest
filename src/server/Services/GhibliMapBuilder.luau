@@ -393,12 +393,17 @@ local function buildRealisticTree(parent: Instance, pos: Vector3, scale: number,
 	end
 	-- Sampling 5 titik kontur Terrain di sekitar pangkal batang: tolak tebing vertikal & selalu tanam di titik TERENDAH lereng (0% melayang!)
 	local gy0 = TerrainBuilder.GetGroundY(pos.X, pos.Z)
-	local gy1 = TerrainBuilder.GetGroundY(pos.X - 2.4, pos.Z)
-	local gy2 = TerrainBuilder.GetGroundY(pos.X + 2.4, pos.Z)
-	local gy3 = TerrainBuilder.GetGroundY(pos.X, pos.Z - 2.4)
-	local gy4 = TerrainBuilder.GetGroundY(pos.X, pos.Z + 2.4)
-	local minGY = math.min(gy0, gy1, gy2, gy3, gy4)
-	local maxGY = math.max(gy0, gy1, gy2, gy3, gy4)
+	local minGY = gy0
+	local maxGY = gy0
+	-- Hanya raycast 4 titik sudut bila di lereng bukit (tanah datar cukup 1x raycast -> 5x lebih cepat saat load!)
+	if math.abs(gy0) > 1.0 then
+		local gy1 = TerrainBuilder.GetGroundY(pos.X - 2.4, pos.Z)
+		local gy2 = TerrainBuilder.GetGroundY(pos.X + 2.4, pos.Z)
+		local gy3 = TerrainBuilder.GetGroundY(pos.X, pos.Z - 2.4)
+		local gy4 = TerrainBuilder.GetGroundY(pos.X, pos.Z + 2.4)
+		minGY = math.min(gy0, gy1, gy2, gy3, gy4)
+		maxGY = math.max(gy0, gy1, gy2, gy3, gy4)
+	end
 	if (maxGY - minGY) > 4.2 or minGY < -0.8 then
 		return
 	end
@@ -408,13 +413,19 @@ local function buildRealisticTree(parent: Instance, pos: Vector3, scale: number,
 	local seed = treeSeedCounter
 	local basePos = Vector3.new(pos.X, minGY, pos.Z)
 	local kind = style or (if seed % 3 == 0 then "Pine" else "Oak")
+	local slotName = if kind == "Pine" then "PohonCemara" else "Pohon"
 
 	local tree = Instance.new("Model")
 	tree.Name = if kind == "Pine" then "RealisticPineTree" else "RealisticOakTree"
-	tree:SetAttribute("AssetSlot", if kind == "Pine" then "PohonCemara" else "Pohon")
+	tree:SetAttribute("AssetSlot", slotName)
 	tree:SetAttribute("SlotCFrame", CFrame.new(basePos))
 	tree:SetAttribute("SlotSize", Vector3.new(7 * scale, 16 * scale, 7 * scale))
 	tree.Parent = parent
+
+	-- OPTIMASI SUPER CEPAT: Bila model pohon 3D PBR resmi sudah siap, JANGAN bangun 25 part procedural yang langsung dihapus!
+	if CustomAssetService.HasSlot(slotName) then
+		return
+	end
 
 	local yawBase = math.rad((seed * 53) % 360)
 
@@ -702,31 +713,66 @@ local function buildTaniroChickenMascot(parent: Instance, pos: Vector3, lookAtPo
 
 	addBillboard(promptAnchor, "TANIRO", "Sang Petani Agung", 4.2, nil, 90)
 
-	-- 2. Prioritas 1: Pakai model custom "TANIRO" / "Shedletsky" dari ServerStorage/CustomAssets (bila diimpor user!)
-	local customClone = CustomAssetService.CloneSlot("TANIRO", 6.6, true)
+	-- 2. Prioritas 1: Pakai model 3D custom "TANIRO" / "Harvest Rooster Guardian" (Meshy FBX/GLB) bila diimpor user!
+	local customClone = CustomAssetService.CloneSlot("TANIRO", 6.8, true)
 	if customClone then
 		customClone.Name = "TaniroCustomModel"
-		customClone:PivotTo(cf)
+		-- Model FBX/GLB dari Meshy menghadap +Z lokal, sedangkan CFrame.lookAt Roblox menghadap -Z -> putar 180 derajat agar menghadap pemain!
+		local yawDeg = tonumber(customClone:GetAttribute("YawOffsetDeg")) or 180
+		local baseCustomCF = cf * CFrame.Angles(0, math.rad(yawDeg), 0)
+		customClone:PivotTo(baseCustomCF)
 		local boxCF, boxSize = customClone:GetBoundingBox()
 		local bottomY = boxCF.Position.Y - boxSize.Y / 2
-		customClone:PivotTo(customClone:GetPivot() + Vector3.new(0, standPos.Y - bottomY, 0))
+		-- Pusatkan X, Z tepat di atas aura emas TANIRO & tempelkan telapak kaki ke permukaan tanah (anti geser/melayang walau pivot impor berbeda!)
+		local groundedCustomCF = customClone:GetPivot() + Vector3.new(
+			standPos.X - boxCF.Position.X,
+			standPos.Y - bottomY - 0.05,
+			standPos.Z - boxCF.Position.Z
+		)
+		customClone:PivotTo(groundedCustomCF)
 		customClone.Parent = taniro
+
+		local bobAccum = 0
+		RunService.Heartbeat:Connect(function(dt)
+			bobAccum += dt
+			if bobAccum < 0.05 then
+				return
+			end
+			bobAccum = 0
+			if customClone.Parent then
+				local t = os.clock()
+				customClone:PivotTo(groundedCustomCF * CFrame.new(0, math.sin(t * 2.1) * 0.10, 0))
+			end
+		end)
 		return prompt
 	end
 
-	-- 3. BADAN PENUH 3D MASKOT AYAM TANIRO (TIDAK TERPOTONG!) + Kepala Resmi 3D Telamon's Chicken (Mesh 24101267 + Tex 24108148)!
+	-- 3. MASKOT 3D "TANIRO — HARVEST ROOSTER GUARDIAN" (Sculpt 3D Detail Persis Desain Meshy:
+	--    Topi Caping Jerami + Bulir Padi & Jengger, Syal Merah Bercincin, Jubah & Celemek Emblem Daun,
+	--    Sabuk Tali Tambang, Kantong Benih & Gulungan, Tangan Menyambut, & Tongkat Sabit Berlentera!)
 	local mascot = Instance.new("Model")
-	mascot.Name = "TaniroFullMascot3D"
+	mascot.Name = "TaniroHarvestRoosterGuardian3D"
 	mascot.Parent = taniro
 
-	local featherGold = Color3.fromRGB(246, 210, 52)
-	local featherWarm = Color3.fromRGB(236, 192, 42)
-	local talonOrange = Color3.fromRGB(236, 142, 34)
-	local vestGreen = Color3.fromRGB(58, 112, 68)
-	local apronLeather = Color3.fromRGB(122, 78, 44)
-	local woodStaffCol = Color3.fromRGB(108, 72, 42)
+	local strawMain = Color3.fromRGB(216, 176, 94)
+	local strawDark = Color3.fromRGB(164, 122, 54)
+	local wheatGold = Color3.fromRGB(246, 206, 76)
+	local featherCream = Color3.fromRGB(246, 232, 198)
+	local featherGold = Color3.fromRGB(238, 184, 66)
+	local combRed = Color3.fromRGB(214, 46, 40)
+	local beakAmber = Color3.fromRGB(244, 162, 34)
+	local talonIvory = Color3.fromRGB(238, 226, 196)
+	local shawlCrimson = Color3.fromRGB(168, 52, 42)
+	local robeEmerald = Color3.fromRGB(48, 102, 64)
+	local robeDark = Color3.fromRGB(34, 72, 46)
+	local apronCream = Color3.fromRGB(228, 212, 178)
+	local leatherBrown = Color3.fromRGB(126, 78, 44)
+	local ropeHemp = Color3.fromRGB(196, 160, 100)
+	local brassGold = Color3.fromRGB(232, 188, 72)
+	local woodStaffCol = Color3.fromRGB(104, 68, 38)
+	local steelBlade = Color3.fromRGB(204, 212, 222)
 
-	local function addChickenMesh(name: string, size: Vector3, localCF: CFrame, col: Color3, mat: Enum.Material): Part
+	local function addSculpt(name: string, size: Vector3, localCF: CFrame, col: Color3, mat: Enum.Material, meshType: Enum.MeshType?): Part
 		local p = makePart({
 			Name = name,
 			Size = size,
@@ -737,143 +783,369 @@ local function buildTaniroChickenMascot(parent: Instance, pos: Vector3, lookAtPo
 			Parent = mascot,
 		})
 		local sm = Instance.new("SpecialMesh")
-		sm.MeshType = Enum.MeshType.Sphere
+		sm.MeshType = meshType or Enum.MeshType.Sphere
 		sm.Parent = p
 		return p
 	end
 
-	-- A. Sepasang Kaki Ayam & Cakar 3 Jari Oranye menapak kokoh di tanah!
+	-- === A. SEPASANG KAKI & CAKAR AYAM PENJAGA 3 JARI PERKASA (Menapak Kokoh di Tanah!) ===
 	for _, sideSign in ipairs({ -1, 1 }) do
-		local lx = sideSign * 0.68
+		local lx = sideSign * 0.86
 		makePart({
-			Name = "ChickenShank",
-			Size = Vector3.new(1.35, 0.34, 0.34),
-			CFrame = cf * CFrame.new(lx, 0.78, 0) * CFrame.Angles(0, 0, math.rad(90)),
-			Color = talonOrange,
+			Name = "RoosterShank",
+			Size = Vector3.new(1.35, 0.44, 0.44),
+			CFrame = cf * CFrame.new(lx, 0.72, 0.04) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = beakAmber,
 			Material = Enum.Material.SmoothPlastic,
 			Shape = Enum.PartType.Cylinder,
 			CanCollide = false,
 			Parent = mascot,
 		})
-		addChickenMesh("ChickenThigh", Vector3.new(0.82, 0.95, 0.88), CFrame.new(lx, 1.48, 0), featherWarm, Enum.Material.SmoothPlastic)
+		-- 3 Jari cakar depan menyebar + kuku cakar tajam + 1 taji belakang
 		for toe = -1, 1 do
-			addChickenMesh(
-				"ChickenToe",
-				Vector3.new(0.22, 0.18, 0.72),
-				CFrame.new(lx + toe * 0.18, 0.12, -0.24) * CFrame.Angles(0, math.rad(-toe * 22), 0),
-				talonOrange,
-				Enum.Material.SmoothPlastic
-			)
+			local toeYaw = math.rad(-toe * 28 + sideSign * 6)
+			local toeCF = CFrame.new(lx, 0.16, -0.05) * CFrame.Angles(0, toeYaw, 0) * CFrame.new(0, 0, -0.45)
+			addSculpt("AvianToe", Vector3.new(0.28, 0.24, 0.86), toeCF, beakAmber, Enum.Material.SmoothPlastic)
+			addSculpt("AvianClaw", Vector3.new(0.18, 0.18, 0.42), toeCF * CFrame.new(0, -0.02, -0.46) * CFrame.Angles(math.rad(-14), 0, 0), talonIvory, Enum.Material.SmoothPlastic)
 		end
+		addSculpt("RearSpur", Vector3.new(0.22, 0.20, 0.56), CFrame.new(lx, 0.18, 0.44), beakAmber, Enum.Material.SmoothPlastic)
 	end
 
-	-- B. Badan Ayam Bulat Berbulu Kuning + Rompi Hijau Petani Agung + Celemek Kulit & Sabuk!
-	local bodyCore = addChickenMesh("ChickenBodyTorso", Vector3.new(2.65, 2.85, 2.55), CFrame.new(0, 2.75, 0.08), featherGold, Enum.Material.SmoothPlastic)
+	-- === B. JUBAH PENJAGA BERLAPIS, CELEMEK EMBLEM DAUN, & SABUK TALI TAMBANG BESAR ===
+	local bodyCore = addSculpt("GuardianTorsoCore", Vector3.new(2.75, 2.95, 2.45), CFrame.new(0, 2.75, 0.06), robeEmerald, Enum.Material.Fabric)
 	mascot.PrimaryPart = bodyCore
 
-	-- Rompi kain petani hijau zamrud membalut punggung & sisi badan
-	addChickenMesh("FarmerVest", Vector3.new(2.74, 2.35, 2.48), CFrame.new(0, 2.82, 0.14), vestGreen, Enum.Material.Fabric)
-	-- Celemek kulit petani di dada & perut depan + saku benih
-	addChickenMesh("FarmerLeatherApron", Vector3.new(1.85, 2.25, 0.55), CFrame.new(0, 2.65, -1.06), apronLeather, Enum.Material.Leather)
+	-- Rok jubah berlapis di bawah pinggang (menutupi paha dengan celah depan)
 	makePart({
-		Name = "FarmerBelt",
-		Size = Vector3.new(0.22, 2.78, 2.66),
-		CFrame = cf * CFrame.new(0, 2.35, 0.06) * CFrame.Angles(0, 0, math.rad(90)),
-		Color = Color3.fromRGB(78, 48, 28),
+		Name = "RobeLowerSkirt",
+		Size = Vector3.new(1.75, 2.92, 2.52),
+		CFrame = cf * CFrame.new(0, 1.55, 0.10) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = robeDark,
+		Material = Enum.Material.Fabric,
+		Shape = Enum.PartType.Cylinder,
+		CanCollide = false,
+		Parent = mascot,
+	})
+	-- Lis emas tepi bawah jubah & panel kain depan berornamen
+	makePart({
+		Name = "RobeGoldHem",
+		Size = Vector3.new(0.16, 2.98, 2.58),
+		CFrame = cf * CFrame.new(0, 0.74, 0.10) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = brassGold,
+		Material = Enum.Material.Fabric,
+		Shape = Enum.PartType.Cylinder,
+		CanCollide = false,
+		Parent = mascot,
+	})
+	-- Celemek kain krem di dada & perut depan + bingkai kulit
+	makePart({
+		Name = "GuardianApronUpper",
+		Size = Vector3.new(1.75, 1.65, 0.28),
+		CFrame = cf * CFrame.new(0, 3.05, -1.16) * CFrame.Angles(math.rad(-6), 0, 0),
+		Color = apronCream,
+		Material = Enum.Material.Fabric,
+		CanCollide = false,
+		Parent = mascot,
+	})
+	makePart({
+		Name = "GuardianApronLower",
+		Size = Vector3.new(1.55, 1.48, 0.24),
+		CFrame = cf * CFrame.new(0, 1.48, -1.24) * CFrame.Angles(math.rad(6), 0, 0),
+		Color = apronCream,
+		Material = Enum.Material.Fabric,
+		CanCollide = false,
+		Parent = mascot,
+	})
+	-- Emblem 5-Helai Daun Hijau Terukir di Tengah Dada Celemek (persis Harvest Rooster Guardian!)
+	local emblemBase = CFrame.new(0, 2.98, -1.32)
+	addSculpt("LeafEmblemCenter", Vector3.new(0.24, 0.62, 0.10), emblemBase * CFrame.new(0, 0.14, 0), Color3.fromRGB(64, 158, 76), Enum.Material.SmoothPlastic)
+	for _, sSign in ipairs({ -1, 1 }) do
+		addSculpt("LeafEmblemMid", Vector3.new(0.20, 0.48, 0.09), emblemBase * CFrame.new(sSign * 0.22, 0.02, 0) * CFrame.Angles(0, 0, math.rad(sSign * -34)), Color3.fromRGB(76, 174, 84), Enum.Material.SmoothPlastic)
+		addSculpt("LeafEmblemLow", Vector3.new(0.18, 0.40, 0.09), emblemBase * CFrame.new(sSign * 0.30, -0.18, 0) * CFrame.Angles(0, 0, math.rad(sSign * -58)), Color3.fromRGB(58, 146, 68), Enum.Material.SmoothPlastic)
+	end
+
+	-- Sabuk Tali Tambang Tebal Melilit Pinggang + Simpul Tengah & Rumbai (Twisted Rope Belt!)
+	for seg = 0, 11 do
+		local ang = math.rad(seg * 30)
+		local rx = math.sin(ang) * 1.38
+		local rz = math.cos(ang) * 1.24 + 0.05
+		addSculpt(
+			"RopeBeltStrand_" .. tostring(seg + 1),
+			Vector3.new(0.56, 0.46, 0.56),
+			CFrame.new(rx, 2.26 + ((seg % 2) * 0.06), rz),
+			if seg % 2 == 0 then ropeHemp else strawDark,
+			Enum.Material.Fabric
+		)
+	end
+	-- Simpul tali besar di depan & 2 rumbai menjuntai
+	addSculpt("RopeCentralKnot", Vector3.new(0.72, 0.58, 0.52), CFrame.new(-0.08, 2.24, -1.32), ropeHemp, Enum.Material.Fabric)
+	addSculpt("RopeTasselL", Vector3.new(0.28, 0.92, 0.28), CFrame.new(-0.36, 1.68, -1.36) * CFrame.Angles(0, 0, math.rad(14)), ropeHemp, Enum.Material.Fabric)
+	addSculpt("RopeTasselR", Vector3.new(0.28, 0.85, 0.28), CFrame.new(0.22, 1.72, -1.36) * CFrame.Angles(0, 0, math.rad(-12)), strawDark, Enum.Material.Fabric)
+
+	-- === C. KANTONG BENIH PENUH BULIR PADI & GULUNGAN DI PINGGANG KANAN (+X) ===
+	local pouchCF = CFrame.new(1.56, 1.76, -0.22)
+	addSculpt("SeedPouchBody", Vector3.new(1.08, 1.15, 1.02), pouchCF, leatherBrown, Enum.Material.Leather)
+	makePart({
+		Name = "SeedPouchRim",
+		Size = Vector3.new(0.24, 0.94, 0.94),
+		CFrame = cf * pouchCF * CFrame.new(0, 0.52, 0) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = Color3.fromRGB(98, 60, 34),
 		Material = Enum.Material.Leather,
 		Shape = Enum.PartType.Cylinder,
 		CanCollide = false,
 		Parent = mascot,
 	})
-	makePart({
-		Name = "BeltBrassBuckle",
-		Size = Vector3.new(0.42, 0.34, 0.14),
-		CFrame = cf * CFrame.new(0, 2.35, -1.32),
-		Color = Color3.fromRGB(236, 196, 88),
-		Material = Enum.Material.Metal,
-		CanCollide = false,
-		Parent = mascot,
-	})
-
-	-- C. Ekor Ayam Berbulu Melengkung di Belakang (3 Helai)
-	for tIdx = -1, 1 do
-		addChickenMesh(
-			"ChickenTailPlume",
-			Vector3.new(0.42, 1.45, 0.85),
-			CFrame.new(tIdx * 0.34, 2.95, 1.42) * CFrame.Angles(math.rad(-34), math.rad(tIdx * 16), 0),
-			if tIdx == 0 then Color3.fromRGB(214, 72, 48) else featherWarm,
+	-- Butiran benih emas & hijau melimpah di mulut kantong
+	for b = 1, 7 do
+		local bang = math.rad(b * 52)
+		addSculpt(
+			"PouchSeedGrain_" .. tostring(b),
+			Vector3.new(0.24, 0.22, 0.24),
+			pouchCF * CFrame.new(math.cos(bang) * 0.26, 0.66 + (b % 2) * 0.08, math.sin(bang) * 0.26),
+			if b % 3 == 0 then Color3.fromRGB(116, 186, 86) else wheatGold,
 			Enum.Material.SmoothPlastic
 		)
 	end
+	-- Gulungan naskah & tangkai gandum menyembul dari kantong benih
+	makePart({
+		Name = "PouchScroll",
+		Size = Vector3.new(0.86, 0.26, 0.26),
+		CFrame = cf * pouchCF * CFrame.new(0.18, 0.84, 0.14) * CFrame.Angles(0, 0, math.rad(72)),
+		Color = apronCream,
+		Material = Enum.Material.Fabric,
+		Shape = Enum.PartType.Cylinder,
+		CanCollide = false,
+		Parent = mascot,
+	})
+	addSculpt("PouchWheatEar", Vector3.new(0.22, 0.78, 0.22), pouchCF * CFrame.new(-0.18, 0.98, -0.10) * CFrame.Angles(math.rad(-14), 0, math.rad(22)), wheatGold, Enum.Material.Grass)
 
-	-- D. Sepasang Sayap Ayam 3D Berlapis di Kiri & Kanan
+	-- === D. PELINDUNG BAHU, SYAL MERAH TEBAL BERCINCIN EMAS, & EKOR BULU BELAKANG ===
 	for _, sideSign in ipairs({ -1, 1 }) do
-		local wx = sideSign * 1.46
-		local wingTilt = if sideSign == 1 then -24 else 14
-		addChickenMesh(
-			"ChickenWingUpper",
-			Vector3.new(0.56, 1.65, 1.25),
-			CFrame.new(wx, 2.92, -0.05) * CFrame.Angles(math.rad(wingTilt), 0, math.rad(sideSign * -16)),
-			featherGold,
-			Enum.Material.SmoothPlastic
+		addSculpt(
+			"ShoulderPauldron",
+			Vector3.new(1.12, 0.95, 1.28),
+			CFrame.new(sideSign * 1.48, 3.68, 0.04) * CFrame.Angles(0, 0, math.rad(sideSign * -18)),
+			leatherBrown,
+			Enum.Material.Leather
 		)
-		addChickenMesh(
-			"ChickenWingTips",
-			Vector3.new(0.42, 1.25, 0.92),
-			CFrame.new(wx + sideSign * 0.12, 2.32, 0.12) * CFrame.Angles(math.rad(wingTilt - 10), 0, math.rad(sideSign * -12)),
-			featherWarm,
+		addSculpt(
+			"PauldronTrim",
+			Vector3.new(1.18, 0.22, 1.32),
+			CFrame.new(sideSign * 1.50, 3.28, 0.04) * CFrame.Angles(0, 0, math.rad(sideSign * -18)),
+			brassGold,
+			Enum.Material.Metal
+		)
+	end
+	-- Syal/Selendang Bahu Merah Tebal melingkar leher + Cincin Emas di depan dada!
+	addSculpt("ShawlCollarRing", Vector3.new(2.75, 0.92, 2.55), CFrame.new(0, 4.02, 0.02), shawlCrimson, Enum.Material.Fabric)
+	addSculpt("ShawlFrontFold", Vector3.new(1.85, 0.72, 0.88), CFrame.new(0, 3.82, -1.04) * CFrame.Angles(math.rad(16), 0, 0), shawlCrimson, Enum.Material.Fabric)
+	-- Cincin kancing emas di tengah syal depan
+	makePart({
+		Name = "ShawlGoldClaspRing",
+		Size = Vector3.new(0.20, 0.62, 0.62),
+		CFrame = cf * CFrame.new(0, 3.82, -1.46) * CFrame.Angles(0, math.rad(90), 0),
+		Color = brassGold,
+		Material = Enum.Material.Metal,
+		Shape = Enum.PartType.Cylinder,
+		CanCollide = false,
+		Parent = mascot,
+	})
+	addSculpt("ShawlClaspCenter", Vector3.new(0.32, 0.32, 0.24), CFrame.new(0, 3.82, -1.50), shawlCrimson, Enum.Material.Fabric)
+
+	-- 3 Helai Ekor Ayam di belakang punggung
+	for tIdx = -1, 1 do
+		addSculpt(
+			"RoosterTailPlume",
+			Vector3.new(0.42, 1.55, 0.85),
+			CFrame.new(tIdx * 0.36, 2.55, 1.48) * CFrame.Angles(math.rad(-38), math.rad(tIdx * 18), 0),
+			if tIdx == 0 then combRed else featherGold,
 			Enum.Material.SmoothPlastic
 		)
 	end
 
-	-- E. Kerah Bulu Leher + Kepala Ayam 3D Resmi Roblox (Telamon's Chicken Mesh 24101267 + Texture 24108148)!
-	addChickenMesh("ChickenNeckPlume", Vector3.new(1.85, 1.15, 1.85), CFrame.new(0, 4.15, -0.02), featherGold, Enum.Material.SmoothPlastic)
-	-- Pengisi bagian dalam paruh agar tidak berlubang kosong
-	addChickenMesh("ChickenInnerBeak", Vector3.new(1.38, 1.38, 1.38), CFrame.new(0, 4.88, -0.08), Color3.fromRGB(238, 168, 44), Enum.Material.SmoothPlastic)
+	-- === E. LENGAN KANAN MENYAMBUT TERBUKA (+X) & LENGAN KIRI MENGGENGGAM TONGKAT SABIT (-X) ===
+	-- Lengan Kanan (+X — sisi kiri di pandangan pemain, pose terbuka ramah menyambut!)
+	addSculpt("RightUpperArm", Vector3.new(0.88, 1.25, 0.88), CFrame.new(1.78, 3.32, -0.22) * CFrame.Angles(math.rad(-22), 0, math.rad(-38)), robeEmerald, Enum.Material.Fabric)
+	addSculpt("RightSleeveCuff", Vector3.new(0.92, 0.45, 0.92), CFrame.new(2.26, 2.95, -0.58) * CFrame.Angles(math.rad(-32), 0, math.rad(-48)), leatherBrown, Enum.Material.Leather)
+	local rHandCF = CFrame.new(2.74, 2.86, -0.98) * CFrame.Angles(math.rad(-14), math.rad(-28), math.rad(-18))
+	addSculpt("RightPalmOpen", Vector3.new(0.68, 0.32, 0.72), rHandCF, featherCream, Enum.Material.SmoothPlastic)
+	for f = -1.5, 1.5, 1 do
+		addSculpt("RightFinger", Vector3.new(0.15, 0.16, 0.48), rHandCF * CFrame.new(f * 0.16, 0.04, -0.44) * CFrame.Angles(math.rad(14), math.rad(-f * 10), 0), featherCream, Enum.Material.SmoothPlastic)
+	end
+	addSculpt("RightThumb", Vector3.new(0.18, 0.16, 0.42), rHandCF * CFrame.new(-0.36, 0.08, -0.10) * CFrame.Angles(math.rad(12), math.rad(38), 0), featherCream, Enum.Material.SmoothPlastic)
 
-	local headPart = makePart({
-		Name = "TelamonChickenHead3D",
-		Size = Vector3.new(2.4, 2.6, 2.4),
-		CFrame = cf * CFrame.new(0, 5.05, 0),
-		Color = Color3.fromRGB(255, 255, 255),
-		CanCollide = false,
-		Parent = mascot,
-	})
-	local headMesh = Instance.new("SpecialMesh")
-	headMesh.MeshType = Enum.MeshType.FileMesh
-	headMesh.MeshId = TELAMON_CHICKEN_MESH_ID
-	headMesh.TextureId = TELAMON_CHICKEN_TEX_ID
-	headMesh.Scale = Vector3.new(1.32, 1.32, 1.32)
-	headMesh.Parent = headPart
+	-- Lengan Kiri (-X — sisi kanan di pandangan pemain, memegang erat tongkat sabit!)
+	addSculpt("LeftUpperArm", Vector3.new(0.88, 1.28, 0.88), CFrame.new(-1.54, 3.26, -0.35) * CFrame.Angles(math.rad(-34), 0, math.rad(18)), robeEmerald, Enum.Material.Fabric)
+	addSculpt("LeftSleeveCuff", Vector3.new(0.92, 0.44, 0.92), CFrame.new(-1.58, 2.86, -0.96) * CFrame.Angles(math.rad(-54), 0, math.rad(12)), leatherBrown, Enum.Material.Leather)
+	addSculpt("LeftGripHand", Vector3.new(0.68, 0.62, 0.68), CFrame.new(-1.62, 2.88, -1.28), featherCream, Enum.Material.SmoothPlastic)
 
-	-- F. Tongkat Kayu Petani Agung + Lentera Panen Hangat di Sayap Kanan!
+	-- === F. KEPALA AYAM PENJAGA BERBULU, PARUH MELENGKUNG, & TOPI CAPING JERAMI BERHIAS PADI & JENGGER! ===
+	addSculpt("RoosterHeadBase", Vector3.new(1.75, 1.62, 1.72), CFrame.new(0, 4.78, -0.06), featherCream, Enum.Material.SmoothPlastic)
+	-- Rumbai bulu pipi & janggut bulu khas rooster guardian
+	for cheek = -2, 2 do
+		addSculpt(
+			"CheekFeatherPlume_" .. tostring(cheek + 3),
+			Vector3.new(0.38, 0.64, 0.46),
+			CFrame.new(cheek * 0.34, 4.42, -0.78 + math.abs(cheek) * 0.14) * CFrame.Angles(math.rad(18), math.rad(cheek * -22), math.rad(cheek * 12)),
+			if math.abs(cheek) == 1 then featherGold else featherCream,
+			Enum.Material.SmoothPlastic
+		)
+	end
+	-- Paruh melengkung emas gagah & pial merah di dagu
+	addSculpt("RoosterUpperBeak", Vector3.new(0.56, 0.44, 0.96), CFrame.new(0, 4.68, -1.04) * CFrame.Angles(math.rad(-14), 0, 0), beakAmber, Enum.Material.SmoothPlastic)
+	addSculpt("RoosterLowerBeak", Vector3.new(0.42, 0.28, 0.66), CFrame.new(0, 4.46, -0.92) * CFrame.Angles(math.rad(10), 0, 0), Color3.fromRGB(222, 136, 26), Enum.Material.SmoothPlastic)
+	for _, ws in ipairs({ -0.22, 0.22 }) do
+		addSculpt("RoosterWattle", Vector3.new(0.24, 0.42, 0.24), CFrame.new(ws, 4.28, -0.94), combRed, Enum.Material.SmoothPlastic)
+		addSculpt("RoosterEye", Vector3.new(0.24, 0.28, 0.20), CFrame.new(ws * 2.4, 4.94, -0.82), Color3.fromRGB(24, 24, 28), Enum.Material.SmoothPlastic)
+		addSculpt("RoosterEyeGlint", Vector3.new(0.08, 0.08, 0.08), CFrame.new(ws * 2.4 + 0.04, 5.00, -0.90), Color3.fromRGB(255, 255, 255), Enum.Material.Neon)
+	end
+
+	-- TOPI CAPING ANYAMAN JERAMI LEBAR (3 Tingkat Kerucut Halus + 12 Rusuk Bambu + Jengger & Bulir Padi di Puncak!)
+	local hatBaseY = 5.38
+	addSculpt("CapingBrimWide", Vector3.new(4.35, 0.62, 4.35), CFrame.new(0, hatBaseY, -0.06) * CFrame.Angles(math.rad(7), 0, 0), strawMain, Enum.Material.WoodPlanks)
+	addSculpt("CapingMidCone", Vector3.new(3.15, 0.88, 3.15), CFrame.new(0, hatBaseY + 0.34, -0.02) * CFrame.Angles(math.rad(7), 0, 0), strawMain, Enum.Material.WoodPlanks)
+	addSculpt("CapingTopCrown", Vector3.new(1.85, 0.92, 1.85), CFrame.new(0, hatBaseY + 0.72, 0.02) * CFrame.Angles(math.rad(7), 0, 0), strawDark, Enum.Material.WoodPlanks)
+	-- 12 Rusuk anyaman bambu radial di permukaan topi caping
+	for r = 0, 11 do
+		local rAng = math.rad(r * 30)
+		makePart({
+			Name = "CapingWovenRib_" .. tostring(r + 1),
+			Size = Vector3.new(0.08, 0.08, 2.05),
+			CFrame = cf * CFrame.new(0, hatBaseY + 0.42, -0.04) * CFrame.Angles(math.rad(7), rAng, 0) * CFrame.Angles(math.rad(-25), 0, 0) * CFrame.new(0, 0, -1.05),
+			Color = strawDark,
+			Material = Enum.Material.Wood,
+			CanCollide = false,
+			Parent = mascot,
+		})
+	end
+	-- Jengger Merah Ayam & 3 Tangkai Bulir Padi Emas di Puncak Topi Caping (ikonik Harvest Rooster Guardian!)
+	for c = -1, 1 do
+		addSculpt(
+			"HatRoosterComb_" .. tostring(c + 2),
+			Vector3.new(0.24, 0.66 - math.abs(c) * 0.14, 0.42),
+			CFrame.new(-0.18, hatBaseY + 1.28, c * 0.28) * CFrame.Angles(math.rad(c * 14), 0, math.rad(10)),
+			combRed,
+			Enum.Material.SmoothPlastic
+		)
+	end
+	for w = 1, 3 do
+		local wOff = (w - 2) * 0.22
+		addSculpt(
+			"HatWheatStalk_" .. tostring(w),
+			Vector3.new(0.24, 1.15, 0.24),
+			CFrame.new(0.32 + wOff * 0.5, hatBaseY + 1.32, wOff * 0.4) * CFrame.Angles(math.rad(-14 + w * 8), 0, math.rad(-36 - w * 10)),
+			wheatGold,
+			Enum.Material.Grass
+		)
+	end
+
+	-- === G. TONGKAT SABIT KAYU BERLEKUK + BURUNG KECIL + LENTERA GANTUNG MENYALA DI TANGAN KIRI (-X)! ===
+	local staffX = -1.66
+	local staffZ = -1.30
+	-- Batang tongkat kayu tua 2 segmen sedikit berlekuk alami + lilitan tali
 	makePart({
-		Name = "TaniroStaff",
-		Size = Vector3.new(5.8, 0.24, 0.24),
-		CFrame = cf * CFrame.new(1.78, 2.95, -0.55) * CFrame.Angles(math.rad(8), 0, math.rad(90)),
+		Name = "ScytheStaffLower",
+		Size = Vector3.new(3.6, 0.28, 0.28),
+		CFrame = cf * CFrame.new(staffX, 1.85, staffZ) * CFrame.Angles(0, 0, math.rad(92)),
 		Color = woodStaffCol,
 		Material = Enum.Material.Wood,
 		Shape = Enum.PartType.Cylinder,
 		CanCollide = false,
 		Parent = mascot,
 	})
+	makePart({
+		Name = "ScytheStaffUpper",
+		Size = Vector3.new(3.5, 0.30, 0.30),
+		CFrame = cf * CFrame.new(staffX - 0.08, 5.15, staffZ - 0.04) * CFrame.Angles(0, 0, math.rad(88)),
+		Color = woodStaffCol,
+		Material = Enum.Material.Wood,
+		Shape = Enum.PartType.Cylinder,
+		CanCollide = false,
+		Parent = mascot,
+	})
+	-- Lilitan tali jerami di puncak tangkai sabit
+	for wIdx = 1, 3 do
+		addSculpt("StaffCordWrap", Vector3.new(0.42, 0.16, 0.42), CFrame.new(staffX - 0.10, 6.25 + wIdx * 0.14, staffZ - 0.05), ropeHemp, Enum.Material.Fabric)
+	end
+	-- Bilah Sabit Panen Melengkung Perak (3 segmen lengkung tajam ke luar!)
+	makePart({
+		Name = "ScytheBladeBase",
+		Size = Vector3.new(1.45, 0.56, 0.12),
+		CFrame = cf * CFrame.new(staffX - 0.72, 6.62, staffZ - 0.05) * CFrame.Angles(0, 0, math.rad(-14)),
+		Color = steelBlade,
+		Material = Enum.Material.Metal,
+		CanCollide = false,
+		Parent = mascot,
+	})
+	makePart({
+		Name = "ScytheBladeMid",
+		Size = Vector3.new(1.45, 0.44, 0.10),
+		CFrame = cf * CFrame.new(staffX - 1.65, 6.08, staffZ - 0.05) * CFrame.Angles(0, 0, math.rad(-52)),
+		Color = steelBlade,
+		Material = Enum.Material.Metal,
+		CanCollide = false,
+		Parent = mascot,
+	})
+	makeWedge({
+		Name = "ScytheBladeTip",
+		Size = Vector3.new(0.10, 1.05, 0.36),
+		CFrame = cf * CFrame.new(staffX - 2.18, 5.22, staffZ - 0.05) * CFrame.Angles(0, math.rad(90), math.rad(168)),
+		Color = Color3.fromRGB(226, 234, 244),
+		Material = Enum.Material.Metal,
+		CanCollide = false,
+		Parent = mascot,
+	})
+	-- Patung Burung Kecil Bertengger di Puncak Tongkat Sabit (persis Harvest Rooster Guardian!)
+	addSculpt("StaffBirdBody", Vector3.new(0.46, 0.36, 0.62), CFrame.new(staffX - 0.08, 6.96, staffZ - 0.08) * CFrame.Angles(math.rad(-16), math.rad(-18), 0), featherGold, Enum.Material.Wood)
+	addSculpt("StaffBirdHead", Vector3.new(0.32, 0.32, 0.32), CFrame.new(staffX - 0.02, 7.16, staffZ - 0.28), featherCream, Enum.Material.Wood)
+	addSculpt("StaffBirdBeak", Vector3.new(0.12, 0.10, 0.22), CFrame.new(staffX + 0.02, 7.14, staffZ - 0.46), beakAmber, Enum.Material.Wood)
+
+	-- Lentera Persegi Gantung Berbingkai Besi + Cahaya Panen Hangat di Bawah Pangkal Sabit!
+	local lanternPos = CFrame.new(staffX - 0.34, 5.42, staffZ - 0.22)
+	makePart({
+		Name = "LanternHook",
+		Size = Vector3.new(0.08, 0.48, 0.08),
+		CFrame = cf * lanternPos * CFrame.new(0, 0.68, 0),
+		Color = Color3.fromRGB(54, 56, 62),
+		Material = Enum.Material.Metal,
+		CanCollide = false,
+		Parent = mascot,
+	})
+	makePart({
+		Name = "LanternIronTop",
+		Size = Vector3.new(0.76, 0.16, 0.76),
+		CFrame = cf * lanternPos * CFrame.new(0, 0.44, 0),
+		Color = Color3.fromRGB(54, 56, 62),
+		Material = Enum.Material.Metal,
+		CanCollide = false,
+		Parent = mascot,
+	})
+	makePart({
+		Name = "LanternIronBottom",
+		Size = Vector3.new(0.72, 0.14, 0.72),
+		CFrame = cf * lanternPos * CFrame.new(0, -0.44, 0),
+		Color = Color3.fromRGB(54, 56, 62),
+		Material = Enum.Material.Metal,
+		CanCollide = false,
+		Parent = mascot,
+	})
 	local staffLantern = makePart({
 		Name = "TaniroStaffLantern",
-		Size = Vector3.new(0.68, 0.88, 0.68),
-		CFrame = cf * CFrame.new(1.78, 5.55, -1.05),
-		Color = Color3.fromRGB(255, 228, 138),
+		Size = Vector3.new(0.56, 0.78, 0.56),
+		CFrame = cf * lanternPos,
+		Color = Color3.fromRGB(255, 224, 132),
 		Material = Enum.Material.Neon,
 		CanCollide = false,
 		Parent = mascot,
 	})
 	local staffLight = Instance.new("PointLight")
-	staffLight.Color = Color3.fromRGB(255, 220, 132)
-	staffLight.Brightness = 1.25
-	staffLight.Range = 18
+	staffLight.Color = Color3.fromRGB(255, 218, 124)
+	staffLight.Brightness = 1.45
+	staffLight.Range = 22
 	staffLight.Shadows = false
 	staffLight.Parent = staffLantern
 
-	-- Animasi napas lembut menggerakkan SELURUH tubuh + kepala TANIRO secara utuh!
+	-- Animasi napas lembut menggerakkan seluruh tubuh Harvest Rooster Guardian secara utuh!
 	local baseMascotCF = mascot:GetPivot()
 	local animAccum = 0
 	RunService.Heartbeat:Connect(function(dt)
@@ -883,7 +1155,7 @@ local function buildTaniroChickenMascot(parent: Instance, pos: Vector3, lookAtPo
 		end
 		animAccum = 0
 		if mascot.Parent then
-			local bob = math.sin(os.clock() * 2.2) * 0.11
+			local bob = math.sin(os.clock() * 2.1) * 0.09
 			mascot:PivotTo(baseMascotCF * CFrame.new(0, bob, 0))
 		end
 	end)
@@ -4707,8 +4979,14 @@ function GhibliMapBuilder.Build()
 	setupGhibliLighting()
 
 	-- Serap seluruh aset 3D Toolbox yang mungkin ditaruh lepas di Workspace ke ServerStorage/CustomAssets
-	-- supaya TIDAK ada pohon/hewan nyasar di tengah lahan & TIDAK menimbulkan tembok transparan!
 	CustomAssetService.HarvestWorkspaceAssets()
+
+	-- Muat paket aset 3D resmi @Roblox secara PARALEL sambil TerrainBuilder berjalan (overlap waktu loading -> jauh lebih cepat!)
+	local preloadDone = false
+	task.spawn(function()
+		CustomAssetService.PreloadAssets()
+		preloadDone = true
+	end)
 
 	local existing = Workspace:FindFirstChild("DesaHarmoniMap")
 	if existing then
@@ -4742,6 +5020,12 @@ function GhibliMapBuilder.Build()
 	-- 1. SMOOTH TERRAIN LUAS + RERUMPUTAN 3D + PEGUNUNGAN SEBELUM DESA + SUNGAI TINGGI
 	TerrainBuilder.Build()
 
+	-- Tunggu sebentar jika preload aset 3D masih berjalan (maks 1.5 detik sisa) agar pohon langsung memakai slot 3D tanpa membuat 30.000 part sementara!
+	local preloadWaitStart = os.clock()
+	while not preloadDone and (os.clock() - preloadWaitStart) < 1.5 do
+		task.wait(0.05)
+	end
+
 	-- 2. JALANAN LIKA-LIKU HUTAN & PEGUNUNGAN (SELATAN, TIMUR, BARAT, UTARA)
 	buildWindingForestAndMountainRoads(root)
 
@@ -4766,11 +5050,11 @@ function GhibliMapBuilder.Build()
 	boundaryFolder.Parent = root
 
 	local boundaryWalls = {
-		-- Batas luar Dunia Semi-Fantasy Desa Harmoni yang diperluas besar (3840 x 2508 stud!)
-		{ "BatasUtara", Vector3.new(0, 130, -1520), Vector3.new(3860, 340, 18) },
-		{ "BatasTimur", Vector3.new(1920, 130, -266), Vector3.new(18, 340, 2530) },
-		{ "BatasBarat", Vector3.new(-1920, 130, -266), Vector3.new(18, 340, 2530) },
-		{ "BatasSelatanHutan", Vector3.new(0, 130, 988), Vector3.new(3860, 340, 18) },
+		-- Batas luar Dunia Semi-Fantasy Desa Harmoni (2840 x 2228 stud, selaras dengan terrain -> 0% jatuh ke void!)
+		{ "BatasUtara", Vector3.new(0, 130, -1240), Vector3.new(2880, 340, 18) },
+		{ "BatasTimur", Vector3.new(1420, 130, -126), Vector3.new(18, 340, 2260) },
+		{ "BatasBarat", Vector3.new(-1420, 130, -126), Vector3.new(18, 340, 2260) },
+		{ "BatasSelatanHutan", Vector3.new(0, 130, 988), Vector3.new(2880, 340, 18) },
 		-- Batas pelindung Zona Penelitian Kampus & Jalan Pulang Panjang (Z = 1750..2235)
 		{ "BatasRisetUtara", Vector3.new(0, 80, 1750), Vector3.new(440, 220, 14) },
 		{ "BatasRisetSelatan", Vector3.new(0, 80, 2235), Vector3.new(440, 220, 14) },
@@ -5600,9 +5884,9 @@ function GhibliMapBuilder.Build()
 	-- 1. Cincin Pepohonan Rimbun Memeluk Langsung Area Sekitar Gubuk Tua (Z = 640) & Sekitar Titik Spawn Kabut (Z = 958)!
 	local hutCenter = TerrainBuilder.GetForestHutPos()
 	local hutRings = {
-		{ radius = 22.0, count = 12, baseScale = 1.55 },
-		{ radius = 35.5, count = 16, baseScale = 1.72 },
-		{ radius = 51.0, count = 20, baseScale = 1.88 },
+		{ radius = 22.0, count = 10, baseScale = 1.55 },
+		{ radius = 37.0, count = 12, baseScale = 1.72 },
+		{ radius = 54.0, count = 14, baseScale = 1.88 },
 	}
 	for rIdx, ring in ipairs(hutRings) do
 		for i = 1, ring.count do
@@ -5616,12 +5900,12 @@ function GhibliMapBuilder.Build()
 		end
 	end
 
-	-- Cincin Hutan Belantara menutup rapat area belakang & samping tempat spawn kabut (Z = 958..1035) agar tidak ada padang kosong!
+	-- Cincin Hutan Belantara menutup rapat area belakang & samping tempat spawn kabut (Z = 958..1035)
 	local wakeCenter = TerrainBuilder.GetForestWakePos()
 	local spawnForestRings = {
-		{ radius = 23.0, count = 12, baseScale = 1.62 },
-		{ radius = 38.0, count = 16, baseScale = 1.78 },
-		{ radius = 56.0, count = 20, baseScale = 1.92 },
+		{ radius = 23.0, count = 10, baseScale = 1.62 },
+		{ radius = 39.0, count = 12, baseScale = 1.78 },
+		{ radius = 58.0, count = 14, baseScale = 1.92 },
 	}
 	for rIdx, ring in ipairs(spawnForestRings) do
 		for i = 1, ring.count do
@@ -5636,8 +5920,8 @@ function GhibliMapBuilder.Build()
 	end
 
 	-- Detail lantai hutan belantara sepanjang jalur Spawn -> TANIRO -> Gubuk Tua: batang kayu tumbang berlumut, pakis hutan, & batu kali!
-	for i = 1, 22 do
-		local anchorZ = 590 + (i - 1) * 18
+	for i = 1, 14 do
+		local anchorZ = 595 + (i - 1) * 26
 		local roadCenterAtZ = TerrainBuilder.GetSouthRoadX(anchorZ)
 		local sideSign = if i % 2 == 0 then 1 else -1
 		local lx = roadCenterAtZ + sideSign * (17.5 + (i % 4) * 6.5)
@@ -5678,64 +5962,64 @@ function GhibliMapBuilder.Build()
 		end
 	end
 
-	-- 2. Hutan Belantara Super Lebat Merata Menyelimuti Seluruh Lembah Selatan & Bukit Kiri-Kanan (Z = 425..1045, X = -420..+440)!
+	-- 2. Hutan Belantara Rimbun & Ringan (FPS Tinggi!) Menyelimuti Koridor Lembah Selatan (Z = 430..1030)
 	local fSeed = 0
-	for gz = 426, 1042, 22 do
-		for gx = -410, 430, 23 do
+	for gz = 432, 1028, 36 do
+		for gx = -245, 265, 38 do
 			fSeed += 1
-			local jx = gx + math.sin(fSeed * 1.91) * 7.5
-			local jz = gz + math.cos(fSeed * 2.37) * 7.5
+			local jx = gx + math.sin(fSeed * 1.91) * 9.5
+			local jz = gz + math.cos(fSeed * 2.37) * 9.5
 			if isClearForTree(jx, jz) then
 				local gy = TerrainBuilder.GetGroundY(jx, jz)
-				if gy <= 84 then
+				if gy <= 78 then
 					local style = if (fSeed % 3 == 0) then "Oak" else "Pine"
-					local sc = 1.46 + (fSeed % 6) * 0.11
+					local sc = 1.48 + (fSeed % 5) * 0.11
 					buildRealisticTree(woodlandFolder, Vector3.new(jx, 0, jz), sc, style)
 				end
 			end
 		end
 	end
 
-	-- 3. Hutan Rimbun Lembah Utara Sungai (Z = 136..348) & Sabuk Hutan Dunia Luas yang Diperluas (X hingga ±1550, Z hingga -1350)!
-	for gz = 136, 348, 25 do
-		for gx = -340, 360, 26 do
+	-- 3. Hutan Rimbun Lembah Utara Sungai (Z = 140..348) & Sabuk Hutan Cakrawala (Dioptimalkan agar 60 FPS tanpa lag!)
+	for gz = 142, 346, 42 do
+		for gx = -250, 270, 44 do
 			fSeed += 1
-			local jx = gx + math.cos(fSeed * 1.73) * 8.0
-			local jz = gz + math.sin(fSeed * 2.19) * 8.0
+			local jx = gx + math.cos(fSeed * 1.73) * 9.0
+			local jz = gz + math.sin(fSeed * 2.19) * 9.0
 			if isClearForTree(jx, jz) then
 				local gy = TerrainBuilder.GetGroundY(jx, jz)
-				if gy <= 58 then
+				if gy <= 56 then
 					local style = if (fSeed % 3 == 0) then "Pine" else "Oak"
-					local sc = 1.40 + (fSeed % 5) * 0.11
+					local sc = 1.42 + (fSeed % 5) * 0.11
 					buildRealisticTree(woodlandFolder, Vector3.new(jx, 0, jz), sc, style)
 				end
 			end
 		end
 	end
-	for gz = -1260, 920, 78 do
+	for gz = -960, 860, 155 do
 		for _, sideSign in ipairs({ -1, 1 }) do
-			for ring = 0, 5 do
+			for ring = 0, 2 do
 				fSeed += 1
-				local ox = sideSign * (360 + ring * 210) + math.sin(fSeed * 2.1) * 26
-				local oz = gz + math.cos(fSeed * 1.7) * 26
+				local ox = sideSign * (340 + ring * 260) + math.sin(fSeed * 2.1) * 28
+				local oz = gz + math.cos(fSeed * 1.7) * 28
 				if isClearForTree(ox, oz) then
 					local gy = TerrainBuilder.GetGroundY(ox, oz)
-					if gy <= 92 then
-						buildRealisticTree(woodlandFolder, Vector3.new(ox, 0, oz), 1.68 + (fSeed % 4) * 0.14, if fSeed % 2 == 0 then "Pine" else "Oak")
+					if gy <= 88 then
+						buildRealisticTree(woodlandFolder, Vector3.new(ox, 0, oz), 1.72 + (fSeed % 4) * 0.14, if fSeed % 2 == 0 then "Pine" else "Oak")
 					end
 				end
 			end
 		end
 	end
-	for gx = -1100, 1100, 82 do
-		for ring = 0, 3 do
+	for gx = -880, 880, 160 do
+		for ring = 0, 1 do
 			fSeed += 1
 			local ox = gx + math.sin(fSeed * 1.5) * 24
-			local oz = -380 - ring * 235 + math.cos(fSeed * 2.2) * 24
+			local oz = -390 - ring * 260 + math.cos(fSeed * 2.2) * 24
 			if isClearForTree(ox, oz) then
 				local gy = TerrainBuilder.GetGroundY(ox, oz)
-				if gy <= 92 then
-					buildRealisticTree(woodlandFolder, Vector3.new(ox, 0, oz), 1.62 + (fSeed % 4) * 0.14, if fSeed % 2 == 0 then "Pine" else "Oak")
+				if gy <= 88 then
+					buildRealisticTree(woodlandFolder, Vector3.new(ox, 0, oz), 1.66 + (fSeed % 4) * 0.14, if fSeed % 2 == 0 then "Pine" else "Oak")
 				end
 			end
 		end
@@ -5802,7 +6086,10 @@ function GhibliMapBuilder.Build()
 	-- 10. DETAIL PEDESAAN ASLI (Kincir Air DI DALAM AIR, Rerumputan Desa, Pos Ronda, Sumur, Orang-orangan Sawah)
 	VillageDetailBuilder.Build(root)
 
-	CustomAssetService.Apply(root)
+	-- Pasang seluruh pohon & prop 3D secara asinkron bertahap (prioritas Zona Spawn Z > 1500 duluan!) agar server TIDAK PERNAH hang saat masuk game!
+	task.spawn(function()
+		CustomAssetService.Apply(root)
+	end)
 end
 
 local lastLanternsEnabled: boolean? = nil

@@ -745,7 +745,11 @@ local function classifyWorkspaceModel(name: string): string?
 	if string.find(low, "shedletsky", 1, true)
 		or string.find(low, "telamon", 1, true)
 		or string.find(low, "chicken", 1, true)
+		or string.find(low, "rooster", 1, true)
 		or string.find(low, "taniro", 1, true)
+		or string.find(low, "guardian", 1, true)
+		or string.find(low, "harvest", 1, true)
+		or string.find(low, "meshy", 1, true)
 		or string.find(low, "ayam", 1, true)
 		or string.find(low, "chica", 1, true)
 	then
@@ -1010,6 +1014,7 @@ local NON_TREE_KEYWORDS = {
 	"dead", "dying", "bare", "wither", "dry", "burnt", "fallen", "root",
 	"mound", "dirt", "soil", "mud", "swamp", "mangrove", "sapling", "seedling",
 	"vine", "ivy", "cluster", "group", "scene", "winter", "snow", "hedge",
+	"willow", "banyan", "hollow", "gnarled", "twisted", "spooky", "arch",
 }
 
 local STRIP_PART_KEYWORDS = {
@@ -1022,7 +1027,7 @@ local CONIFER_KEYWORDS = {
 }
 
 local BROADLEAF_KEYWORDS = {
-	"tree", "oak", "birch", "beech", "maple", "aspen", "elm", "willow", "poplar", "ash",
+	"tree", "oak", "birch", "beech", "maple", "aspen", "elm", "poplar", "ash",
 }
 
 local function containsAny(str: string, words: { string }): boolean
@@ -1179,109 +1184,126 @@ local function autoLoadOfficialForestTrees()
 	autoLoadedTreesOnce = true
 
 	local folder = ensureFolder()
-	-- Jika user sudah menaruh pohon custom sendiri di ServerStorage/CustomAssets, utamakan pilihan user!
-	if #collectFolderVariants(folder, "Pohon") > 0 and #collectFolderVariants(folder, "PohonCemara") > 0 then
-		return
+	local needTrees = #collectFolderVariants(folder, "Pohon") == 0 or #collectFolderVariants(folder, "PohonCemara") == 0
+
+	-- Muat SEMUA paket resmi @Roblox secara PARALEL (masing-masing 1x saja, TIDAK dobel!) dengan batas waktu 4 detik agar startup super cepat & anti-hang!
+	local packIdsToLoad: { number } = { 6933438443, 6432306802, 6933790012, 6933556508 }
+	local loadedPacks: { [number]: Instance } = {}
+	local pending = #packIdsToLoad
+
+	for _, pid in ipairs(packIdsToLoad) do
+		task.spawn(function()
+			local ok, container = pcall(function()
+				return InsertService:LoadAsset(pid)
+			end)
+			if ok and container then
+				loadedPacks[pid] = container
+			end
+			pending -= 1
+		end)
+	end
+
+	local waitStart = os.clock()
+	while pending > 0 and (os.clock() - waitStart) < 4.0 do
+		task.wait(0.05)
 	end
 
 	local pineAdded = #collectFolderVariants(folder, "PohonCemara")
 	local oakAdded = #collectFolderVariants(folder, "Pohon")
 
-	for _, packId in ipairs(OFFICIAL_FOREST_PACK_IDS) do
-		if pineAdded >= 5 and oakAdded >= 5 then
-			break
-		end
-		local ok, packContainer = pcall(function()
-			return InsertService:LoadAsset(packId)
-		end)
-		if ok and packContainer then
-			local candidates: { Model } = {}
+	if needTrees then
+		for _, packId in ipairs(OFFICIAL_FOREST_PACK_IDS) do
+			if pineAdded >= 5 and oakAdded >= 5 then
+				break
+			end
+			local packContainer = loadedPacks[packId]
+			if packContainer then
+				local candidates: { Model } = {}
 
-			for _, inst in ipairs(packContainer:GetDescendants()) do
-				if inst:IsA("Model") and inst ~= packContainer then
-					local lowName = string.lower(inst.Name)
-					local parentLow = if inst.Parent then string.lower(inst.Parent.Name) else ""
-					if not containsAny(lowName, NON_TREE_KEYWORDS) and not containsAny(parentLow, NON_TREE_KEYWORDS) then
-						local looksLikeTreeName = containsAny(lowName, CONIFER_KEYWORDS)
-							or containsAny(lowName, BROADLEAF_KEYWORDS)
-							or string.find(parentLow, "tree", 1, true) ~= nil
-						if looksLikeTreeName then
-							local meshCount = 0
-							local partCount = 0
-							local subModelWithMesh = 0
-							for _, ch in ipairs(inst:GetChildren()) do
-								if ch:IsA("Model") and ch:FindFirstChildWhichIsA("MeshPart", true) then
-									subModelWithMesh += 1
-								end
-							end
-							for _, d in ipairs(inst:GetDescendants()) do
-								if d:IsA("BasePart") then
-									partCount += 1
-									if d:IsA("MeshPart") then
-										meshCount += 1
+				for _, inst in ipairs(packContainer:GetDescendants()) do
+					if inst:IsA("Model") and inst ~= packContainer then
+						local lowName = string.lower(inst.Name)
+						local parentLow = if inst.Parent then string.lower(inst.Parent.Name) else ""
+						if not containsAny(lowName, NON_TREE_KEYWORDS) and not containsAny(parentLow, NON_TREE_KEYWORDS) then
+							local looksLikeTreeName = containsAny(lowName, CONIFER_KEYWORDS)
+								or containsAny(lowName, BROADLEAF_KEYWORDS)
+								or string.find(parentLow, "tree", 1, true) ~= nil
+							if looksLikeTreeName then
+								local meshCount = 0
+								local partCount = 0
+								local subModelWithMesh = 0
+								for _, ch in ipairs(inst:GetChildren()) do
+									if ch:IsA("Model") and ch:FindFirstChildWhichIsA("MeshPart", true) then
+										subModelWithMesh += 1
 									end
 								end
-							end
-							if subModelWithMesh <= 1 and meshCount >= 1 and partCount >= 1 and partCount <= 24 then
-								table.insert(candidates, inst)
+								for _, d in ipairs(inst:GetDescendants()) do
+									if d:IsA("BasePart") then
+										partCount += 1
+										if d:IsA("MeshPart") then
+											meshCount += 1
+										end
+									end
+								end
+								if subModelWithMesh <= 1 and meshCount >= 1 and partCount >= 1 and partCount <= 24 then
+									table.insert(candidates, inst)
+								end
 							end
 						end
 					end
 				end
-			end
 
-			for _, cand in ipairs(candidates) do
-				local low = string.lower(cand.Name)
-				local isConifer = containsAny(low, CONIFER_KEYWORDS)
-				local needThis = (isConifer and pineAdded < 5) or ((not isConifer) and oakAdded < 5)
-				if needThis then
-					local extracted = cand:Clone()
-					sanitize(extracted, true)
-					if cleanAndValidateTreeModel(extracted, packId, isConifer) then
-						local slotName = if isConifer then "PohonCemara" else "Pohon"
-						local targetName = slotName
-						local idx = 1
-						while folder:FindFirstChild(targetName) do
-							idx += 1
-							targetName = slotName .. "_" .. tostring(idx)
-						end
-						extracted.Name = targetName
-						extracted.Parent = folder
-						if isConifer then
-							pineAdded += 1
+				for _, cand in ipairs(candidates) do
+					local low = string.lower(cand.Name)
+					local isConifer = containsAny(low, CONIFER_KEYWORDS)
+					local needThis = (isConifer and pineAdded < 5) or ((not isConifer) and oakAdded < 5)
+					if needThis then
+						local extracted = cand:Clone()
+						sanitize(extracted, true)
+						if cleanAndValidateTreeModel(extracted, packId, isConifer) then
+							local slotName = if isConifer then "PohonCemara" else "Pohon"
+							local targetName = slotName
+							local idx = 1
+							while folder:FindFirstChild(targetName) do
+								idx += 1
+								targetName = slotName .. "_" .. tostring(idx)
+							end
+							extracted.Name = targetName
+							extracted.Parent = folder
+							if isConifer then
+								pineAdded += 1
+							else
+								oakAdded += 1
+							end
 						else
-							oakAdded += 1
+							extracted:Destroy()
 						end
-					else
-						extracted:Destroy()
 					end
 				end
 			end
+		end
 
-			packContainer:Destroy()
+		if (pineAdded + oakAdded) > 0 then
+			templateCache["Pohon"] = nil
+			templateCache["PohonCemara"] = nil
+			print(
+				string.format(
+					"[CustomAssetService] Pohon 3D bersih siap dipakai (Cemara=%d, Daun Lebar=%d, 0%% akar melayang)!",
+					pineAdded,
+					oakAdded
+				)
+			)
 		end
 	end
 
-	if (pineAdded + oakAdded) > 0 then
-		templateCache["Pohon"] = nil
-		templateCache["PohonCemara"] = nil
-		print(
-			string.format(
-				"[CustomAssetService] Pohon 3D bersih siap dipakai (Cemara=%d, Daun Lebar=%d, 0%% gundukan melayang)!",
-				pineAdded,
-				oakAdded
-			)
-		)
-	end
-
-	-- Ekstrak aset 3D realistis tambahan dari Paket Resmi @Roblox (Synty Nature 6933438443, Synty Props 6933790012, Synty City 6933556508)
+	-- Ekstrak aset 3D realistis tambahan dari pack yang SUDAH dimuat di atas (0 panggilan LoadAsset tambahan!)
 	local propSpecs: { { PackId: number, Rules: { { Slot: string, Limit: number, MinY: number, MaxY: number, MaxHoriz: number, Match: { string }, Reject: { string } } } } } = {
 		{
 			PackId = 6933438443,
 			Rules = {
 				{
 					Slot = "BatuAlam",
-					Limit = 5,
+					Limit = 4,
 					MinY = 1.4,
 					MaxY = 14.0,
 					MaxHoriz = 18.0,
@@ -1290,7 +1312,7 @@ local function autoLoadOfficialForestTrees()
 				},
 				{
 					Slot = "SemakHutan",
-					Limit = 5,
+					Limit = 4,
 					MinY = 1.1,
 					MaxY = 7.5,
 					MaxHoriz = 11.0,
@@ -1348,59 +1370,64 @@ local function autoLoadOfficialForestTrees()
 	}
 
 	for _, pGroup in ipairs(propSpecs) do
-		local anyNeeded = false
-		for _, rule in ipairs(pGroup.Rules) do
-			if #collectFolderVariants(folder, rule.Slot) < rule.Limit then
-				anyNeeded = true
-				break
-			end
-		end
-		if anyNeeded then
-			local okP, packObj = pcall(function()
-				return InsertService:LoadAsset(pGroup.PackId)
-			end)
-			if okP and packObj then
-				for _, inst in ipairs(packObj:GetDescendants()) do
-					if (inst:IsA("Model") or inst:IsA("MeshPart")) and inst ~= packObj then
-						if inst:IsA("MeshPart") and inst.Parent and inst.Parent:IsA("Model") and inst.Parent ~= packObj then
-							continue
-						end
-						local lowN = string.lower(inst.Name)
-						for _, rule in ipairs(pGroup.Rules) do
-							if #collectFolderVariants(folder, rule.Slot) < rule.Limit then
-								if containsAny(lowN, rule.Match) and not containsAny(lowN, rule.Reject) then
-									local cloneInst = inst:Clone()
-									local wrapped = wrapAsModel(cloneInst, rule.Slot)
-									if wrapped then
-										sanitize(wrapped, true)
-										local okB, x0, x1, y0, y1, z0, z1 = computeModelWorldBounds(wrapped)
-										local h = if okB then (y1 - y0) else 0
-										local w = if okB then math.max(x1 - x0, z1 - z0) else 0
-										if okB and h >= rule.MinY and h <= rule.MaxY and w <= rule.MaxHoriz then
-											local targetName = rule.Slot
-											local idx = 1
-											while folder:FindFirstChild(targetName) do
-												idx += 1
-												targetName = rule.Slot .. "_" .. tostring(idx)
-											end
-											wrapped.Name = targetName
-											wrapped.Parent = folder
-											templateCache[rule.Slot] = nil
-										else
-											wrapped:Destroy()
+		local packObj = loadedPacks[pGroup.PackId]
+		if packObj then
+			for _, inst in ipairs(packObj:GetDescendants()) do
+				if (inst:IsA("Model") or inst:IsA("MeshPart")) and inst ~= packObj then
+					if inst:IsA("MeshPart") and inst.Parent and inst.Parent:IsA("Model") and inst.Parent ~= packObj then
+						continue
+					end
+					local lowN = string.lower(inst.Name)
+					for _, rule in ipairs(pGroup.Rules) do
+						if #collectFolderVariants(folder, rule.Slot) < rule.Limit then
+							if containsAny(lowN, rule.Match) and not containsAny(lowN, rule.Reject) then
+								local cloneInst = inst:Clone()
+								local wrapped = wrapAsModel(cloneInst, rule.Slot)
+								if wrapped then
+									sanitize(wrapped, true)
+									local okB, x0, x1, y0, y1, z0, z1 = computeModelWorldBounds(wrapped)
+									local h = if okB then (y1 - y0) else 0
+									local w = if okB then math.max(x1 - x0, z1 - z0) else 0
+									if okB and h >= rule.MinY and h <= rule.MaxY and w <= rule.MaxHoriz then
+										local targetName = rule.Slot
+										local idx = 1
+										while folder:FindFirstChild(targetName) do
+											idx += 1
+											targetName = rule.Slot .. "_" .. tostring(idx)
 										end
+										wrapped.Name = targetName
+										wrapped.Parent = folder
+										templateCache[rule.Slot] = nil
 									else
-										cloneInst:Destroy()
+										wrapped:Destroy()
 									end
+								else
+									cloneInst:Destroy()
 								end
 							end
 						end
 					end
 				end
-				packObj:Destroy()
 			end
 		end
 	end
+
+	-- Bersihkan seluruh container sementara
+	for _, packObj in pairs(loadedPacks) do
+		if packObj and packObj.Parent == nil then
+			pcall(function()
+				packObj:Destroy()
+			end)
+		end
+	end
+end
+
+function CustomAssetService.PreloadAssets()
+	ensureFolder()
+	if not AssetSlotConfig.Enabled then
+		return
+	end
+	autoLoadOfficialForestTrees()
 end
 
 function CustomAssetService.HasSlot(slot: string): boolean
@@ -1447,8 +1474,28 @@ function CustomAssetService.Apply(root: Instance): number
 		end
 	end
 
+	-- Prioritaskan zona spawn pemain (Kebun Riset Z > 1500) lebih dulu agar pohon di depan mata langsung terpasang!
+	table.sort(targets, function(a, b)
+		local cfA = a:GetAttribute("SlotCFrame")
+		local cfB = b:GetAttribute("SlotCFrame")
+		local zA = if typeof(cfA) == "CFrame" then cfA.Position.Z else 0
+		local zB = if typeof(cfB) == "CFrame" then cfB.Position.Z else 0
+		return zA > zB
+	end)
+
+	local rayParams = RaycastParams.new()
+	rayParams.FilterType = Enum.RaycastFilterType.Include
+	rayParams.FilterDescendantsInstances = { Workspace.Terrain }
+	rayParams.IgnoreWater = true
+
 	local replaced = 0
-	for _, original in ipairs(targets) do
+	for tIdx, original in ipairs(targets) do
+		if tIdx % 20 == 0 then
+			task.wait()
+		end
+		if not original.Parent then
+			continue
+		end
 		local slot = tostring(original:GetAttribute("AssetSlot"))
 		local template = getTemplate(slot)
 		local cf = original:GetAttribute("SlotCFrame")
@@ -1472,7 +1519,7 @@ function CustomAssetService.Apply(root: Instance): number
 							end
 						end
 					elseif ext.Y > 0.1 then
-						local heightBoost = if isTree then 1.22 else 1.0
+						local heightBoost = if isTree then 1.25 else 1.0
 						clone:ScaleTo((sizeAttr.Y * heightBoost) / ext.Y)
 					end
 				end
@@ -1484,10 +1531,9 @@ function CustomAssetService.Apply(root: Instance): number
 			clone:PivotTo(cf)
 
 			if isTree then
-				-- 1. Hitung AABB World-Space SEJATI (akurat meskipun child MeshPart miring/dirotasi!)
+				-- 1. Hitung AABB World-Space SEJATI agar pangkal batang tepat di atas X,Z target!
 				local okB, minX, maxX, minY, maxY, minZ, maxZ = computeModelWorldBounds(clone)
 				if okB then
-					-- Cari titik tengah horizontal pangkal batang (25% terbawah pohon) agar batang selalu tepat di atas titik X,Z target!
 					local baseCutY = minY + (maxY - minY) * 0.25
 					local bMinX, bMaxX = math.huge, -math.huge
 					local bMinZ, bMaxZ = math.huge, -math.huge
@@ -1517,49 +1563,38 @@ function CustomAssetService.Apply(root: Instance): number
 					local shiftX = cf.Position.X - trunkCenterX
 					local shiftZ = cf.Position.Z - trunkCenterZ
 
-					-- 2. Raycast 5 titik pada permukaan Smooth Terrain tepat di sekitar pangkal batang untuk mengambil tanah TERENDAH di lereng bukit!
-					local rayParams = RaycastParams.new()
-					rayParams.FilterType = Enum.RaycastFilterType.Include
-					rayParams.FilterDescendantsInstances = { Workspace.Terrain }
-					rayParams.IgnoreWater = true
-
+					-- 2. Raycast permukaan tanah (1x untuk tanah datar, 5x bila di lereng bukit -> 5x lebih ringan!)
 					local minGroundY = cf.Position.Y
-					local sampleOffsets = {
-						{ 0, 0 },
-						{ -1.8, 0 },
-						{ 1.8, 0 },
-						{ 0, -1.8 },
-						{ 0, 1.8 },
-					}
-					for _, off in ipairs(sampleOffsets) do
-						local hit = Workspace:Raycast(
-							Vector3.new(cf.Position.X + off[1], 280, cf.Position.Z + off[2]),
-							Vector3.new(0, -340, 0),
-							rayParams
-						)
-						if hit and hit.Position.Y < minGroundY then
-							minGroundY = hit.Position.Y
+					local centerHit = Workspace:Raycast(
+						Vector3.new(cf.Position.X, 260, cf.Position.Z),
+						Vector3.new(0, -320, 0),
+						rayParams
+					)
+					if centerHit then
+						minGroundY = centerHit.Position.Y
+					end
+					if math.abs(minGroundY) > 1.2 then
+						local cornerOffsets = { { -2.0, 0 }, { 2.0, 0 }, { 0, -2.0 }, { 0, 2.0 } }
+						for _, off in ipairs(cornerOffsets) do
+							local hit = Workspace:Raycast(
+								Vector3.new(cf.Position.X + off[1], 260, cf.Position.Z + off[2]),
+								Vector3.new(0, -320, 0),
+								rayParams
+							)
+							if hit and hit.Position.Y < minGroundY then
+								minGroundY = hit.Position.Y
+							end
 						end
 					end
 
-					-- Benamkan pangkal batang 1.45 stud KE DALAM titik tanah terendah agar 0% pohon melayang meski di lereng curam!
-					local shiftY = (minGroundY - 1.45) - minY
+					-- Benamkan pangkal akar secara proporsional (2.8..5.0 stud!) agar SELURUH lengkungan akar tertanam rapi & 0% akar melayang!
+					-- (Silinder coklat buatan RootAnchorTrunk DIHAPUS agar tidak ada batang aneh di tengah akar!)
+					local treeHeight = math.max(10, maxY - minY)
+					local rootSink = math.clamp(treeHeight * 0.145, 2.8, 5.0)
+					local shiftY = (minGroundY - rootSink) - minY
 					clone:PivotTo(clone:GetPivot() + Vector3.new(shiftX, shiftY, shiftZ))
 
-					-- 3. Tambahkan silinder pangkal batang kayu tertanam dalam ke tanah + collider ramping!
-					local rootAnchor = Instance.new("Part")
-					rootAnchor.Name = "RootAnchorTrunk"
-					rootAnchor.Shape = Enum.PartType.Cylinder
-					rootAnchor.Size = Vector3.new(6.8, 1.55, 1.55)
-					rootAnchor.CFrame = CFrame.new(cf.Position.X, minGroundY - 1.1, cf.Position.Z)
-						* CFrame.Angles(0, 0, math.rad(90))
-					rootAnchor.Color = Color3.fromRGB(96, 68, 44)
-					rootAnchor.Material = Enum.Material.Wood
-					rootAnchor.Anchored = true
-					rootAnchor.CanCollide = false
-					rootAnchor.CastShadow = false
-					rootAnchor.Parent = clone
-
+					-- Collider batang tipis transparan agar pemain tidak menembus batang tapi tetap 0% tembok transparan
 					local trunkCol = Instance.new("Part")
 					trunkCol.Name = "SlimTrunkCollider"
 					trunkCol.Shape = Enum.PartType.Cylinder
@@ -3453,12 +3488,17 @@ local function buildRealisticTree(parent: Instance, pos: Vector3, scale: number,
 	end
 	-- Sampling 5 titik kontur Terrain di sekitar pangkal batang: tolak tebing vertikal & selalu tanam di titik TERENDAH lereng (0% melayang!)
 	local gy0 = TerrainBuilder.GetGroundY(pos.X, pos.Z)
-	local gy1 = TerrainBuilder.GetGroundY(pos.X - 2.4, pos.Z)
-	local gy2 = TerrainBuilder.GetGroundY(pos.X + 2.4, pos.Z)
-	local gy3 = TerrainBuilder.GetGroundY(pos.X, pos.Z - 2.4)
-	local gy4 = TerrainBuilder.GetGroundY(pos.X, pos.Z + 2.4)
-	local minGY = math.min(gy0, gy1, gy2, gy3, gy4)
-	local maxGY = math.max(gy0, gy1, gy2, gy3, gy4)
+	local minGY = gy0
+	local maxGY = gy0
+	-- Hanya raycast 4 titik sudut bila di lereng bukit (tanah datar cukup 1x raycast -> 5x lebih cepat saat load!)
+	if math.abs(gy0) > 1.0 then
+		local gy1 = TerrainBuilder.GetGroundY(pos.X - 2.4, pos.Z)
+		local gy2 = TerrainBuilder.GetGroundY(pos.X + 2.4, pos.Z)
+		local gy3 = TerrainBuilder.GetGroundY(pos.X, pos.Z - 2.4)
+		local gy4 = TerrainBuilder.GetGroundY(pos.X, pos.Z + 2.4)
+		minGY = math.min(gy0, gy1, gy2, gy3, gy4)
+		maxGY = math.max(gy0, gy1, gy2, gy3, gy4)
+	end
 	if (maxGY - minGY) > 4.2 or minGY < -0.8 then
 		return
 	end
@@ -3468,13 +3508,19 @@ local function buildRealisticTree(parent: Instance, pos: Vector3, scale: number,
 	local seed = treeSeedCounter
 	local basePos = Vector3.new(pos.X, minGY, pos.Z)
 	local kind = style or (if seed % 3 == 0 then "Pine" else "Oak")
+	local slotName = if kind == "Pine" then "PohonCemara" else "Pohon"
 
 	local tree = Instance.new("Model")
 	tree.Name = if kind == "Pine" then "RealisticPineTree" else "RealisticOakTree"
-	tree:SetAttribute("AssetSlot", if kind == "Pine" then "PohonCemara" else "Pohon")
+	tree:SetAttribute("AssetSlot", slotName)
 	tree:SetAttribute("SlotCFrame", CFrame.new(basePos))
 	tree:SetAttribute("SlotSize", Vector3.new(7 * scale, 16 * scale, 7 * scale))
 	tree.Parent = parent
+
+	-- OPTIMASI SUPER CEPAT: Bila model pohon 3D PBR resmi sudah siap, JANGAN bangun 25 part procedural yang langsung dihapus!
+	if CustomAssetService.HasSlot(slotName) then
+		return
+	end
 
 	local yawBase = math.rad((seed * 53) % 360)
 
@@ -3762,31 +3808,66 @@ local function buildTaniroChickenMascot(parent: Instance, pos: Vector3, lookAtPo
 
 	addBillboard(promptAnchor, "TANIRO", "Sang Petani Agung", 4.2, nil, 90)
 
-	-- 2. Prioritas 1: Pakai model custom "TANIRO" / "Shedletsky" dari ServerStorage/CustomAssets (bila diimpor user!)
-	local customClone = CustomAssetService.CloneSlot("TANIRO", 6.6, true)
+	-- 2. Prioritas 1: Pakai model 3D custom "TANIRO" / "Harvest Rooster Guardian" (Meshy FBX/GLB) bila diimpor user!
+	local customClone = CustomAssetService.CloneSlot("TANIRO", 6.8, true)
 	if customClone then
 		customClone.Name = "TaniroCustomModel"
-		customClone:PivotTo(cf)
+		-- Model FBX/GLB dari Meshy menghadap +Z lokal, sedangkan CFrame.lookAt Roblox menghadap -Z -> putar 180 derajat agar menghadap pemain!
+		local yawDeg = tonumber(customClone:GetAttribute("YawOffsetDeg")) or 180
+		local baseCustomCF = cf * CFrame.Angles(0, math.rad(yawDeg), 0)
+		customClone:PivotTo(baseCustomCF)
 		local boxCF, boxSize = customClone:GetBoundingBox()
 		local bottomY = boxCF.Position.Y - boxSize.Y / 2
-		customClone:PivotTo(customClone:GetPivot() + Vector3.new(0, standPos.Y - bottomY, 0))
+		-- Pusatkan X, Z tepat di atas aura emas TANIRO & tempelkan telapak kaki ke permukaan tanah (anti geser/melayang walau pivot impor berbeda!)
+		local groundedCustomCF = customClone:GetPivot() + Vector3.new(
+			standPos.X - boxCF.Position.X,
+			standPos.Y - bottomY - 0.05,
+			standPos.Z - boxCF.Position.Z
+		)
+		customClone:PivotTo(groundedCustomCF)
 		customClone.Parent = taniro
+
+		local bobAccum = 0
+		RunService.Heartbeat:Connect(function(dt)
+			bobAccum += dt
+			if bobAccum < 0.05 then
+				return
+			end
+			bobAccum = 0
+			if customClone.Parent then
+				local t = os.clock()
+				customClone:PivotTo(groundedCustomCF * CFrame.new(0, math.sin(t * 2.1) * 0.10, 0))
+			end
+		end)
 		return prompt
 	end
 
-	-- 3. BADAN PENUH 3D MASKOT AYAM TANIRO (TIDAK TERPOTONG!) + Kepala Resmi 3D Telamon's Chicken (Mesh 24101267 + Tex 24108148)!
+	-- 3. MASKOT 3D "TANIRO — HARVEST ROOSTER GUARDIAN" (Sculpt 3D Detail Persis Desain Meshy:
+	--    Topi Caping Jerami + Bulir Padi & Jengger, Syal Merah Bercincin, Jubah & Celemek Emblem Daun,
+	--    Sabuk Tali Tambang, Kantong Benih & Gulungan, Tangan Menyambut, & Tongkat Sabit Berlentera!)
 	local mascot = Instance.new("Model")
-	mascot.Name = "TaniroFullMascot3D"
+	mascot.Name = "TaniroHarvestRoosterGuardian3D"
 	mascot.Parent = taniro
 
-	local featherGold = Color3.fromRGB(246, 210, 52)
-	local featherWarm = Color3.fromRGB(236, 192, 42)
-	local talonOrange = Color3.fromRGB(236, 142, 34)
-	local vestGreen = Color3.fromRGB(58, 112, 68)
-	local apronLeather = Color3.fromRGB(122, 78, 44)
-	local woodStaffCol = Color3.fromRGB(108, 72, 42)
+	local strawMain = Color3.fromRGB(216, 176, 94)
+	local strawDark = Color3.fromRGB(164, 122, 54)
+	local wheatGold = Color3.fromRGB(246, 206, 76)
+	local featherCream = Color3.fromRGB(246, 232, 198)
+	local featherGold = Color3.fromRGB(238, 184, 66)
+	local combRed = Color3.fromRGB(214, 46, 40)
+	local beakAmber = Color3.fromRGB(244, 162, 34)
+	local talonIvory = Color3.fromRGB(238, 226, 196)
+	local shawlCrimson = Color3.fromRGB(168, 52, 42)
+	local robeEmerald = Color3.fromRGB(48, 102, 64)
+	local robeDark = Color3.fromRGB(34, 72, 46)
+	local apronCream = Color3.fromRGB(228, 212, 178)
+	local leatherBrown = Color3.fromRGB(126, 78, 44)
+	local ropeHemp = Color3.fromRGB(196, 160, 100)
+	local brassGold = Color3.fromRGB(232, 188, 72)
+	local woodStaffCol = Color3.fromRGB(104, 68, 38)
+	local steelBlade = Color3.fromRGB(204, 212, 222)
 
-	local function addChickenMesh(name: string, size: Vector3, localCF: CFrame, col: Color3, mat: Enum.Material): Part
+	local function addSculpt(name: string, size: Vector3, localCF: CFrame, col: Color3, mat: Enum.Material, meshType: Enum.MeshType?): Part
 		local p = makePart({
 			Name = name,
 			Size = size,
@@ -3797,143 +3878,369 @@ local function buildTaniroChickenMascot(parent: Instance, pos: Vector3, lookAtPo
 			Parent = mascot,
 		})
 		local sm = Instance.new("SpecialMesh")
-		sm.MeshType = Enum.MeshType.Sphere
+		sm.MeshType = meshType or Enum.MeshType.Sphere
 		sm.Parent = p
 		return p
 	end
 
-	-- A. Sepasang Kaki Ayam & Cakar 3 Jari Oranye menapak kokoh di tanah!
+	-- === A. SEPASANG KAKI & CAKAR AYAM PENJAGA 3 JARI PERKASA (Menapak Kokoh di Tanah!) ===
 	for _, sideSign in ipairs({ -1, 1 }) do
-		local lx = sideSign * 0.68
+		local lx = sideSign * 0.86
 		makePart({
-			Name = "ChickenShank",
-			Size = Vector3.new(1.35, 0.34, 0.34),
-			CFrame = cf * CFrame.new(lx, 0.78, 0) * CFrame.Angles(0, 0, math.rad(90)),
-			Color = talonOrange,
+			Name = "RoosterShank",
+			Size = Vector3.new(1.35, 0.44, 0.44),
+			CFrame = cf * CFrame.new(lx, 0.72, 0.04) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = beakAmber,
 			Material = Enum.Material.SmoothPlastic,
 			Shape = Enum.PartType.Cylinder,
 			CanCollide = false,
 			Parent = mascot,
 		})
-		addChickenMesh("ChickenThigh", Vector3.new(0.82, 0.95, 0.88), CFrame.new(lx, 1.48, 0), featherWarm, Enum.Material.SmoothPlastic)
+		-- 3 Jari cakar depan menyebar + kuku cakar tajam + 1 taji belakang
 		for toe = -1, 1 do
-			addChickenMesh(
-				"ChickenToe",
-				Vector3.new(0.22, 0.18, 0.72),
-				CFrame.new(lx + toe * 0.18, 0.12, -0.24) * CFrame.Angles(0, math.rad(-toe * 22), 0),
-				talonOrange,
-				Enum.Material.SmoothPlastic
-			)
+			local toeYaw = math.rad(-toe * 28 + sideSign * 6)
+			local toeCF = CFrame.new(lx, 0.16, -0.05) * CFrame.Angles(0, toeYaw, 0) * CFrame.new(0, 0, -0.45)
+			addSculpt("AvianToe", Vector3.new(0.28, 0.24, 0.86), toeCF, beakAmber, Enum.Material.SmoothPlastic)
+			addSculpt("AvianClaw", Vector3.new(0.18, 0.18, 0.42), toeCF * CFrame.new(0, -0.02, -0.46) * CFrame.Angles(math.rad(-14), 0, 0), talonIvory, Enum.Material.SmoothPlastic)
 		end
+		addSculpt("RearSpur", Vector3.new(0.22, 0.20, 0.56), CFrame.new(lx, 0.18, 0.44), beakAmber, Enum.Material.SmoothPlastic)
 	end
 
-	-- B. Badan Ayam Bulat Berbulu Kuning + Rompi Hijau Petani Agung + Celemek Kulit & Sabuk!
-	local bodyCore = addChickenMesh("ChickenBodyTorso", Vector3.new(2.65, 2.85, 2.55), CFrame.new(0, 2.75, 0.08), featherGold, Enum.Material.SmoothPlastic)
+	-- === B. JUBAH PENJAGA BERLAPIS, CELEMEK EMBLEM DAUN, & SABUK TALI TAMBANG BESAR ===
+	local bodyCore = addSculpt("GuardianTorsoCore", Vector3.new(2.75, 2.95, 2.45), CFrame.new(0, 2.75, 0.06), robeEmerald, Enum.Material.Fabric)
 	mascot.PrimaryPart = bodyCore
 
-	-- Rompi kain petani hijau zamrud membalut punggung & sisi badan
-	addChickenMesh("FarmerVest", Vector3.new(2.74, 2.35, 2.48), CFrame.new(0, 2.82, 0.14), vestGreen, Enum.Material.Fabric)
-	-- Celemek kulit petani di dada & perut depan + saku benih
-	addChickenMesh("FarmerLeatherApron", Vector3.new(1.85, 2.25, 0.55), CFrame.new(0, 2.65, -1.06), apronLeather, Enum.Material.Leather)
+	-- Rok jubah berlapis di bawah pinggang (menutupi paha dengan celah depan)
 	makePart({
-		Name = "FarmerBelt",
-		Size = Vector3.new(0.22, 2.78, 2.66),
-		CFrame = cf * CFrame.new(0, 2.35, 0.06) * CFrame.Angles(0, 0, math.rad(90)),
-		Color = Color3.fromRGB(78, 48, 28),
+		Name = "RobeLowerSkirt",
+		Size = Vector3.new(1.75, 2.92, 2.52),
+		CFrame = cf * CFrame.new(0, 1.55, 0.10) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = robeDark,
+		Material = Enum.Material.Fabric,
+		Shape = Enum.PartType.Cylinder,
+		CanCollide = false,
+		Parent = mascot,
+	})
+	-- Lis emas tepi bawah jubah & panel kain depan berornamen
+	makePart({
+		Name = "RobeGoldHem",
+		Size = Vector3.new(0.16, 2.98, 2.58),
+		CFrame = cf * CFrame.new(0, 0.74, 0.10) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = brassGold,
+		Material = Enum.Material.Fabric,
+		Shape = Enum.PartType.Cylinder,
+		CanCollide = false,
+		Parent = mascot,
+	})
+	-- Celemek kain krem di dada & perut depan + bingkai kulit
+	makePart({
+		Name = "GuardianApronUpper",
+		Size = Vector3.new(1.75, 1.65, 0.28),
+		CFrame = cf * CFrame.new(0, 3.05, -1.16) * CFrame.Angles(math.rad(-6), 0, 0),
+		Color = apronCream,
+		Material = Enum.Material.Fabric,
+		CanCollide = false,
+		Parent = mascot,
+	})
+	makePart({
+		Name = "GuardianApronLower",
+		Size = Vector3.new(1.55, 1.48, 0.24),
+		CFrame = cf * CFrame.new(0, 1.48, -1.24) * CFrame.Angles(math.rad(6), 0, 0),
+		Color = apronCream,
+		Material = Enum.Material.Fabric,
+		CanCollide = false,
+		Parent = mascot,
+	})
+	-- Emblem 5-Helai Daun Hijau Terukir di Tengah Dada Celemek (persis Harvest Rooster Guardian!)
+	local emblemBase = CFrame.new(0, 2.98, -1.32)
+	addSculpt("LeafEmblemCenter", Vector3.new(0.24, 0.62, 0.10), emblemBase * CFrame.new(0, 0.14, 0), Color3.fromRGB(64, 158, 76), Enum.Material.SmoothPlastic)
+	for _, sSign in ipairs({ -1, 1 }) do
+		addSculpt("LeafEmblemMid", Vector3.new(0.20, 0.48, 0.09), emblemBase * CFrame.new(sSign * 0.22, 0.02, 0) * CFrame.Angles(0, 0, math.rad(sSign * -34)), Color3.fromRGB(76, 174, 84), Enum.Material.SmoothPlastic)
+		addSculpt("LeafEmblemLow", Vector3.new(0.18, 0.40, 0.09), emblemBase * CFrame.new(sSign * 0.30, -0.18, 0) * CFrame.Angles(0, 0, math.rad(sSign * -58)), Color3.fromRGB(58, 146, 68), Enum.Material.SmoothPlastic)
+	end
+
+	-- Sabuk Tali Tambang Tebal Melilit Pinggang + Simpul Tengah & Rumbai (Twisted Rope Belt!)
+	for seg = 0, 11 do
+		local ang = math.rad(seg * 30)
+		local rx = math.sin(ang) * 1.38
+		local rz = math.cos(ang) * 1.24 + 0.05
+		addSculpt(
+			"RopeBeltStrand_" .. tostring(seg + 1),
+			Vector3.new(0.56, 0.46, 0.56),
+			CFrame.new(rx, 2.26 + ((seg % 2) * 0.06), rz),
+			if seg % 2 == 0 then ropeHemp else strawDark,
+			Enum.Material.Fabric
+		)
+	end
+	-- Simpul tali besar di depan & 2 rumbai menjuntai
+	addSculpt("RopeCentralKnot", Vector3.new(0.72, 0.58, 0.52), CFrame.new(-0.08, 2.24, -1.32), ropeHemp, Enum.Material.Fabric)
+	addSculpt("RopeTasselL", Vector3.new(0.28, 0.92, 0.28), CFrame.new(-0.36, 1.68, -1.36) * CFrame.Angles(0, 0, math.rad(14)), ropeHemp, Enum.Material.Fabric)
+	addSculpt("RopeTasselR", Vector3.new(0.28, 0.85, 0.28), CFrame.new(0.22, 1.72, -1.36) * CFrame.Angles(0, 0, math.rad(-12)), strawDark, Enum.Material.Fabric)
+
+	-- === C. KANTONG BENIH PENUH BULIR PADI & GULUNGAN DI PINGGANG KANAN (+X) ===
+	local pouchCF = CFrame.new(1.56, 1.76, -0.22)
+	addSculpt("SeedPouchBody", Vector3.new(1.08, 1.15, 1.02), pouchCF, leatherBrown, Enum.Material.Leather)
+	makePart({
+		Name = "SeedPouchRim",
+		Size = Vector3.new(0.24, 0.94, 0.94),
+		CFrame = cf * pouchCF * CFrame.new(0, 0.52, 0) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = Color3.fromRGB(98, 60, 34),
 		Material = Enum.Material.Leather,
 		Shape = Enum.PartType.Cylinder,
 		CanCollide = false,
 		Parent = mascot,
 	})
-	makePart({
-		Name = "BeltBrassBuckle",
-		Size = Vector3.new(0.42, 0.34, 0.14),
-		CFrame = cf * CFrame.new(0, 2.35, -1.32),
-		Color = Color3.fromRGB(236, 196, 88),
-		Material = Enum.Material.Metal,
-		CanCollide = false,
-		Parent = mascot,
-	})
-
-	-- C. Ekor Ayam Berbulu Melengkung di Belakang (3 Helai)
-	for tIdx = -1, 1 do
-		addChickenMesh(
-			"ChickenTailPlume",
-			Vector3.new(0.42, 1.45, 0.85),
-			CFrame.new(tIdx * 0.34, 2.95, 1.42) * CFrame.Angles(math.rad(-34), math.rad(tIdx * 16), 0),
-			if tIdx == 0 then Color3.fromRGB(214, 72, 48) else featherWarm,
+	-- Butiran benih emas & hijau melimpah di mulut kantong
+	for b = 1, 7 do
+		local bang = math.rad(b * 52)
+		addSculpt(
+			"PouchSeedGrain_" .. tostring(b),
+			Vector3.new(0.24, 0.22, 0.24),
+			pouchCF * CFrame.new(math.cos(bang) * 0.26, 0.66 + (b % 2) * 0.08, math.sin(bang) * 0.26),
+			if b % 3 == 0 then Color3.fromRGB(116, 186, 86) else wheatGold,
 			Enum.Material.SmoothPlastic
 		)
 	end
+	-- Gulungan naskah & tangkai gandum menyembul dari kantong benih
+	makePart({
+		Name = "PouchScroll",
+		Size = Vector3.new(0.86, 0.26, 0.26),
+		CFrame = cf * pouchCF * CFrame.new(0.18, 0.84, 0.14) * CFrame.Angles(0, 0, math.rad(72)),
+		Color = apronCream,
+		Material = Enum.Material.Fabric,
+		Shape = Enum.PartType.Cylinder,
+		CanCollide = false,
+		Parent = mascot,
+	})
+	addSculpt("PouchWheatEar", Vector3.new(0.22, 0.78, 0.22), pouchCF * CFrame.new(-0.18, 0.98, -0.10) * CFrame.Angles(math.rad(-14), 0, math.rad(22)), wheatGold, Enum.Material.Grass)
 
-	-- D. Sepasang Sayap Ayam 3D Berlapis di Kiri & Kanan
+	-- === D. PELINDUNG BAHU, SYAL MERAH TEBAL BERCINCIN EMAS, & EKOR BULU BELAKANG ===
 	for _, sideSign in ipairs({ -1, 1 }) do
-		local wx = sideSign * 1.46
-		local wingTilt = if sideSign == 1 then -24 else 14
-		addChickenMesh(
-			"ChickenWingUpper",
-			Vector3.new(0.56, 1.65, 1.25),
-			CFrame.new(wx, 2.92, -0.05) * CFrame.Angles(math.rad(wingTilt), 0, math.rad(sideSign * -16)),
-			featherGold,
-			Enum.Material.SmoothPlastic
+		addSculpt(
+			"ShoulderPauldron",
+			Vector3.new(1.12, 0.95, 1.28),
+			CFrame.new(sideSign * 1.48, 3.68, 0.04) * CFrame.Angles(0, 0, math.rad(sideSign * -18)),
+			leatherBrown,
+			Enum.Material.Leather
 		)
-		addChickenMesh(
-			"ChickenWingTips",
-			Vector3.new(0.42, 1.25, 0.92),
-			CFrame.new(wx + sideSign * 0.12, 2.32, 0.12) * CFrame.Angles(math.rad(wingTilt - 10), 0, math.rad(sideSign * -12)),
-			featherWarm,
+		addSculpt(
+			"PauldronTrim",
+			Vector3.new(1.18, 0.22, 1.32),
+			CFrame.new(sideSign * 1.50, 3.28, 0.04) * CFrame.Angles(0, 0, math.rad(sideSign * -18)),
+			brassGold,
+			Enum.Material.Metal
+		)
+	end
+	-- Syal/Selendang Bahu Merah Tebal melingkar leher + Cincin Emas di depan dada!
+	addSculpt("ShawlCollarRing", Vector3.new(2.75, 0.92, 2.55), CFrame.new(0, 4.02, 0.02), shawlCrimson, Enum.Material.Fabric)
+	addSculpt("ShawlFrontFold", Vector3.new(1.85, 0.72, 0.88), CFrame.new(0, 3.82, -1.04) * CFrame.Angles(math.rad(16), 0, 0), shawlCrimson, Enum.Material.Fabric)
+	-- Cincin kancing emas di tengah syal depan
+	makePart({
+		Name = "ShawlGoldClaspRing",
+		Size = Vector3.new(0.20, 0.62, 0.62),
+		CFrame = cf * CFrame.new(0, 3.82, -1.46) * CFrame.Angles(0, math.rad(90), 0),
+		Color = brassGold,
+		Material = Enum.Material.Metal,
+		Shape = Enum.PartType.Cylinder,
+		CanCollide = false,
+		Parent = mascot,
+	})
+	addSculpt("ShawlClaspCenter", Vector3.new(0.32, 0.32, 0.24), CFrame.new(0, 3.82, -1.50), shawlCrimson, Enum.Material.Fabric)
+
+	-- 3 Helai Ekor Ayam di belakang punggung
+	for tIdx = -1, 1 do
+		addSculpt(
+			"RoosterTailPlume",
+			Vector3.new(0.42, 1.55, 0.85),
+			CFrame.new(tIdx * 0.36, 2.55, 1.48) * CFrame.Angles(math.rad(-38), math.rad(tIdx * 18), 0),
+			if tIdx == 0 then combRed else featherGold,
 			Enum.Material.SmoothPlastic
 		)
 	end
 
-	-- E. Kerah Bulu Leher + Kepala Ayam 3D Resmi Roblox (Telamon's Chicken Mesh 24101267 + Texture 24108148)!
-	addChickenMesh("ChickenNeckPlume", Vector3.new(1.85, 1.15, 1.85), CFrame.new(0, 4.15, -0.02), featherGold, Enum.Material.SmoothPlastic)
-	-- Pengisi bagian dalam paruh agar tidak berlubang kosong
-	addChickenMesh("ChickenInnerBeak", Vector3.new(1.38, 1.38, 1.38), CFrame.new(0, 4.88, -0.08), Color3.fromRGB(238, 168, 44), Enum.Material.SmoothPlastic)
+	-- === E. LENGAN KANAN MENYAMBUT TERBUKA (+X) & LENGAN KIRI MENGGENGGAM TONGKAT SABIT (-X) ===
+	-- Lengan Kanan (+X — sisi kiri di pandangan pemain, pose terbuka ramah menyambut!)
+	addSculpt("RightUpperArm", Vector3.new(0.88, 1.25, 0.88), CFrame.new(1.78, 3.32, -0.22) * CFrame.Angles(math.rad(-22), 0, math.rad(-38)), robeEmerald, Enum.Material.Fabric)
+	addSculpt("RightSleeveCuff", Vector3.new(0.92, 0.45, 0.92), CFrame.new(2.26, 2.95, -0.58) * CFrame.Angles(math.rad(-32), 0, math.rad(-48)), leatherBrown, Enum.Material.Leather)
+	local rHandCF = CFrame.new(2.74, 2.86, -0.98) * CFrame.Angles(math.rad(-14), math.rad(-28), math.rad(-18))
+	addSculpt("RightPalmOpen", Vector3.new(0.68, 0.32, 0.72), rHandCF, featherCream, Enum.Material.SmoothPlastic)
+	for f = -1.5, 1.5, 1 do
+		addSculpt("RightFinger", Vector3.new(0.15, 0.16, 0.48), rHandCF * CFrame.new(f * 0.16, 0.04, -0.44) * CFrame.Angles(math.rad(14), math.rad(-f * 10), 0), featherCream, Enum.Material.SmoothPlastic)
+	end
+	addSculpt("RightThumb", Vector3.new(0.18, 0.16, 0.42), rHandCF * CFrame.new(-0.36, 0.08, -0.10) * CFrame.Angles(math.rad(12), math.rad(38), 0), featherCream, Enum.Material.SmoothPlastic)
 
-	local headPart = makePart({
-		Name = "TelamonChickenHead3D",
-		Size = Vector3.new(2.4, 2.6, 2.4),
-		CFrame = cf * CFrame.new(0, 5.05, 0),
-		Color = Color3.fromRGB(255, 255, 255),
-		CanCollide = false,
-		Parent = mascot,
-	})
-	local headMesh = Instance.new("SpecialMesh")
-	headMesh.MeshType = Enum.MeshType.FileMesh
-	headMesh.MeshId = TELAMON_CHICKEN_MESH_ID
-	headMesh.TextureId = TELAMON_CHICKEN_TEX_ID
-	headMesh.Scale = Vector3.new(1.32, 1.32, 1.32)
-	headMesh.Parent = headPart
+	-- Lengan Kiri (-X — sisi kanan di pandangan pemain, memegang erat tongkat sabit!)
+	addSculpt("LeftUpperArm", Vector3.new(0.88, 1.28, 0.88), CFrame.new(-1.54, 3.26, -0.35) * CFrame.Angles(math.rad(-34), 0, math.rad(18)), robeEmerald, Enum.Material.Fabric)
+	addSculpt("LeftSleeveCuff", Vector3.new(0.92, 0.44, 0.92), CFrame.new(-1.58, 2.86, -0.96) * CFrame.Angles(math.rad(-54), 0, math.rad(12)), leatherBrown, Enum.Material.Leather)
+	addSculpt("LeftGripHand", Vector3.new(0.68, 0.62, 0.68), CFrame.new(-1.62, 2.88, -1.28), featherCream, Enum.Material.SmoothPlastic)
 
-	-- F. Tongkat Kayu Petani Agung + Lentera Panen Hangat di Sayap Kanan!
+	-- === F. KEPALA AYAM PENJAGA BERBULU, PARUH MELENGKUNG, & TOPI CAPING JERAMI BERHIAS PADI & JENGGER! ===
+	addSculpt("RoosterHeadBase", Vector3.new(1.75, 1.62, 1.72), CFrame.new(0, 4.78, -0.06), featherCream, Enum.Material.SmoothPlastic)
+	-- Rumbai bulu pipi & janggut bulu khas rooster guardian
+	for cheek = -2, 2 do
+		addSculpt(
+			"CheekFeatherPlume_" .. tostring(cheek + 3),
+			Vector3.new(0.38, 0.64, 0.46),
+			CFrame.new(cheek * 0.34, 4.42, -0.78 + math.abs(cheek) * 0.14) * CFrame.Angles(math.rad(18), math.rad(cheek * -22), math.rad(cheek * 12)),
+			if math.abs(cheek) == 1 then featherGold else featherCream,
+			Enum.Material.SmoothPlastic
+		)
+	end
+	-- Paruh melengkung emas gagah & pial merah di dagu
+	addSculpt("RoosterUpperBeak", Vector3.new(0.56, 0.44, 0.96), CFrame.new(0, 4.68, -1.04) * CFrame.Angles(math.rad(-14), 0, 0), beakAmber, Enum.Material.SmoothPlastic)
+	addSculpt("RoosterLowerBeak", Vector3.new(0.42, 0.28, 0.66), CFrame.new(0, 4.46, -0.92) * CFrame.Angles(math.rad(10), 0, 0), Color3.fromRGB(222, 136, 26), Enum.Material.SmoothPlastic)
+	for _, ws in ipairs({ -0.22, 0.22 }) do
+		addSculpt("RoosterWattle", Vector3.new(0.24, 0.42, 0.24), CFrame.new(ws, 4.28, -0.94), combRed, Enum.Material.SmoothPlastic)
+		addSculpt("RoosterEye", Vector3.new(0.24, 0.28, 0.20), CFrame.new(ws * 2.4, 4.94, -0.82), Color3.fromRGB(24, 24, 28), Enum.Material.SmoothPlastic)
+		addSculpt("RoosterEyeGlint", Vector3.new(0.08, 0.08, 0.08), CFrame.new(ws * 2.4 + 0.04, 5.00, -0.90), Color3.fromRGB(255, 255, 255), Enum.Material.Neon)
+	end
+
+	-- TOPI CAPING ANYAMAN JERAMI LEBAR (3 Tingkat Kerucut Halus + 12 Rusuk Bambu + Jengger & Bulir Padi di Puncak!)
+	local hatBaseY = 5.38
+	addSculpt("CapingBrimWide", Vector3.new(4.35, 0.62, 4.35), CFrame.new(0, hatBaseY, -0.06) * CFrame.Angles(math.rad(7), 0, 0), strawMain, Enum.Material.WoodPlanks)
+	addSculpt("CapingMidCone", Vector3.new(3.15, 0.88, 3.15), CFrame.new(0, hatBaseY + 0.34, -0.02) * CFrame.Angles(math.rad(7), 0, 0), strawMain, Enum.Material.WoodPlanks)
+	addSculpt("CapingTopCrown", Vector3.new(1.85, 0.92, 1.85), CFrame.new(0, hatBaseY + 0.72, 0.02) * CFrame.Angles(math.rad(7), 0, 0), strawDark, Enum.Material.WoodPlanks)
+	-- 12 Rusuk anyaman bambu radial di permukaan topi caping
+	for r = 0, 11 do
+		local rAng = math.rad(r * 30)
+		makePart({
+			Name = "CapingWovenRib_" .. tostring(r + 1),
+			Size = Vector3.new(0.08, 0.08, 2.05),
+			CFrame = cf * CFrame.new(0, hatBaseY + 0.42, -0.04) * CFrame.Angles(math.rad(7), rAng, 0) * CFrame.Angles(math.rad(-25), 0, 0) * CFrame.new(0, 0, -1.05),
+			Color = strawDark,
+			Material = Enum.Material.Wood,
+			CanCollide = false,
+			Parent = mascot,
+		})
+	end
+	-- Jengger Merah Ayam & 3 Tangkai Bulir Padi Emas di Puncak Topi Caping (ikonik Harvest Rooster Guardian!)
+	for c = -1, 1 do
+		addSculpt(
+			"HatRoosterComb_" .. tostring(c + 2),
+			Vector3.new(0.24, 0.66 - math.abs(c) * 0.14, 0.42),
+			CFrame.new(-0.18, hatBaseY + 1.28, c * 0.28) * CFrame.Angles(math.rad(c * 14), 0, math.rad(10)),
+			combRed,
+			Enum.Material.SmoothPlastic
+		)
+	end
+	for w = 1, 3 do
+		local wOff = (w - 2) * 0.22
+		addSculpt(
+			"HatWheatStalk_" .. tostring(w),
+			Vector3.new(0.24, 1.15, 0.24),
+			CFrame.new(0.32 + wOff * 0.5, hatBaseY + 1.32, wOff * 0.4) * CFrame.Angles(math.rad(-14 + w * 8), 0, math.rad(-36 - w * 10)),
+			wheatGold,
+			Enum.Material.Grass
+		)
+	end
+
+	-- === G. TONGKAT SABIT KAYU BERLEKUK + BURUNG KECIL + LENTERA GANTUNG MENYALA DI TANGAN KIRI (-X)! ===
+	local staffX = -1.66
+	local staffZ = -1.30
+	-- Batang tongkat kayu tua 2 segmen sedikit berlekuk alami + lilitan tali
 	makePart({
-		Name = "TaniroStaff",
-		Size = Vector3.new(5.8, 0.24, 0.24),
-		CFrame = cf * CFrame.new(1.78, 2.95, -0.55) * CFrame.Angles(math.rad(8), 0, math.rad(90)),
+		Name = "ScytheStaffLower",
+		Size = Vector3.new(3.6, 0.28, 0.28),
+		CFrame = cf * CFrame.new(staffX, 1.85, staffZ) * CFrame.Angles(0, 0, math.rad(92)),
 		Color = woodStaffCol,
 		Material = Enum.Material.Wood,
 		Shape = Enum.PartType.Cylinder,
 		CanCollide = false,
 		Parent = mascot,
 	})
+	makePart({
+		Name = "ScytheStaffUpper",
+		Size = Vector3.new(3.5, 0.30, 0.30),
+		CFrame = cf * CFrame.new(staffX - 0.08, 5.15, staffZ - 0.04) * CFrame.Angles(0, 0, math.rad(88)),
+		Color = woodStaffCol,
+		Material = Enum.Material.Wood,
+		Shape = Enum.PartType.Cylinder,
+		CanCollide = false,
+		Parent = mascot,
+	})
+	-- Lilitan tali jerami di puncak tangkai sabit
+	for wIdx = 1, 3 do
+		addSculpt("StaffCordWrap", Vector3.new(0.42, 0.16, 0.42), CFrame.new(staffX - 0.10, 6.25 + wIdx * 0.14, staffZ - 0.05), ropeHemp, Enum.Material.Fabric)
+	end
+	-- Bilah Sabit Panen Melengkung Perak (3 segmen lengkung tajam ke luar!)
+	makePart({
+		Name = "ScytheBladeBase",
+		Size = Vector3.new(1.45, 0.56, 0.12),
+		CFrame = cf * CFrame.new(staffX - 0.72, 6.62, staffZ - 0.05) * CFrame.Angles(0, 0, math.rad(-14)),
+		Color = steelBlade,
+		Material = Enum.Material.Metal,
+		CanCollide = false,
+		Parent = mascot,
+	})
+	makePart({
+		Name = "ScytheBladeMid",
+		Size = Vector3.new(1.45, 0.44, 0.10),
+		CFrame = cf * CFrame.new(staffX - 1.65, 6.08, staffZ - 0.05) * CFrame.Angles(0, 0, math.rad(-52)),
+		Color = steelBlade,
+		Material = Enum.Material.Metal,
+		CanCollide = false,
+		Parent = mascot,
+	})
+	makeWedge({
+		Name = "ScytheBladeTip",
+		Size = Vector3.new(0.10, 1.05, 0.36),
+		CFrame = cf * CFrame.new(staffX - 2.18, 5.22, staffZ - 0.05) * CFrame.Angles(0, math.rad(90), math.rad(168)),
+		Color = Color3.fromRGB(226, 234, 244),
+		Material = Enum.Material.Metal,
+		CanCollide = false,
+		Parent = mascot,
+	})
+	-- Patung Burung Kecil Bertengger di Puncak Tongkat Sabit (persis Harvest Rooster Guardian!)
+	addSculpt("StaffBirdBody", Vector3.new(0.46, 0.36, 0.62), CFrame.new(staffX - 0.08, 6.96, staffZ - 0.08) * CFrame.Angles(math.rad(-16), math.rad(-18), 0), featherGold, Enum.Material.Wood)
+	addSculpt("StaffBirdHead", Vector3.new(0.32, 0.32, 0.32), CFrame.new(staffX - 0.02, 7.16, staffZ - 0.28), featherCream, Enum.Material.Wood)
+	addSculpt("StaffBirdBeak", Vector3.new(0.12, 0.10, 0.22), CFrame.new(staffX + 0.02, 7.14, staffZ - 0.46), beakAmber, Enum.Material.Wood)
+
+	-- Lentera Persegi Gantung Berbingkai Besi + Cahaya Panen Hangat di Bawah Pangkal Sabit!
+	local lanternPos = CFrame.new(staffX - 0.34, 5.42, staffZ - 0.22)
+	makePart({
+		Name = "LanternHook",
+		Size = Vector3.new(0.08, 0.48, 0.08),
+		CFrame = cf * lanternPos * CFrame.new(0, 0.68, 0),
+		Color = Color3.fromRGB(54, 56, 62),
+		Material = Enum.Material.Metal,
+		CanCollide = false,
+		Parent = mascot,
+	})
+	makePart({
+		Name = "LanternIronTop",
+		Size = Vector3.new(0.76, 0.16, 0.76),
+		CFrame = cf * lanternPos * CFrame.new(0, 0.44, 0),
+		Color = Color3.fromRGB(54, 56, 62),
+		Material = Enum.Material.Metal,
+		CanCollide = false,
+		Parent = mascot,
+	})
+	makePart({
+		Name = "LanternIronBottom",
+		Size = Vector3.new(0.72, 0.14, 0.72),
+		CFrame = cf * lanternPos * CFrame.new(0, -0.44, 0),
+		Color = Color3.fromRGB(54, 56, 62),
+		Material = Enum.Material.Metal,
+		CanCollide = false,
+		Parent = mascot,
+	})
 	local staffLantern = makePart({
 		Name = "TaniroStaffLantern",
-		Size = Vector3.new(0.68, 0.88, 0.68),
-		CFrame = cf * CFrame.new(1.78, 5.55, -1.05),
-		Color = Color3.fromRGB(255, 228, 138),
+		Size = Vector3.new(0.56, 0.78, 0.56),
+		CFrame = cf * lanternPos,
+		Color = Color3.fromRGB(255, 224, 132),
 		Material = Enum.Material.Neon,
 		CanCollide = false,
 		Parent = mascot,
 	})
 	local staffLight = Instance.new("PointLight")
-	staffLight.Color = Color3.fromRGB(255, 220, 132)
-	staffLight.Brightness = 1.25
-	staffLight.Range = 18
+	staffLight.Color = Color3.fromRGB(255, 218, 124)
+	staffLight.Brightness = 1.45
+	staffLight.Range = 22
 	staffLight.Shadows = false
 	staffLight.Parent = staffLantern
 
-	-- Animasi napas lembut menggerakkan SELURUH tubuh + kepala TANIRO secara utuh!
+	-- Animasi napas lembut menggerakkan seluruh tubuh Harvest Rooster Guardian secara utuh!
 	local baseMascotCF = mascot:GetPivot()
 	local animAccum = 0
 	RunService.Heartbeat:Connect(function(dt)
@@ -3943,7 +4250,7 @@ local function buildTaniroChickenMascot(parent: Instance, pos: Vector3, lookAtPo
 		end
 		animAccum = 0
 		if mascot.Parent then
-			local bob = math.sin(os.clock() * 2.2) * 0.11
+			local bob = math.sin(os.clock() * 2.1) * 0.09
 			mascot:PivotTo(baseMascotCF * CFrame.new(0, bob, 0))
 		end
 	end)
@@ -7767,8 +8074,14 @@ function GhibliMapBuilder.Build()
 	setupGhibliLighting()
 
 	-- Serap seluruh aset 3D Toolbox yang mungkin ditaruh lepas di Workspace ke ServerStorage/CustomAssets
-	-- supaya TIDAK ada pohon/hewan nyasar di tengah lahan & TIDAK menimbulkan tembok transparan!
 	CustomAssetService.HarvestWorkspaceAssets()
+
+	-- Muat paket aset 3D resmi @Roblox secara PARALEL sambil TerrainBuilder berjalan (overlap waktu loading -> jauh lebih cepat!)
+	local preloadDone = false
+	task.spawn(function()
+		CustomAssetService.PreloadAssets()
+		preloadDone = true
+	end)
 
 	local existing = Workspace:FindFirstChild("DesaHarmoniMap")
 	if existing then
@@ -7802,6 +8115,12 @@ function GhibliMapBuilder.Build()
 	-- 1. SMOOTH TERRAIN LUAS + RERUMPUTAN 3D + PEGUNUNGAN SEBELUM DESA + SUNGAI TINGGI
 	TerrainBuilder.Build()
 
+	-- Tunggu sebentar jika preload aset 3D masih berjalan (maks 1.5 detik sisa) agar pohon langsung memakai slot 3D tanpa membuat 30.000 part sementara!
+	local preloadWaitStart = os.clock()
+	while not preloadDone and (os.clock() - preloadWaitStart) < 1.5 do
+		task.wait(0.05)
+	end
+
 	-- 2. JALANAN LIKA-LIKU HUTAN & PEGUNUNGAN (SELATAN, TIMUR, BARAT, UTARA)
 	buildWindingForestAndMountainRoads(root)
 
@@ -7826,11 +8145,11 @@ function GhibliMapBuilder.Build()
 	boundaryFolder.Parent = root
 
 	local boundaryWalls = {
-		-- Batas luar Dunia Semi-Fantasy Desa Harmoni yang diperluas besar (3840 x 2508 stud!)
-		{ "BatasUtara", Vector3.new(0, 130, -1520), Vector3.new(3860, 340, 18) },
-		{ "BatasTimur", Vector3.new(1920, 130, -266), Vector3.new(18, 340, 2530) },
-		{ "BatasBarat", Vector3.new(-1920, 130, -266), Vector3.new(18, 340, 2530) },
-		{ "BatasSelatanHutan", Vector3.new(0, 130, 988), Vector3.new(3860, 340, 18) },
+		-- Batas luar Dunia Semi-Fantasy Desa Harmoni (2840 x 2228 stud, selaras dengan terrain -> 0% jatuh ke void!)
+		{ "BatasUtara", Vector3.new(0, 130, -1240), Vector3.new(2880, 340, 18) },
+		{ "BatasTimur", Vector3.new(1420, 130, -126), Vector3.new(18, 340, 2260) },
+		{ "BatasBarat", Vector3.new(-1420, 130, -126), Vector3.new(18, 340, 2260) },
+		{ "BatasSelatanHutan", Vector3.new(0, 130, 988), Vector3.new(2880, 340, 18) },
 		-- Batas pelindung Zona Penelitian Kampus & Jalan Pulang Panjang (Z = 1750..2235)
 		{ "BatasRisetUtara", Vector3.new(0, 80, 1750), Vector3.new(440, 220, 14) },
 		{ "BatasRisetSelatan", Vector3.new(0, 80, 2235), Vector3.new(440, 220, 14) },
@@ -8660,9 +8979,9 @@ function GhibliMapBuilder.Build()
 	-- 1. Cincin Pepohonan Rimbun Memeluk Langsung Area Sekitar Gubuk Tua (Z = 640) & Sekitar Titik Spawn Kabut (Z = 958)!
 	local hutCenter = TerrainBuilder.GetForestHutPos()
 	local hutRings = {
-		{ radius = 22.0, count = 12, baseScale = 1.55 },
-		{ radius = 35.5, count = 16, baseScale = 1.72 },
-		{ radius = 51.0, count = 20, baseScale = 1.88 },
+		{ radius = 22.0, count = 10, baseScale = 1.55 },
+		{ radius = 37.0, count = 12, baseScale = 1.72 },
+		{ radius = 54.0, count = 14, baseScale = 1.88 },
 	}
 	for rIdx, ring in ipairs(hutRings) do
 		for i = 1, ring.count do
@@ -8676,12 +8995,12 @@ function GhibliMapBuilder.Build()
 		end
 	end
 
-	-- Cincin Hutan Belantara menutup rapat area belakang & samping tempat spawn kabut (Z = 958..1035) agar tidak ada padang kosong!
+	-- Cincin Hutan Belantara menutup rapat area belakang & samping tempat spawn kabut (Z = 958..1035)
 	local wakeCenter = TerrainBuilder.GetForestWakePos()
 	local spawnForestRings = {
-		{ radius = 23.0, count = 12, baseScale = 1.62 },
-		{ radius = 38.0, count = 16, baseScale = 1.78 },
-		{ radius = 56.0, count = 20, baseScale = 1.92 },
+		{ radius = 23.0, count = 10, baseScale = 1.62 },
+		{ radius = 39.0, count = 12, baseScale = 1.78 },
+		{ radius = 58.0, count = 14, baseScale = 1.92 },
 	}
 	for rIdx, ring in ipairs(spawnForestRings) do
 		for i = 1, ring.count do
@@ -8696,8 +9015,8 @@ function GhibliMapBuilder.Build()
 	end
 
 	-- Detail lantai hutan belantara sepanjang jalur Spawn -> TANIRO -> Gubuk Tua: batang kayu tumbang berlumut, pakis hutan, & batu kali!
-	for i = 1, 22 do
-		local anchorZ = 590 + (i - 1) * 18
+	for i = 1, 14 do
+		local anchorZ = 595 + (i - 1) * 26
 		local roadCenterAtZ = TerrainBuilder.GetSouthRoadX(anchorZ)
 		local sideSign = if i % 2 == 0 then 1 else -1
 		local lx = roadCenterAtZ + sideSign * (17.5 + (i % 4) * 6.5)
@@ -8738,64 +9057,64 @@ function GhibliMapBuilder.Build()
 		end
 	end
 
-	-- 2. Hutan Belantara Super Lebat Merata Menyelimuti Seluruh Lembah Selatan & Bukit Kiri-Kanan (Z = 425..1045, X = -420..+440)!
+	-- 2. Hutan Belantara Rimbun & Ringan (FPS Tinggi!) Menyelimuti Koridor Lembah Selatan (Z = 430..1030)
 	local fSeed = 0
-	for gz = 426, 1042, 22 do
-		for gx = -410, 430, 23 do
+	for gz = 432, 1028, 36 do
+		for gx = -245, 265, 38 do
 			fSeed += 1
-			local jx = gx + math.sin(fSeed * 1.91) * 7.5
-			local jz = gz + math.cos(fSeed * 2.37) * 7.5
+			local jx = gx + math.sin(fSeed * 1.91) * 9.5
+			local jz = gz + math.cos(fSeed * 2.37) * 9.5
 			if isClearForTree(jx, jz) then
 				local gy = TerrainBuilder.GetGroundY(jx, jz)
-				if gy <= 84 then
+				if gy <= 78 then
 					local style = if (fSeed % 3 == 0) then "Oak" else "Pine"
-					local sc = 1.46 + (fSeed % 6) * 0.11
+					local sc = 1.48 + (fSeed % 5) * 0.11
 					buildRealisticTree(woodlandFolder, Vector3.new(jx, 0, jz), sc, style)
 				end
 			end
 		end
 	end
 
-	-- 3. Hutan Rimbun Lembah Utara Sungai (Z = 136..348) & Sabuk Hutan Dunia Luas yang Diperluas (X hingga ±1550, Z hingga -1350)!
-	for gz = 136, 348, 25 do
-		for gx = -340, 360, 26 do
+	-- 3. Hutan Rimbun Lembah Utara Sungai (Z = 140..348) & Sabuk Hutan Cakrawala (Dioptimalkan agar 60 FPS tanpa lag!)
+	for gz = 142, 346, 42 do
+		for gx = -250, 270, 44 do
 			fSeed += 1
-			local jx = gx + math.cos(fSeed * 1.73) * 8.0
-			local jz = gz + math.sin(fSeed * 2.19) * 8.0
+			local jx = gx + math.cos(fSeed * 1.73) * 9.0
+			local jz = gz + math.sin(fSeed * 2.19) * 9.0
 			if isClearForTree(jx, jz) then
 				local gy = TerrainBuilder.GetGroundY(jx, jz)
-				if gy <= 58 then
+				if gy <= 56 then
 					local style = if (fSeed % 3 == 0) then "Pine" else "Oak"
-					local sc = 1.40 + (fSeed % 5) * 0.11
+					local sc = 1.42 + (fSeed % 5) * 0.11
 					buildRealisticTree(woodlandFolder, Vector3.new(jx, 0, jz), sc, style)
 				end
 			end
 		end
 	end
-	for gz = -1260, 920, 78 do
+	for gz = -960, 860, 155 do
 		for _, sideSign in ipairs({ -1, 1 }) do
-			for ring = 0, 5 do
+			for ring = 0, 2 do
 				fSeed += 1
-				local ox = sideSign * (360 + ring * 210) + math.sin(fSeed * 2.1) * 26
-				local oz = gz + math.cos(fSeed * 1.7) * 26
+				local ox = sideSign * (340 + ring * 260) + math.sin(fSeed * 2.1) * 28
+				local oz = gz + math.cos(fSeed * 1.7) * 28
 				if isClearForTree(ox, oz) then
 					local gy = TerrainBuilder.GetGroundY(ox, oz)
-					if gy <= 92 then
-						buildRealisticTree(woodlandFolder, Vector3.new(ox, 0, oz), 1.68 + (fSeed % 4) * 0.14, if fSeed % 2 == 0 then "Pine" else "Oak")
+					if gy <= 88 then
+						buildRealisticTree(woodlandFolder, Vector3.new(ox, 0, oz), 1.72 + (fSeed % 4) * 0.14, if fSeed % 2 == 0 then "Pine" else "Oak")
 					end
 				end
 			end
 		end
 	end
-	for gx = -1100, 1100, 82 do
-		for ring = 0, 3 do
+	for gx = -880, 880, 160 do
+		for ring = 0, 1 do
 			fSeed += 1
 			local ox = gx + math.sin(fSeed * 1.5) * 24
-			local oz = -380 - ring * 235 + math.cos(fSeed * 2.2) * 24
+			local oz = -390 - ring * 260 + math.cos(fSeed * 2.2) * 24
 			if isClearForTree(ox, oz) then
 				local gy = TerrainBuilder.GetGroundY(ox, oz)
-				if gy <= 92 then
-					buildRealisticTree(woodlandFolder, Vector3.new(ox, 0, oz), 1.62 + (fSeed % 4) * 0.14, if fSeed % 2 == 0 then "Pine" else "Oak")
+				if gy <= 88 then
+					buildRealisticTree(woodlandFolder, Vector3.new(ox, 0, oz), 1.66 + (fSeed % 4) * 0.14, if fSeed % 2 == 0 then "Pine" else "Oak")
 				end
 			end
 		end
@@ -8862,7 +9181,10 @@ function GhibliMapBuilder.Build()
 	-- 10. DETAIL PEDESAAN ASLI (Kincir Air DI DALAM AIR, Rerumputan Desa, Pos Ronda, Sumur, Orang-orangan Sawah)
 	VillageDetailBuilder.Build(root)
 
-	CustomAssetService.Apply(root)
+	-- Pasang seluruh pohon & prop 3D secara asinkron bertahap (prioritas Zona Spawn Z > 1500 duluan!) agar server TIDAK PERNAH hang saat masuk game!
+	task.spawn(function()
+		CustomAssetService.Apply(root)
+	end)
 end
 
 local lastLanternsEnabled: boolean? = nil
@@ -9579,9 +9901,9 @@ local Workspace = game:GetService("Workspace")
 
 local TerrainBuilder = {}
 
-local MAP_HALF_X = 2200
-local MAP_Z_MIN = -1760
-local MAP_Z_MAX = 2480
+local MAP_HALF_X = 1500
+local MAP_Z_MIN = -1320
+local MAP_Z_MAX = 2320
 
 local function safe(label: string, fn: () -> ())
 	local ok, err = pcall(fn)
@@ -9707,8 +10029,8 @@ function TerrainBuilder.Build()
 		terrain.Decoration = true
 	end)
 
-	-- 1. LAPISAN TANAH DATAR SUPER LUAS (4400 x 4240 stud, top permukaan voxel pas di Y = 0.0 -> anti tenggelam!)
-	local chunkDepth = 360
+	-- 1. LAPISAN TANAH DATAR LUAS & RINGAN (3000 x 3640 stud, top permukaan voxel pas di Y = 0.0 -> anti tenggelam & 60 FPS!)
+	local chunkDepth = 520
 	local zCursor = MAP_Z_MIN
 	while zCursor < MAP_Z_MAX do
 		local nextZ = math.min(MAP_Z_MAX, zCursor + chunkDepth)
@@ -9723,8 +10045,7 @@ function TerrainBuilder.Build()
 		task.wait()
 	end
 
-	-- 2. PEGUNUNGAN MEGAH MENGAPIT LEMBAH HUTAN BELANTARA (Z = 520..1080) & CAKRAWALA DUNIA LUAS
-	-- Diletakkan agak lebar dari koridor lembah (X <= -240 & X >= +265) agar lembah Hutan Belantara luas & rata untuk ratusan pepohonan!
+	-- 2. PEGUNUNGAN MEGAH MENGAPIT LEMBAH HUTAN BELANTARA (Z = 520..1080) & PENUTUP DUA ALAM
 	local entryMountainSpecs = {
 		-- Sisi Barat lembah hutan belantara
 		{ -265, 540, 126, 1.05 },
@@ -9742,26 +10063,14 @@ function TerrainBuilder.Build()
 		{ 275, 1020, 118, 1.0 },
 		{ 540, 640, 198, 1.2 },
 		{ 575, 880, 192, 1.18 },
-		-- Barisan pegunungan penutup antara Dunia Semi-Fantasy (Z <= 990) & Dunia Kampus (Z >= 1835) agar terpisah total!
+		-- Barisan pegunungan penutup antara Dunia Semi-Fantasy (Z <= 990) & Dunia Kampus (Z >= 1750) agar terpisah total!
 		{ 0, 1430, 245, 1.28 },
 		{ -245, 1440, 230, 1.22 },
 		{ 245, 1440, 230, 1.22 },
 		{ -480, 1450, 220, 1.18 },
 		{ 480, 1450, 220, 1.18 },
-		-- Pegunungan cakrawala luar untuk peta raksasa yang diperluas!
-		{ -1680, -560, 310, 1.28 },
-		{ -1740, 280, 320, 1.28 },
-		{ -1660, 960, 295, 1.25 },
-		{ 1680, -520, 310, 1.28 },
-		{ 1740, 300, 320, 1.28 },
-		{ 1660, 960, 295, 1.25 },
-		{ 0, -1520, 330, 1.3 },
-		{ -680, -1480, 290, 1.24 },
-		{ 680, -1480, 290, 1.24 },
-		{ -1280, -1360, 280, 1.22 },
-		{ 1280, -1360, 280, 1.22 },
 	}
-	for _, m in ipairs(entryMountainSpecs) do
+	for mIdx, m in ipairs(entryMountainSpecs) do
 		local x, z, rad, heightMult = m[1], m[2], m[3], m[4]
 		safe("EntryMountain", function()
 			-- Kaki gunung berumput & hutan
@@ -9771,7 +10080,9 @@ function TerrainBuilder.Build()
 			-- Puncak batu slate tinggi
 			terrain:FillBall(Vector3.new(x, rad * 0.36 * heightMult, z), rad * 0.56, Enum.Material.Slate)
 		end)
-		task.wait()
+		if mIdx % 5 == 0 then
+			task.wait()
+		end
 	end
 
 	-- 3. PERBUKITAN HIJAU MELENGKUNG DI SEKELILING DESA & HUTAN LUAR
@@ -9816,14 +10127,16 @@ function TerrainBuilder.Build()
 		{ -780, 1520, 230 },
 		{ 780, 1520, 230 },
 	}
-	for _, m in ipairs(horizonMountains) do
+	for mIdx, m in ipairs(horizonMountains) do
 		safe("HorizonMountain", function()
 			local skirt = m[3] * 1.25
 			terrain:FillBall(Vector3.new(m[1], -skirt * 0.78, m[2]), skirt, Enum.Material.Grass)
 			terrain:FillBall(Vector3.new(m[1], -m[3] * 0.36, m[2]), m[3], Enum.Material.Rock)
 			terrain:FillBall(Vector3.new(m[1], m[3] * 0.30, m[2]), m[3] * 0.52, Enum.Material.Slate)
 		end)
-		task.wait()
+		if mIdx % 4 == 0 then
+			task.wait()
+		end
 	end
 
 	-- 5. SUNGAI AIR ASLI (Sungai Selatan & Sungai Barat — permukaan air tinggi di Y = -1.8 agar Kincir Air berputar di air!)
@@ -10836,7 +11149,7 @@ local playerBikes: { [number]: BikeEntry } = {}
 local vehiclesFolder: Folder? = nil
 local speedRemote: RemoteEvent? = nil
 
-local RIDE_HEIGHT = 1.32 -- Radius roda 1.25 + 0.07 stud -> kedua ban sepeda menapak jelas di atas permukaan tanah!
+local RIDE_HEIGHT = 1.42 -- Radius roda 1.25 + 0.17 stud -> kedua ban sepeda menapak jelas di atas jalan & papan jembatan!
 local MAX_FORWARD_SPEED = 48
 local MAX_REVERSE_SPEED = 14
 local ACCEL_RATE = 46
@@ -10886,16 +11199,19 @@ local function makePart(chassis: Part, parent: Instance, props: {
 end
 
 -- Raycast permukaan padat (tanah, jalan, jembatan) sambil mengabaikan kendaraan, karakter, & dekorasi non-collide
+-- PENTING: Masukkan part non-collide (mis. DeckPlankRib jembatan) ke daftar Exclude tanpa menggeser origin ke bawah,
+-- sehingga raycast TIDAK PERNAH menembus papan jembatan (ArchDeck) di bawahnya!
 local function raycastGround(x: number, yStart: number, z: number, ignoreInstances: { Instance }): (boolean, number, boolean)
+	local excludeList: { Instance } = table.clone(ignoreInstances)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = ignoreInstances
+	params.FilterDescendantsInstances = excludeList
 	params.IgnoreWater = false
 
 	local origin = Vector3.new(x, yStart, z)
 	local dir = Vector3.new(0, -260, 0)
 
-	for _ = 1, 6 do
+	for _ = 1, 10 do
 		local res = Workspace:Raycast(origin, dir, params)
 		if not res then
 			return false, 0, false
@@ -10907,8 +11223,9 @@ local function raycastGround(x: number, yStart: number, z: number, ignoreInstanc
 		if hit:IsA("Terrain") or (hit:IsA("BasePart") and hit.CanCollide) then
 			return true, res.Position.Y, false
 		end
-		-- Lewati part CanCollide = false (daun, bunga, rumput hias, aura)
-		origin = res.Position - Vector3.new(0, 0.15, 0)
+		-- Tambahkan part non-collide (DeckPlankRib, daun, bunga, aura) ke daftar Exclude dan tembak ulang dari origin yang sama!
+		table.insert(excludeList, hit)
+		params.FilterDescendantsInstances = excludeList
 	end
 	return false, 0, false
 end
@@ -10926,11 +11243,21 @@ local function raycastObstacleForward(origin: Vector3, dirUnit: Vector3, dist: n
 	local hit = res.Instance
 	if hit:IsA("Terrain") then
 		-- Hanya anggap hambatan bila tebing batu curam (normal hampir horizontal!)
-		return res.Normal.Y < 0.42
+		return res.Normal.Y < 0.40
 	end
 	if hit:IsA("BasePart") and hit.CanCollide then
-		-- Abaikan permukaan miring rendah / tangga / tepian jalan
-		if res.Normal.Y > 0.48 then
+		-- Abaikan permukaan miring rendah / tanjakan jembatan / jalan paping agar sepeda mulus naik jembatan!
+		if res.Normal.Y > 0.30 then
+			return false
+		end
+		local lowName = string.lower(hit.Name)
+		if
+			string.find(lowName, "ramp", 1, true)
+			or string.find(lowName, "archdeck", 1, true)
+			or string.find(lowName, "bridge", 1, true)
+			or string.find(lowName, "road", 1, true)
+			or string.find(lowName, "paving", 1, true)
+		then
 			return false
 		end
 		return true
@@ -11322,6 +11649,20 @@ function VehicleService.SummonMotorForPlayer(player: Player)
 		return
 	end
 
+	-- Sepeda hanya tersedia di kawasan Pedesaan Desa Harmoni (bukan di Gubuk Hutan / Zona Penelitian!)
+	if hrp.Position.Z > 180 then
+		local remotes = game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
+		local notify = if remotes then remotes:FindFirstChild("NotifyPlayer") else nil
+		if notify and notify:IsA("RemoteEvent") then
+			notify:FireClient(player, {
+				Title = "Sepeda Hanya di Pedesaan",
+				Body = "Sepeda desa hanya tersedia untuk berkeliling di kawasan Pedesaan Desa Harmoni.",
+				Kind = "Info",
+			})
+		end
+		return
+	end
+
 	local targetXZ = (hrp.CFrame * CFrame.new(5.0, 0, -3.5)).Position
 	local _, yaw, _ = hrp.CFrame:ToOrientation()
 	local ignore: { Instance } = { char }
@@ -11359,32 +11700,23 @@ function VehicleService.Init(remotes: Folder)
 		speedRemote = sr
 	end
 
-	-- 1. Sepeda Desa Utama terparkir di samping Gubuk Tua di pedalaman hutan (titipan TANIRO!)
-	local forestHutPos = TerrainBuilder.GetForestHutPos()
-	VehicleService.SpawnBicycle(
-		"Sepeda_Gubuk",
-		Vector3.new(forestHutPos.X - 15, 0, forestHutPos.Z - 9),
-		0,
-		Color3.fromRGB(64, 126, 88),
-		"Sepeda Kayu TANIRO"
-	)
-
-	-- 2. Sepeda kedua di tepi Kebun Utama
+	-- Sepeda HANYA tersedia di kawasan Pedesaan Desa Harmoni (dihapus dari Gubuk Hutan & Zona Penelitian!)
+	-- 1. Sepeda Desa di tepi Kebun Utama Pedesaan
 	VehicleService.SpawnBicycle(
 		"Sepeda_Kebun",
 		Vector3.new(-10, 0, 48),
 		0,
 		Color3.fromRGB(184, 78, 64),
-		"Sepeda Kebun"
+		"Sepeda Kebun Desa"
 	)
 
-	-- 3. Sepeda ketiga di Kebun Riset Fakultas (zona terpisah Z = 2050)
+	-- 2. Sepeda Klasik di tepi Alun-alun / Pedesaan Desa Harmoni
 	VehicleService.SpawnBicycle(
-		"Sepeda_Penelitian",
-		Vector3.new(-14, 0, 2050),
-		0,
-		Color3.fromRGB(72, 118, 158),
-		"Sepeda Kampus"
+		"Sepeda_Desa",
+		Vector3.new(24, 0, -24),
+		math.rad(90),
+		Color3.fromRGB(64, 126, 88),
+		"Sepeda Pedesaan"
 	)
 
 	-- Pastikan ulang posisi seluruh sepeda parkir tepat di permukaan Terrain setelah dunia termuat penuh!
@@ -11498,17 +11830,19 @@ function VehicleService.Init(remotes: Folder)
 				end
 			end
 
-			-- Raycast dua roda (depan & belakang) untuk menapak pas di tanah/jembatan/bukit!
+			-- Raycast 3 titik (roda depan, tengah rangka, & roda belakang) agar tidak pernah tenggelam di puncak lengkung jembatan!
 			local frontPosX = nextX + lookVec.X * 2.0
 			local frontPosZ = nextZ + lookVec.Z * 2.0
 			local rearPosX = nextX - lookVec.X * 2.0
 			local rearPosZ = nextZ - lookVec.Z * 2.0
 
-			local fHit, fY, fWater = raycastGround(frontPosX, curPos.Y + 12, frontPosZ, ignore)
-			local rHit, rY, rWater = raycastGround(rearPosX, curPos.Y + 12, rearPosZ, ignore)
+			local castY = math.max(curPos.Y + 14, 18)
+			local fHit, fY, fWater = raycastGround(frontPosX, castY, frontPosZ, ignore)
+			local mHit, mY, mWater = raycastGround(nextX, castY, nextZ, ignore)
+			local rHit, rY, rWater = raycastGround(rearPosX, castY, rearPosZ, ignore)
 
 			-- Cegah sepeda nyemplung ke air sungai dalam (harus lewat jembatan!)
-			if fWater or rWater then
+			if fWater or mWater or rWater then
 				v.CurrentSpeed = 0
 				nextX = curPos.X
 				nextZ = curPos.Z
@@ -11517,7 +11851,12 @@ function VehicleService.Init(remotes: Folder)
 				local targetPitch = 0
 				if fHit and rHit then
 					groundY = (fY + rY) * 0.5
+					if mHit then
+						groundY = math.max(groundY, mY)
+					end
 					targetPitch = math.clamp(math.atan2(fY - rY, 4.0), -0.35, 0.35)
+				elseif mHit then
+					groundY = mY
 				elseif fHit then
 					groundY = fY
 				elseif rHit then
@@ -11527,11 +11866,13 @@ function VehicleService.Init(remotes: Folder)
 				groundY = math.max(groundY, -0.5)
 
 				local targetRoll = math.clamp(-steer * (math.abs(v.CurrentSpeed) / MAX_FORWARD_SPEED) * 0.16, -0.16, 0.16)
-				v.CurrentPitch += (targetPitch - v.CurrentPitch) * math.min(1, clampedDt * 12)
+				v.CurrentPitch += (targetPitch - v.CurrentPitch) * math.min(1, clampedDt * 14)
 				v.CurrentRoll += (targetRoll - v.CurrentRoll) * math.min(1, clampedDt * 10)
 
 				local targetY = groundY + RIDE_HEIGHT
-				local smoothY = curPos.Y + (targetY - curPos.Y) * math.min(1, clampedDt * 18)
+				-- Saat menanjak jembatan, naikkan posisi sepeda jauh lebih cepat agar ban 0% menembus papan dek!
+				local yLerpRate = if targetY > curPos.Y then 34 else 20
+				local smoothY = curPos.Y + (targetY - curPos.Y) * math.min(1, clampedDt * yLerpRate)
 
 				local nextCF = CFrame.new(nextX, smoothY, nextZ)
 					* CFrame.Angles(0, v.CurrentYaw, 0)
@@ -13048,17 +13389,27 @@ for _, npcInfo in ipairs(prompts.DialogNPCs) do
 	end)
 end
 
--- Pastikan WalkSpeed open world aktif & sarung tangan terpasang ulang tiap karakter spawn
-Players.PlayerAdded:Connect(function(player)
-	player.CharacterAdded:Connect(function()
-		task.wait(0.25)
+-- Pastikan WalkSpeed open world aktif, posisi spawn selalu aman di Kebun Riset, & sarung tangan terpasang ulang tiap karakter spawn
+local function bindPlayerCharacter(player: Player)
+	player.CharacterAdded:Connect(function(char)
+		task.wait(0.2)
 		EnergyService.ApplyDefaultSpeed(player)
 		local profile = DataService.Get(player)
 		if profile and profile.HasGloves then
 			ToolVisualService.ApplyGloves(player)
 		end
+		-- Pastikan karakter tidak pernah nyasar di (0,0,0) saat spawn pertama kali
+		local hrp = char:FindFirstChild("HumanoidRootPart")
+		if hrp and hrp:IsA("BasePart") and hrp.Position.Magnitude < 25 then
+			char:PivotTo(CFrame.lookAt(Vector3.new(0, 3.6, 2112), Vector3.new(0, 3.6, 2065)))
+		end
 	end)
-end)
+end
+
+Players.PlayerAdded:Connect(bindPlayerCharacter)
+for _, existingPlr in ipairs(Players:GetPlayers()) do
+	bindPlayerCharacter(existingPlr)
+end
 
 -- 5. Sinkronisasi aman begitu client selesai memuat MainClient (anti race-condition)
 local requestSyncRemote = remotes:WaitForChild("RequestInitialSync") :: RemoteEvent
@@ -16788,7 +17139,53 @@ return WeatherVFXController
 -- StarterPlayerScripts/MainClient.client.luau
 -- Entry point client game "Desa Harmoni" (PKM Roblox Ghibli Farming).
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+
+local localPlayer = Players.LocalPlayer
+
+-- Layar muat ringan seketika saat masuk game (mencegah tampilan stuck di rumput kosong sambil map disiapkan!)
+local bootGui: ScreenGui? = nil
+local bootFrame: Frame? = nil
+if not ReplicatedStorage:GetAttribute("MapReady") then
+	local pg = localPlayer:WaitForChild("PlayerGui")
+	local sg = Instance.new("ScreenGui")
+	sg.Name = "DesaHarmoniBootLoader"
+	sg.IgnoreGuiInset = true
+	sg.ResetOnSpawn = false
+	sg.DisplayOrder = 120
+	sg.Parent = pg
+
+	local bg = Instance.new("Frame")
+	bg.Size = UDim2.fromScale(1, 1)
+	bg.BackgroundColor3 = Color3.fromRGB(20, 28, 26)
+	bg.BorderSizePixel = 0
+	bg.Parent = sg
+
+	local title = Instance.new("TextLabel")
+	title.Size = UDim2.new(1, -40, 0, 44)
+	title.Position = UDim2.new(0, 20, 0.44, 0)
+	title.BackgroundTransparency = 1
+	title.Font = Enum.Font.Fondamento
+	title.TextSize = 36
+	title.TextColor3 = Color3.fromRGB(246, 236, 208)
+	title.Text = "Desa Harmoni"
+	title.Parent = bg
+
+	local sub = Instance.new("TextLabel")
+	sub.Size = UDim2.new(1, -40, 0, 28)
+	sub.Position = UDim2.new(0, 20, 0.52, 0)
+	sub.BackgroundTransparency = 1
+	sub.Font = Enum.Font.GothamMedium
+	sub.TextSize = 15
+	sub.TextColor3 = Color3.fromRGB(192, 214, 198)
+	sub.Text = "Menyiapkan Kebun Riset & Lembah Desa..."
+	sub.Parent = bg
+
+	bootGui = sg
+	bootFrame = bg
+end
 
 local Controllers = script.Parent:WaitForChild("Controllers")
 local UIController = require(Controllers:WaitForChild("UIController"))
@@ -16894,6 +17291,30 @@ while not ReplicatedStorage:GetAttribute("MapReady") do
 	ReplicatedStorage:GetAttributeChangedSignal("MapReady"):Wait()
 end
 requestSyncRemote:FireServer()
+
+-- Tunggu karakter selesai spawn sebelum menutup layar muat agar kamera langsung berada di karakter (0% stuck di rumput!)
+if bootGui and bootFrame then
+	task.spawn(function()
+		local waitStart = os.clock()
+		while (not localPlayer.Character or not localPlayer.Character:FindFirstChild("HumanoidRootPart")) and (os.clock() - waitStart) < 5.0 do
+			task.wait(0.08)
+		end
+		task.wait(0.2)
+		if bootFrame and bootFrame.Parent then
+			for _, desc in ipairs(bootFrame:GetDescendants()) do
+				if desc:IsA("TextLabel") then
+					TweenService:Create(desc, TweenInfo.new(0.35), { TextTransparency = 1 }):Play()
+				end
+			end
+			local tw = TweenService:Create(bootFrame, TweenInfo.new(0.4), { BackgroundTransparency = 1 })
+			tw:Play()
+			tw.Completed:Wait()
+		end
+		if bootGui and bootGui.Parent then
+			bootGui:Destroy()
+		end
+	end)
+end
 ]]></ProtectedString>
         </Properties>
       </Item>

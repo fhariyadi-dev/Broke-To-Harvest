@@ -277,17 +277,27 @@ for _, npcInfo in ipairs(prompts.DialogNPCs) do
 	end)
 end
 
--- Pastikan WalkSpeed open world aktif & sarung tangan terpasang ulang tiap karakter spawn
-Players.PlayerAdded:Connect(function(player)
-	player.CharacterAdded:Connect(function()
-		task.wait(0.25)
+-- Pastikan WalkSpeed open world aktif, posisi spawn selalu aman di Kebun Riset, & sarung tangan terpasang ulang tiap karakter spawn
+local function bindPlayerCharacter(player: Player)
+	player.CharacterAdded:Connect(function(char)
+		task.wait(0.2)
 		EnergyService.ApplyDefaultSpeed(player)
 		local profile = DataService.Get(player)
 		if profile and profile.HasGloves then
 			ToolVisualService.ApplyGloves(player)
 		end
+		-- Pastikan karakter tidak pernah nyasar di (0,0,0) saat spawn pertama kali
+		local hrp = char:FindFirstChild("HumanoidRootPart")
+		if hrp and hrp:IsA("BasePart") and hrp.Position.Magnitude < 25 then
+			char:PivotTo(CFrame.lookAt(Vector3.new(0, 3.6, 2112), Vector3.new(0, 3.6, 2065)))
+		end
 	end)
-end)
+end
+
+Players.PlayerAdded:Connect(bindPlayerCharacter)
+for _, existingPlr in ipairs(Players:GetPlayers()) do
+	bindPlayerCharacter(existingPlr)
+end
 
 -- 5. Sinkronisasi aman begitu client selesai memuat MainClient (anti race-condition)
 local requestSyncRemote = remotes:WaitForChild("RequestInitialSync") :: RemoteEvent

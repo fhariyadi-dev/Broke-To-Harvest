@@ -2,7 +2,53 @@
 -- StarterPlayerScripts/MainClient.client.luau
 -- Entry point client game "Desa Harmoni" (PKM Roblox Ghibli Farming).
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+
+local localPlayer = Players.LocalPlayer
+
+-- Layar muat ringan seketika saat masuk game (mencegah tampilan stuck di rumput kosong sambil map disiapkan!)
+local bootGui: ScreenGui? = nil
+local bootFrame: Frame? = nil
+if not ReplicatedStorage:GetAttribute("MapReady") then
+	local pg = localPlayer:WaitForChild("PlayerGui")
+	local sg = Instance.new("ScreenGui")
+	sg.Name = "DesaHarmoniBootLoader"
+	sg.IgnoreGuiInset = true
+	sg.ResetOnSpawn = false
+	sg.DisplayOrder = 120
+	sg.Parent = pg
+
+	local bg = Instance.new("Frame")
+	bg.Size = UDim2.fromScale(1, 1)
+	bg.BackgroundColor3 = Color3.fromRGB(20, 28, 26)
+	bg.BorderSizePixel = 0
+	bg.Parent = sg
+
+	local title = Instance.new("TextLabel")
+	title.Size = UDim2.new(1, -40, 0, 44)
+	title.Position = UDim2.new(0, 20, 0.44, 0)
+	title.BackgroundTransparency = 1
+	title.Font = Enum.Font.Fondamento
+	title.TextSize = 36
+	title.TextColor3 = Color3.fromRGB(246, 236, 208)
+	title.Text = "Desa Harmoni"
+	title.Parent = bg
+
+	local sub = Instance.new("TextLabel")
+	sub.Size = UDim2.new(1, -40, 0, 28)
+	sub.Position = UDim2.new(0, 20, 0.52, 0)
+	sub.BackgroundTransparency = 1
+	sub.Font = Enum.Font.GothamMedium
+	sub.TextSize = 15
+	sub.TextColor3 = Color3.fromRGB(192, 214, 198)
+	sub.Text = "Menyiapkan Kebun Riset & Lembah Desa..."
+	sub.Parent = bg
+
+	bootGui = sg
+	bootFrame = bg
+end
 
 local Controllers = script.Parent:WaitForChild("Controllers")
 local UIController = require(Controllers:WaitForChild("UIController"))
@@ -108,3 +154,27 @@ while not ReplicatedStorage:GetAttribute("MapReady") do
 	ReplicatedStorage:GetAttributeChangedSignal("MapReady"):Wait()
 end
 requestSyncRemote:FireServer()
+
+-- Tunggu karakter selesai spawn sebelum menutup layar muat agar kamera langsung berada di karakter (0% stuck di rumput!)
+if bootGui and bootFrame then
+	task.spawn(function()
+		local waitStart = os.clock()
+		while (not localPlayer.Character or not localPlayer.Character:FindFirstChild("HumanoidRootPart")) and (os.clock() - waitStart) < 5.0 do
+			task.wait(0.08)
+		end
+		task.wait(0.2)
+		if bootFrame and bootFrame.Parent then
+			for _, desc in ipairs(bootFrame:GetDescendants()) do
+				if desc:IsA("TextLabel") then
+					TweenService:Create(desc, TweenInfo.new(0.35), { TextTransparency = 1 }):Play()
+				end
+			end
+			local tw = TweenService:Create(bootFrame, TweenInfo.new(0.4), { BackgroundTransparency = 1 })
+			tw:Play()
+			tw.Completed:Wait()
+		end
+		if bootGui and bootGui.Parent then
+			bootGui:Destroy()
+		end
+	end)
+end

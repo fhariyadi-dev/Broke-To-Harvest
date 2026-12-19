@@ -11,9 +11,9 @@ local Workspace = game:GetService("Workspace")
 
 local TerrainBuilder = {}
 
-local MAP_HALF_X = 2200
-local MAP_Z_MIN = -1760
-local MAP_Z_MAX = 2480
+local MAP_HALF_X = 1500
+local MAP_Z_MIN = -1320
+local MAP_Z_MAX = 2320
 
 local function safe(label: string, fn: () -> ())
 	local ok, err = pcall(fn)
@@ -139,8 +139,8 @@ function TerrainBuilder.Build()
 		terrain.Decoration = true
 	end)
 
-	-- 1. LAPISAN TANAH DATAR SUPER LUAS (4400 x 4240 stud, top permukaan voxel pas di Y = 0.0 -> anti tenggelam!)
-	local chunkDepth = 360
+	-- 1. LAPISAN TANAH DATAR LUAS & RINGAN (3000 x 3640 stud, top permukaan voxel pas di Y = 0.0 -> anti tenggelam & 60 FPS!)
+	local chunkDepth = 520
 	local zCursor = MAP_Z_MIN
 	while zCursor < MAP_Z_MAX do
 		local nextZ = math.min(MAP_Z_MAX, zCursor + chunkDepth)
@@ -155,8 +155,7 @@ function TerrainBuilder.Build()
 		task.wait()
 	end
 
-	-- 2. PEGUNUNGAN MEGAH MENGAPIT LEMBAH HUTAN BELANTARA (Z = 520..1080) & CAKRAWALA DUNIA LUAS
-	-- Diletakkan agak lebar dari koridor lembah (X <= -240 & X >= +265) agar lembah Hutan Belantara luas & rata untuk ratusan pepohonan!
+	-- 2. PEGUNUNGAN MEGAH MENGAPIT LEMBAH HUTAN BELANTARA (Z = 520..1080) & PENUTUP DUA ALAM
 	local entryMountainSpecs = {
 		-- Sisi Barat lembah hutan belantara
 		{ -265, 540, 126, 1.05 },
@@ -174,26 +173,14 @@ function TerrainBuilder.Build()
 		{ 275, 1020, 118, 1.0 },
 		{ 540, 640, 198, 1.2 },
 		{ 575, 880, 192, 1.18 },
-		-- Barisan pegunungan penutup antara Dunia Semi-Fantasy (Z <= 990) & Dunia Kampus (Z >= 1835) agar terpisah total!
+		-- Barisan pegunungan penutup antara Dunia Semi-Fantasy (Z <= 990) & Dunia Kampus (Z >= 1750) agar terpisah total!
 		{ 0, 1430, 245, 1.28 },
 		{ -245, 1440, 230, 1.22 },
 		{ 245, 1440, 230, 1.22 },
 		{ -480, 1450, 220, 1.18 },
 		{ 480, 1450, 220, 1.18 },
-		-- Pegunungan cakrawala luar untuk peta raksasa yang diperluas!
-		{ -1680, -560, 310, 1.28 },
-		{ -1740, 280, 320, 1.28 },
-		{ -1660, 960, 295, 1.25 },
-		{ 1680, -520, 310, 1.28 },
-		{ 1740, 300, 320, 1.28 },
-		{ 1660, 960, 295, 1.25 },
-		{ 0, -1520, 330, 1.3 },
-		{ -680, -1480, 290, 1.24 },
-		{ 680, -1480, 290, 1.24 },
-		{ -1280, -1360, 280, 1.22 },
-		{ 1280, -1360, 280, 1.22 },
 	}
-	for _, m in ipairs(entryMountainSpecs) do
+	for mIdx, m in ipairs(entryMountainSpecs) do
 		local x, z, rad, heightMult = m[1], m[2], m[3], m[4]
 		safe("EntryMountain", function()
 			-- Kaki gunung berumput & hutan
@@ -203,7 +190,9 @@ function TerrainBuilder.Build()
 			-- Puncak batu slate tinggi
 			terrain:FillBall(Vector3.new(x, rad * 0.36 * heightMult, z), rad * 0.56, Enum.Material.Slate)
 		end)
-		task.wait()
+		if mIdx % 5 == 0 then
+			task.wait()
+		end
 	end
 
 	-- 3. PERBUKITAN HIJAU MELENGKUNG DI SEKELILING DESA & HUTAN LUAR
@@ -248,14 +237,16 @@ function TerrainBuilder.Build()
 		{ -780, 1520, 230 },
 		{ 780, 1520, 230 },
 	}
-	for _, m in ipairs(horizonMountains) do
+	for mIdx, m in ipairs(horizonMountains) do
 		safe("HorizonMountain", function()
 			local skirt = m[3] * 1.25
 			terrain:FillBall(Vector3.new(m[1], -skirt * 0.78, m[2]), skirt, Enum.Material.Grass)
 			terrain:FillBall(Vector3.new(m[1], -m[3] * 0.36, m[2]), m[3], Enum.Material.Rock)
 			terrain:FillBall(Vector3.new(m[1], m[3] * 0.30, m[2]), m[3] * 0.52, Enum.Material.Slate)
 		end)
-		task.wait()
+		if mIdx % 4 == 0 then
+			task.wait()
+		end
 	end
 
 	-- 5. SUNGAI AIR ASLI (Sungai Selatan & Sungai Barat — permukaan air tinggi di Y = -1.8 agar Kincir Air berputar di air!)

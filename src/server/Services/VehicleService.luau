@@ -37,7 +37,7 @@ local playerBikes: { [number]: BikeEntry } = {}
 local vehiclesFolder: Folder? = nil
 local speedRemote: RemoteEvent? = nil
 
-local RIDE_HEIGHT = 1.32 -- Radius roda 1.25 + 0.07 stud -> kedua ban sepeda menapak jelas di atas permukaan tanah!
+local RIDE_HEIGHT = 1.42 -- Radius roda 1.25 + 0.17 stud -> kedua ban sepeda menapak jelas di atas jalan & papan jembatan!
 local MAX_FORWARD_SPEED = 48
 local MAX_REVERSE_SPEED = 14
 local ACCEL_RATE = 46
@@ -87,16 +87,19 @@ local function makePart(chassis: Part, parent: Instance, props: {
 end
 
 -- Raycast permukaan padat (tanah, jalan, jembatan) sambil mengabaikan kendaraan, karakter, & dekorasi non-collide
+-- PENTING: Masukkan part non-collide (mis. DeckPlankRib jembatan) ke daftar Exclude tanpa menggeser origin ke bawah,
+-- sehingga raycast TIDAK PERNAH menembus papan jembatan (ArchDeck) di bawahnya!
 local function raycastGround(x: number, yStart: number, z: number, ignoreInstances: { Instance }): (boolean, number, boolean)
+	local excludeList: { Instance } = table.clone(ignoreInstances)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = ignoreInstances
+	params.FilterDescendantsInstances = excludeList
 	params.IgnoreWater = false
 
 	local origin = Vector3.new(x, yStart, z)
 	local dir = Vector3.new(0, -260, 0)
 
-	for _ = 1, 6 do
+	for _ = 1, 10 do
 		local res = Workspace:Raycast(origin, dir, params)
 		if not res then
 			return false, 0, false
@@ -108,8 +111,9 @@ local function raycastGround(x: number, yStart: number, z: number, ignoreInstanc
 		if hit:IsA("Terrain") or (hit:IsA("BasePart") and hit.CanCollide) then
 			return true, res.Position.Y, false
 		end
-		-- Lewati part CanCollide = false (daun, bunga, rumput hias, aura)
-		origin = res.Position - Vector3.new(0, 0.15, 0)
+		-- Tambahkan part non-collide (DeckPlankRib, daun, bunga, aura) ke daftar Exclude dan tembak ulang dari origin yang sama!
+		table.insert(excludeList, hit)
+		params.FilterDescendantsInstances = excludeList
 	end
 	return false, 0, false
 end
@@ -127,11 +131,21 @@ local function raycastObstacleForward(origin: Vector3, dirUnit: Vector3, dist: n
 	local hit = res.Instance
 	if hit:IsA("Terrain") then
 		-- Hanya anggap hambatan bila tebing batu curam (normal hampir horizontal!)
-		return res.Normal.Y < 0.42
+		return res.Normal.Y < 0.40
 	end
 	if hit:IsA("BasePart") and hit.CanCollide then
-		-- Abaikan permukaan miring rendah / tangga / tepian jalan
-		if res.Normal.Y > 0.48 then
+		-- Abaikan permukaan miring rendah / tanjakan jembatan / jalan paping agar sepeda mulus naik jembatan!
+		if res.Normal.Y > 0.30 then
+			return false
+		end
+		local lowName = string.lower(hit.Name)
+		if
+			string.find(lowName, "ramp", 1, true)
+			or string.find(lowName, "archdeck", 1, true)
+			or string.find(lowName, "bridge", 1, true)
+			or string.find(lowName, "road", 1, true)
+			or string.find(lowName, "paving", 1, true)
+		then
 			return false
 		end
 		return true
@@ -523,6 +537,20 @@ function VehicleService.SummonMotorForPlayer(player: Player)
 		return
 	end
 
+	-- Sepeda hanya tersedia di kawasan Pedesaan Desa Harmoni (bukan di Gubuk Hutan / Zona Penelitian!)
+	if hrp.Position.Z > 180 then
+		local remotes = game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
+		local notify = if remotes then remotes:FindFirstChild("NotifyPlayer") else nil
+		if notify and notify:IsA("RemoteEvent") then
+			notify:FireClient(player, {
+				Title = "Sepeda Hanya di Pedesaan",
+				Body = "Sepeda desa hanya tersedia untuk berkeliling di kawasan Pedesaan Desa Harmoni.",
+				Kind = "Info",
+			})
+		end
+		return
+	end
+
 	local targetXZ = (hrp.CFrame * CFrame.new(5.0, 0, -3.5)).Position
 	local _, yaw, _ = hrp.CFrame:ToOrientation()
 	local ignore: { Instance } = { char }
@@ -560,32 +588,23 @@ function VehicleService.Init(remotes: Folder)
 		speedRemote = sr
 	end
 
-	-- 1. Sepeda Desa Utama terparkir di samping Gubuk Tua di pedalaman hutan (titipan TANIRO!)
-	local forestHutPos = TerrainBuilder.GetForestHutPos()
-	VehicleService.SpawnBicycle(
-		"Sepeda_Gubuk",
-		Vector3.new(forestHutPos.X - 15, 0, forestHutPos.Z - 9),
-		0,
-		Color3.fromRGB(64, 126, 88),
-		"Sepeda Kayu TANIRO"
-	)
-
-	-- 2. Sepeda kedua di tepi Kebun Utama
+	-- Sepeda HANYA tersedia di kawasan Pedesaan Desa Harmoni (dihapus dari Gubuk Hutan & Zona Penelitian!)
+	-- 1. Sepeda Desa di tepi Kebun Utama Pedesaan
 	VehicleService.SpawnBicycle(
 		"Sepeda_Kebun",
 		Vector3.new(-10, 0, 48),
 		0,
 		Color3.fromRGB(184, 78, 64),
-		"Sepeda Kebun"
+		"Sepeda Kebun Desa"
 	)
 
-	-- 3. Sepeda ketiga di Kebun Riset Fakultas (zona terpisah Z = 2050)
+	-- 2. Sepeda Klasik di tepi Alun-alun / Pedesaan Desa Harmoni
 	VehicleService.SpawnBicycle(
-		"Sepeda_Penelitian",
-		Vector3.new(-14, 0, 2050),
-		0,
-		Color3.fromRGB(72, 118, 158),
-		"Sepeda Kampus"
+		"Sepeda_Desa",
+		Vector3.new(24, 0, -24),
+		math.rad(90),
+		Color3.fromRGB(64, 126, 88),
+		"Sepeda Pedesaan"
 	)
 
 	-- Pastikan ulang posisi seluruh sepeda parkir tepat di permukaan Terrain setelah dunia termuat penuh!
@@ -699,17 +718,19 @@ function VehicleService.Init(remotes: Folder)
 				end
 			end
 
-			-- Raycast dua roda (depan & belakang) untuk menapak pas di tanah/jembatan/bukit!
+			-- Raycast 3 titik (roda depan, tengah rangka, & roda belakang) agar tidak pernah tenggelam di puncak lengkung jembatan!
 			local frontPosX = nextX + lookVec.X * 2.0
 			local frontPosZ = nextZ + lookVec.Z * 2.0
 			local rearPosX = nextX - lookVec.X * 2.0
 			local rearPosZ = nextZ - lookVec.Z * 2.0
 
-			local fHit, fY, fWater = raycastGround(frontPosX, curPos.Y + 12, frontPosZ, ignore)
-			local rHit, rY, rWater = raycastGround(rearPosX, curPos.Y + 12, rearPosZ, ignore)
+			local castY = math.max(curPos.Y + 14, 18)
+			local fHit, fY, fWater = raycastGround(frontPosX, castY, frontPosZ, ignore)
+			local mHit, mY, mWater = raycastGround(nextX, castY, nextZ, ignore)
+			local rHit, rY, rWater = raycastGround(rearPosX, castY, rearPosZ, ignore)
 
 			-- Cegah sepeda nyemplung ke air sungai dalam (harus lewat jembatan!)
-			if fWater or rWater then
+			if fWater or mWater or rWater then
 				v.CurrentSpeed = 0
 				nextX = curPos.X
 				nextZ = curPos.Z
@@ -718,7 +739,12 @@ function VehicleService.Init(remotes: Folder)
 				local targetPitch = 0
 				if fHit and rHit then
 					groundY = (fY + rY) * 0.5
+					if mHit then
+						groundY = math.max(groundY, mY)
+					end
 					targetPitch = math.clamp(math.atan2(fY - rY, 4.0), -0.35, 0.35)
+				elseif mHit then
+					groundY = mY
 				elseif fHit then
 					groundY = fY
 				elseif rHit then
@@ -728,11 +754,13 @@ function VehicleService.Init(remotes: Folder)
 				groundY = math.max(groundY, -0.5)
 
 				local targetRoll = math.clamp(-steer * (math.abs(v.CurrentSpeed) / MAX_FORWARD_SPEED) * 0.16, -0.16, 0.16)
-				v.CurrentPitch += (targetPitch - v.CurrentPitch) * math.min(1, clampedDt * 12)
+				v.CurrentPitch += (targetPitch - v.CurrentPitch) * math.min(1, clampedDt * 14)
 				v.CurrentRoll += (targetRoll - v.CurrentRoll) * math.min(1, clampedDt * 10)
 
 				local targetY = groundY + RIDE_HEIGHT
-				local smoothY = curPos.Y + (targetY - curPos.Y) * math.min(1, clampedDt * 18)
+				-- Saat menanjak jembatan, naikkan posisi sepeda jauh lebih cepat agar ban 0% menembus papan dek!
+				local yLerpRate = if targetY > curPos.Y then 34 else 20
+				local smoothY = curPos.Y + (targetY - curPos.Y) * math.min(1, clampedDt * yLerpRate)
 
 				local nextCF = CFrame.new(nextX, smoothY, nextZ)
 					* CFrame.Angles(0, v.CurrentYaw, 0)
