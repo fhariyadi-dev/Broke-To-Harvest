@@ -10,6 +10,7 @@ local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
 
 local CropConfig = require(ReplicatedStorage.Configs.CropConfig)
 local DiseaseConfig = require(ReplicatedStorage.Configs.DiseaseConfig)
@@ -236,8 +237,13 @@ local function createModalWindow(title: string, subtitle: string): ScrollingFram
 	backdrop.Parent = modalContainer
 	TweenService:Create(backdrop, TweenInfo.new(0.2), { BackgroundTransparency = 0.42 }):Play()
 
+	local cam = Workspace.CurrentCamera
+	local vp = if cam then cam.ViewportSize else Vector2.new(1280, 720)
+	local winW = math.clamp(math.floor(vp.X - 24), 320, 680)
+	local winH = math.clamp(math.floor(vp.Y - 24), 280, 476)
+
 	local win = Instance.new("Frame")
-	win.Size = UDim2.fromOffset(680, 476)
+	win.Size = UDim2.fromOffset(winW, winH)
 	win.Position = UDim2.fromScale(0.5, 0.5)
 	win.AnchorPoint = Vector2.new(0.5, 0.5)
 	win.BackgroundColor3 = Color3.fromRGB(252, 247, 235)
@@ -2492,6 +2498,119 @@ function UIController.UpdateWeather(info: { WeatherId: string, DisplayName: stri
 	weatherDescLbl.Text = info.Description
 end
 
+function UIController.OpenDemoPanel()
+	local allowed = RunService:IsStudio() or (localPlayer:GetAttribute("CanUseDemoPanel") == true)
+	if not allowed then
+		return
+	end
+	local scroll = createModalWindow(
+		"🎬 Mode Demo Presentasi PKM",
+		"Khusus Akun Owner & Roblox Studio — Tersembunyi otomatis bagi pemain publik!"
+	)
+
+	local function fireDemo(payload: { [string]: any })
+		AudioController.PlaySFX("Click")
+		if remotesFolder then
+			local rem = remotesFolder:FindFirstChild("DemoAction")
+			if rem and rem:IsA("RemoteEvent") then
+				rem:FireServer(payload)
+			end
+		end
+	end
+
+	local function addSection(order: number, heading: string, buttons: { { Label: string, Color: Color3, Payload: { [string]: any }, CloseAfter: boolean? } })
+		local sec = Instance.new("Frame")
+		sec.LayoutOrder = order
+		sec.Size = UDim2.new(1, -8, 0, 0)
+		sec.AutomaticSize = Enum.AutomaticSize.Y
+		sec.BackgroundColor3 = Color3.fromRGB(246, 239, 222)
+		sec.BorderSizePixel = 0
+		sec.Parent = scroll
+		addCorner(sec, 14)
+		addStroke(sec, Color3.fromRGB(210, 188, 142), 1.5)
+		addPadding(sec, 10)
+
+		local secLayout = Instance.new("UIListLayout")
+		secLayout.Padding = UDim.new(0, 8)
+		secLayout.SortOrder = Enum.SortOrder.LayoutOrder
+		secLayout.Parent = sec
+
+		local hLbl = Instance.new("TextLabel")
+		hLbl.LayoutOrder = 1
+		hLbl.Size = UDim2.new(1, 0, 0, 22)
+		hLbl.BackgroundTransparency = 1
+		hLbl.Font = Enum.Font.GothamBold
+		hLbl.TextSize = 14
+		hLbl.TextXAlignment = Enum.TextXAlignment.Left
+		hLbl.TextColor3 = Color3.fromRGB(48, 72, 54)
+		hLbl.Text = heading
+		hLbl.Parent = sec
+
+		local gridHost = Instance.new("Frame")
+		gridHost.LayoutOrder = 2
+		gridHost.Size = UDim2.new(1, 0, 0, 0)
+		gridHost.AutomaticSize = Enum.AutomaticSize.Y
+		gridHost.BackgroundTransparency = 1
+		gridHost.Parent = sec
+
+		local grid = Instance.new("UIGridLayout")
+		grid.CellSize = UDim2.fromOffset(186, 36)
+		grid.CellPadding = UDim2.fromOffset(8, 8)
+		grid.SortOrder = Enum.SortOrder.LayoutOrder
+		grid.Parent = gridHost
+
+		for idx, item in ipairs(buttons) do
+			local b = Instance.new("TextButton")
+			b.LayoutOrder = idx
+			b.BackgroundColor3 = item.Color
+			b.Font = Enum.Font.GothamBold
+			b.TextSize = 12
+			b.TextColor3 = Color3.fromRGB(252, 255, 252)
+			b.TextWrapped = true
+			b.Text = item.Label
+			b.Parent = gridHost
+			addCorner(b, 10)
+			attachInteractiveFeel(b, nil, 1.04)
+			b.MouseButton1Click:Connect(function()
+				fireDemo(item.Payload)
+				if item.CloseAfter then
+					closeModal()
+				end
+			end)
+		end
+	end
+
+	addSection(1, "🌦️ Cuaca & Siklus Waktu Real-Time", {
+		{ Label = "☀️ Cuaca Cerah", Color = Color3.fromRGB(218, 146, 46), Payload = { Action = "SetWeather", WeatherId = "Cerah" } },
+		{ Label = "🍃 Cuaca Berangin", Color = Color3.fromRGB(64, 152, 118), Payload = { Action = "SetWeather", WeatherId = "Berangin" } },
+		{ Label = "🌧️ Cuaca Hujan + SFX", Color = Color3.fromRGB(56, 126, 178), Payload = { Action = "SetWeather", WeatherId = "Hujan" } },
+		{ Label = "🌅 Pagi Cerah (08:30)", Color = Color3.fromRGB(78, 162, 114), Payload = { Action = "SetTime", Hour = 8.5, Label = "Pagi Cerah" } },
+		{ Label = "☀️ Siang Terang (13:00)", Color = Color3.fromRGB(196, 148, 52), Payload = { Action = "SetTime", Hour = 13.0, Label = "Siang Terang" } },
+		{ Label = "🌇 Senja Ghibli (16:50)", Color = Color3.fromRGB(204, 106, 62), Payload = { Action = "SetTime", Hour = 16.85, Label = "Senja Golden Hour" } },
+		{ Label = "🌙 Malam Kunang (20:30)", Color = Color3.fromRGB(56, 74, 134), Payload = { Action = "SetTime", Hour = 20.5, Label = "Malam Bintang & Kunang" } },
+	})
+
+	addSection(2, "🌾 Aksi Kebun & Progres Presentasi Instan", {
+		{ Label = "🌾 Matangkan Tanaman", Color = Color3.fromRGB(66, 158, 92), Payload = { Action = "RipenAll" } },
+		{ Label = "🐛 Simulasi Penyakit", Color = Color3.fromRGB(188, 72, 62), Payload = { Action = "TriggerDisease" } },
+		{ Label = "⚡ Tenaga Penuh (100)", Color = Color3.fromRGB(52, 148, 158), Payload = { Action = "RefillEnergy" } },
+		{ Label = "🪙 +500 Koin Demo", Color = Color3.fromRGB(196, 144, 38), Payload = { Action = "AddMoney" } },
+		{ Label = "⭐ Naik Level 5 (Pesanan)", Color = Color3.fromRGB(122, 96, 186), Payload = { Action = "SetLevel5" } },
+		{ Label = "🧤 Pasang Sarung Tangan", Color = Color3.fromRGB(154, 104, 62), Payload = { Action = "GiveGloves" } },
+		{ Label = "🏡 Buka Semua Lahan", Color = Color3.fromRGB(76, 136, 98), Payload = { Action = "UnlockAllAreas" } },
+	})
+
+	addSection(3, "📍 Lompat Lokasi Presentasi (Khusus Owner)", {
+		{ Label = "🔬 Kebun Riset Fakultas", Color = Color3.fromRGB(62, 122, 148), Payload = { Action = "TeleportSpot", Spot = "Riset" }, CloseAfter = true },
+		{ Label = "🐓 TANIRO (Hutan Kabut)", Color = Color3.fromRGB(196, 132, 46), Payload = { Action = "TeleportSpot", Spot = "TANIRO" }, CloseAfter = true },
+		{ Label = "🏚️ Gubuk Tua Hutan", Color = Color3.fromRGB(142, 96, 66), Payload = { Action = "TeleportSpot", Spot = "Gubuk" }, CloseAfter = true },
+		{ Label = "⛲ Alun-alun Desa", Color = Color3.fromRGB(58, 144, 114), Payload = { Action = "TeleportSpot", Spot = "AlunAlun" }, CloseAfter = true },
+		{ Label = "🌱 Ladang Kebun Utama", Color = Color3.fromRGB(72, 154, 78), Payload = { Action = "TeleportSpot", Spot = "Kebun" }, CloseAfter = true },
+		{ Label = "🎣 Dermaga Pancing", Color = Color3.fromRGB(52, 128, 178), Payload = { Action = "TeleportSpot", Spot = "Dermaga" }, CloseAfter = true },
+		{ Label = "🐄 Kandang Ternak", Color = Color3.fromRGB(168, 122, 58), Payload = { Action = "TeleportSpot", Spot = "Kandang" }, CloseAfter = true },
+	})
+end
+
 function UIController.Init(remotes: Folder)
 	remotesFolder = remotes
 	table.clear(hotbarButtons)
@@ -2512,6 +2631,42 @@ function UIController.Init(remotes: Folder)
 	mainGui.Name = "DesaHarmoniHUD"
 	mainGui.ResetOnSpawn = false
 	mainGui.Parent = playerGui
+
+	-- Skala HUD Responsif Otomatis untuk Layar HP/Mobile vs Tablet vs Desktop!
+	local responsiveScales: { UIScale } = {}
+	local function getResponsiveHudScale(): number
+		local cam = Workspace.CurrentCamera
+		local vp = if cam then cam.ViewportSize else Vector2.new(1280, 720)
+		if vp.X >= 1060 and vp.Y >= 600 then
+			return 1.0
+		end
+		return math.clamp(math.min(vp.X / 1080, vp.Y / 610), 0.62, 1.0)
+	end
+	local function attachResponsiveScale(obj: GuiObject)
+		local sc = Instance.new("UIScale")
+		sc.Name = "ResponsiveHUDScale"
+		sc.Scale = getResponsiveHudScale()
+		sc.Parent = obj
+		table.insert(responsiveScales, sc)
+	end
+	local function refreshAllResponsiveScales()
+		local s = getResponsiveHudScale()
+		for _, sc in ipairs(responsiveScales) do
+			if sc.Parent then
+				sc.Scale = s
+			end
+		end
+	end
+	if Workspace.CurrentCamera then
+		Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(refreshAllResponsiveScales)
+	end
+	Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+		local cam = Workspace.CurrentCamera
+		if cam then
+			cam:GetPropertyChangedSignal("ViewportSize"):Connect(refreshAllResponsiveScales)
+			refreshAllResponsiveScales()
+		end
+	end)
 
 	local function addGlassStroke(parent: Instance, col: Color3?, trans: number?, thick: number?)
 		local s = Instance.new("UIStroke")
@@ -2537,6 +2692,7 @@ function UIController.Init(remotes: Folder)
 	questCard.ClipsDescendants = true
 	questCard.BorderSizePixel = 0
 	questCard.Parent = mainGui
+	attachResponsiveScale(questCard)
 	addCorner(questCard, 14)
 	addGlassStroke(questCard, Color3.fromRGB(156, 228, 198), 0.38, 1.2)
 	table.insert(hideablePanels, questCard)
@@ -2644,6 +2800,7 @@ function UIController.Init(remotes: Folder)
 	leftActionRow.Position = UDim2.fromOffset(14, 120)
 	leftActionRow.BackgroundTransparency = 1
 	leftActionRow.Parent = mainGui
+	attachResponsiveScale(leftActionRow)
 	table.insert(hideablePanels, leftActionRow)
 
 	local menuToggleCard = Instance.new("Frame")
@@ -2760,8 +2917,9 @@ function UIController.Init(remotes: Folder)
 		menuToggleStroke.Transparency = if open then 0.1 else 0.35
 		if open and not isHudHidden then
 			menuDrawer.Visible = true
-			drawerScale.Scale = 0.92
-			TweenService:Create(drawerScale, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
+			local targetSc = getResponsiveHudScale()
+			drawerScale.Scale = targetSc * 0.92
+			TweenService:Create(drawerScale, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = targetSc }):Play()
 		else
 			menuDrawer.Visible = false
 		end
@@ -2882,11 +3040,13 @@ function UIController.Init(remotes: Folder)
 	-- === 3. KIRI BAWAH: Kapsul Koin Emas & Tenaga Frosted-Glass Minimalis ===
 	local statusBox = Instance.new("Frame")
 	statusBox.Size = UDim2.fromOffset(212, 60)
-	statusBox.Position = UDim2.new(0, 14, 1, -74)
+	statusBox.AnchorPoint = Vector2.new(0, 1)
+	statusBox.Position = UDim2.new(0, 14, 1, -14)
 	statusBox.BackgroundColor3 = Color3.fromRGB(16, 24, 30)
 	statusBox.BackgroundTransparency = 0.26
 	statusBox.BorderSizePixel = 0
 	statusBox.Parent = mainGui
+	attachResponsiveScale(statusBox)
 	addCorner(statusBox, 14)
 	addGlassStroke(statusBox, Color3.fromRGB(172, 228, 206), 0.40, 1.2)
 	table.insert(hideablePanels, statusBox)
@@ -2949,17 +3109,60 @@ function UIController.Init(remotes: Folder)
 	energyLbl.Text = "Tenaga  100 / 100"
 	energyLbl.Parent = barBg
 
-	-- === 4. KANAN ATAS: TOMBOL SEMBUNYIKAN UI (MODE LAYAR BERSIH [V]) + CHIP CUACA & LOKASI TERPADU ===
+	-- === 4. KANAN ATAS: TOMBOL SEMBUNYIKAN UI (MODE LAYAR BERSIH [V]) + TOMBOL DEMO OWNER [F8] + CHIP CUACA & LOKASI TERPADU ===
 	local hideUiCard = Instance.new("Frame")
 	hideUiCard.Size = UDim2.fromOffset(152, 30)
-	hideUiCard.Position = UDim2.new(1, -166, 0, 12)
+	hideUiCard.AnchorPoint = Vector2.new(1, 0)
+	hideUiCard.Position = UDim2.new(1, -14, 0, 12)
 	hideUiCard.BackgroundColor3 = Color3.fromRGB(16, 24, 30)
 	hideUiCard.BackgroundTransparency = 0.24
 	hideUiCard.BorderSizePixel = 0
 	hideUiCard.ZIndex = 15
 	hideUiCard.Parent = mainGui
+	attachResponsiveScale(hideUiCard)
 	addCorner(hideUiCard, 15)
 	local hideUiStroke = addGlassStroke(hideUiCard, Color3.fromRGB(172, 232, 210), 0.32, 1.2)
+
+	-- Tombol khusus Owner/Studio untuk Mode Demo Presentasi PKM (100% tersembunyi untuk pemain publik!)
+	local demoCard = Instance.new("Frame")
+	demoCard.Name = "OwnerDemoPill"
+	demoCard.Size = UDim2.fromOffset(118, 30)
+	demoCard.AnchorPoint = Vector2.new(1, 0)
+	demoCard.Position = UDim2.new(1, -174, 0, 12)
+	demoCard.BackgroundColor3 = Color3.fromRGB(48, 36, 18)
+	demoCard.BackgroundTransparency = 0.16
+	demoCard.BorderSizePixel = 0
+	demoCard.ZIndex = 15
+	demoCard.Visible = RunService:IsStudio() or (localPlayer:GetAttribute("CanUseDemoPanel") == true)
+	demoCard.Parent = mainGui
+	attachResponsiveScale(demoCard)
+	addCorner(demoCard, 15)
+	addGlassStroke(demoCard, Color3.fromRGB(244, 198, 86), 0.20, 1.3)
+
+	local demoLbl = Instance.new("TextLabel")
+	demoLbl.Size = UDim2.fromScale(1, 1)
+	demoLbl.BackgroundTransparency = 1
+	demoLbl.Font = Enum.Font.GothamBold
+	demoLbl.TextSize = 11
+	demoLbl.TextColor3 = Color3.fromRGB(255, 236, 168)
+	demoLbl.Text = "🎬 Demo [F8]"
+	demoLbl.ZIndex = 16
+	demoLbl.Parent = demoCard
+
+	local demoBtn = Instance.new("TextButton")
+	demoBtn.Size = UDim2.fromScale(1, 1)
+	demoBtn.BackgroundTransparency = 1
+	demoBtn.Text = ""
+	demoBtn.ZIndex = 17
+	demoBtn.Parent = demoCard
+	demoBtn.MouseButton1Click:Connect(function()
+		UIController.OpenDemoPanel()
+	end)
+
+	localPlayer:GetAttributeChangedSignal("CanUseDemoPanel"):Connect(function()
+		local canDemo = RunService:IsStudio() or (localPlayer:GetAttribute("CanUseDemoPanel") == true)
+		demoCard.Visible = canDemo and not isHudHidden
+	end)
 
 	local hideUiLbl = Instance.new("TextLabel")
 	hideUiLbl.Size = UDim2.fromScale(1, 1)
@@ -2977,16 +3180,18 @@ function UIController.Init(remotes: Folder)
 	hideUiBtn.Text = ""
 	hideUiBtn.ZIndex = 17
 	hideUiBtn.Parent = hideUiCard
-	attachInteractiveFeel(hideUiBtn, hideUiCard, 1.05)
+	attachInteractiveFeel(hideUiBtn, hideUiLbl, 1.05)
 
 	-- Chip Terpadu Cuaca + Hari + Lokasi (1 kapsul ringkas menggantikan 2 kotak besar!)
 	local weatherCard = Instance.new("Frame")
 	weatherCard.Size = UDim2.fromOffset(238, 56)
-	weatherCard.Position = UDim2.new(1, -252, 0, 48)
+	weatherCard.AnchorPoint = Vector2.new(1, 0)
+	weatherCard.Position = UDim2.new(1, -14, 0, 48)
 	weatherCard.BackgroundColor3 = Color3.fromRGB(16, 24, 30)
 	weatherCard.BackgroundTransparency = 0.26
 	weatherCard.BorderSizePixel = 0
 	weatherCard.Parent = mainGui
+	attachResponsiveScale(weatherCard)
 	addCorner(weatherCard, 14)
 	addGlassStroke(weatherCard, Color3.fromRGB(172, 228, 206), 0.40, 1.2)
 	table.insert(hideablePanels, weatherCard)
@@ -3102,11 +3307,13 @@ function UIController.Init(remotes: Folder)
 	-- === 5. TENGAH BAWAH: Floating Frosted Hotbar Ringkas 1-5 ===
 	local hotbarTray = Instance.new("Frame")
 	hotbarTray.Size = UDim2.fromOffset(332, 68)
-	hotbarTray.Position = UDim2.new(0.5, -166, 1, -78)
+	hotbarTray.AnchorPoint = Vector2.new(0.5, 1)
+	hotbarTray.Position = UDim2.new(0.5, 0, 1, -10)
 	hotbarTray.BackgroundColor3 = Color3.fromRGB(14, 22, 28)
 	hotbarTray.BackgroundTransparency = 0.30
 	hotbarTray.BorderSizePixel = 0
 	hotbarTray.Parent = mainGui
+	attachResponsiveScale(hotbarTray)
 	addCorner(hotbarTray, 16)
 	addGlassStroke(hotbarTray, Color3.fromRGB(172, 228, 206), 0.42, 1.2)
 	table.insert(hideablePanels, hotbarTray)
@@ -3249,6 +3456,7 @@ function UIController.Init(remotes: Folder)
 		if isHudHidden then
 			menuDrawer.Visible = false
 			vespaCard.Visible = false
+			demoCard.Visible = false
 			if syncMinimapVisFn then
 				syncMinimapVisFn()
 			end
@@ -3262,6 +3470,7 @@ function UIController.Init(remotes: Folder)
 			if isRidingVespa then
 				vespaCard.Visible = true
 			end
+			demoCard.Visible = RunService:IsStudio() or (localPlayer:GetAttribute("CanUseDemoPanel") == true)
 			if syncMinimapVisFn then
 				syncMinimapVisFn()
 			end
@@ -3273,8 +3482,16 @@ function UIController.Init(remotes: Folder)
 
 	hideUiBtn.MouseButton1Click:Connect(toggleCleanScreenMode)
 
-	-- Tombol keyboard: V Sembunyikan UI, M Peta Desa, J Jurnal Agronomi, 1-5 alat tani, Q/0 tangan kosong, Shift lari, H bel sepeda
+	-- Tombol keyboard: Shift lari (bebas Shift-Lock!), V Sembunyikan UI, M Peta Desa, J Jurnal Agronomi, F8 Demo Owner, 1-5 alat tani, Q/0 tangan kosong, H bel sepeda
 	UserInputService.InputBegan:Connect(function(input, processed)
+		if UserInputService:GetFocusedTextBox() ~= nil then
+			return
+		end
+		-- Tangani Shift SEBELUM cek `processed` agar tidak pernah terblokir input bawaan Roblox!
+		if input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.RightShift then
+			setSprintState(true)
+			return
+		end
 		if processed then
 			return
 		end
@@ -3292,8 +3509,8 @@ function UIController.Init(remotes: Folder)
 			UIController.OpenAgronomyJournal()
 			return
 		end
-		if input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.RightShift then
-			setSprintState(true)
+		if input.KeyCode == Enum.KeyCode.F8 then
+			UIController.OpenDemoPanel()
 			return
 		end
 		if input.KeyCode == Enum.KeyCode.H then
@@ -3330,9 +3547,11 @@ function UIController.Init(remotes: Folder)
 	-- === 6. Container Toast Notifikasi (Atas Tengah, di bawah Kompas GPS) ===
 	toastContainer = Instance.new("Frame")
 	toastContainer.Size = UDim2.fromOffset(400, 230)
-	toastContainer.Position = UDim2.new(0.5, -200, 0, 54)
+	toastContainer.AnchorPoint = Vector2.new(0.5, 0)
+	toastContainer.Position = UDim2.new(0.5, 0, 0, 54)
 	toastContainer.BackgroundTransparency = 1
 	toastContainer.Parent = mainGui
+	attachResponsiveScale(toastContainer)
 
 	local toastLayout = Instance.new("UIListLayout")
 	toastLayout.Padding = UDim.new(0, 6)
@@ -3350,12 +3569,14 @@ function UIController.Init(remotes: Folder)
 	-- === 8. KANAN BAWAH: Speedometer Sepeda Desa Frosted-Glass + Bel ===
 	vespaCard = Instance.new("Frame")
 	vespaCard.Size = UDim2.fromOffset(214, 88)
-	vespaCard.Position = UDim2.new(1, -228, 1, -102)
+	vespaCard.AnchorPoint = Vector2.new(1, 1)
+	vespaCard.Position = UDim2.new(1, -14, 1, -14)
 	vespaCard.BackgroundColor3 = Color3.fromRGB(16, 24, 30)
 	vespaCard.BackgroundTransparency = 0.24
 	vespaCard.BorderSizePixel = 0
 	vespaCard.Visible = false
 	vespaCard.Parent = mainGui
+	attachResponsiveScale(vespaCard)
 	addCorner(vespaCard, 14)
 	addGlassStroke(vespaCard, Color3.fromRGB(156, 228, 198), 0.36, 1.2)
 
@@ -3397,12 +3618,14 @@ function UIController.Init(remotes: Folder)
 	local minimapCard = Instance.new("Frame")
 	minimapCard.Name = "MinimapCard"
 	minimapCard.Size = UDim2.fromOffset(236, 266)
-	minimapCard.Position = UDim2.new(1, -250, 0, 126)
+	minimapCard.AnchorPoint = Vector2.new(1, 0)
+	minimapCard.Position = UDim2.new(1, -14, 0, 126)
 	minimapCard.BackgroundColor3 = Color3.fromRGB(14, 22, 28)
 	minimapCard.BackgroundTransparency = 0.12
 	minimapCard.BorderSizePixel = 0
 	minimapCard.Visible = false
 	minimapCard.Parent = mainGui
+	attachResponsiveScale(minimapCard)
 	addCorner(minimapCard, 16)
 	addGlassStroke(minimapCard, Color3.fromRGB(152, 230, 196), 0.25, 1.4)
 

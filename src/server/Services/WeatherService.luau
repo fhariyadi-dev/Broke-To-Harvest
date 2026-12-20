@@ -208,6 +208,13 @@ function WeatherService.AdvanceWeatherForNewDay()
 	WeatherService.SetNextWeather()
 end
 
+function WeatherService.SetClockTime(hour: number)
+	festivalOverride = false
+	Lighting.ClockTime = math.clamp(hour, 0, 23.9)
+	applyLightingForWeather(currentWeatherId)
+	broadcastWeather()
+end
+
 function WeatherService.SetFestivalGoldenHour(enabled: boolean)
 	festivalOverride = enabled
 	if enabled then

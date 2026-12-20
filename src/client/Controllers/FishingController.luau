@@ -87,7 +87,8 @@ local function gatherJoints(char: Model): JointMap
 	}
 end
 
-local function resetJoints(joints: JointMap)
+local function saveOrigC0(joints: JointMap): { [Motor6D]: CFrame }
+	local saved: { [Motor6D]: CFrame } = {}
 	local all: { Motor6D? } = {
 		joints.Waist,
 		joints.RootJoint,
@@ -104,6 +105,16 @@ local function resetJoints(joints: JointMap)
 	}
 	for _, m in ipairs(all) do
 		if m and m.Parent then
+			saved[m] = m.C0
+		end
+	end
+	return saved
+end
+
+local function restoreJoints(saved: { [Motor6D]: CFrame })
+	for m, orig in pairs(saved) do
+		if m and m.Parent then
+			m.C0 = orig
 			m.Transform = CFrame.identity
 		end
 	end
@@ -149,9 +160,12 @@ local function build3DFishingRod(char: Model): (Model?, Attachment?, Weld?, Weld
 	rod.Parent = char
 
 	local isR15 = char:FindFirstChild("RightHand") ~= nil
+	-- Arahkan sumbu panjang silinder (+X) tepat ke depan-atas di atas sungai (-Y & -Z pada RightHand saat lengan terangkat ke depan!)
+	local rodDir = Vector3.new(0, -0.78, -0.62).Unit
+	local aimCF = CFrame.lookAt(Vector3.zero, rodDir) * CFrame.Angles(0, math.rad(90), 0)
 	local gripOffset = if isR15
-		then (CFrame.new(0, -0.14, -0.22) * CFrame.Angles(math.rad(-54), 0, 0))
-		else (CFrame.new(0, -0.95, -0.35) * CFrame.Angles(math.rad(-54), 0, 0))
+		then (CFrame.new(0, -0.18, -0.10) * aimCF)
+		else (CFrame.new(0, -0.95, -0.22) * aimCF)
 
 	local corkCol = Color3.fromRGB(192, 152, 102)
 	local rodWood = Color3.fromRGB(118, 76, 44)
@@ -161,7 +175,7 @@ local function build3DFishingRod(char: Model): (Model?, Attachment?, Weld?, Weld
 
 	-- 1. Gagang Gabus & Reel Dudukan
 	local grip = makeRodPart(rod, "CorkGrip", Vector3.new(1.45, 0.22, 0.22), corkCol, Enum.Material.Wood, Enum.PartType.Cylinder)
-	weldPart(hand, grip, gripOffset * CFrame.Angles(0, math.rad(90), 0))
+	weldPart(hand, grip, gripOffset)
 
 	local reelBody = makeRodPart(rod, "ReelSpool", Vector3.new(0.42, 0.44, 0.44), brassCol, Enum.Material.Metal, Enum.PartType.Cylinder)
 	weldPart(grip, reelBody, CFrame.new(0.28, -0.26, 0) * CFrame.Angles(0, math.rad(90), 0))
@@ -379,11 +393,18 @@ local function buildFishingHUD(spotName: string, onCancel: () -> ())
 
 	local card = Instance.new("Frame")
 	card.Size = UDim2.fromOffset(440, 118)
-	card.Position = UDim2.new(0.5, -220, 1, -186)
+	card.AnchorPoint = Vector2.new(0.5, 1)
+	card.Position = UDim2.new(0.5, 0, 1, -82)
 	card.BackgroundColor3 = Color3.fromRGB(14, 24, 30)
 	card.BackgroundTransparency = 0.18
 	card.BorderSizePixel = 0
 	card.Parent = sg
+
+	local cam = Workspace.CurrentCamera
+	local vp = if cam then cam.ViewportSize else Vector2.new(1280, 720)
+	local hudScale = Instance.new("UIScale")
+	hudScale.Scale = math.clamp(math.min(vp.X / 540, vp.Y / 420), 0.72, 1.0)
+	hudScale.Parent = card
 
 	local c = Instance.new("UICorner")
 	c.CornerRadius = UDim.new(0, 16)
@@ -523,8 +544,24 @@ local function buildFishingHUD(spotName: string, onCancel: () -> ())
 	ac.CornerRadius = UDim.new(0, 10)
 	ac.Parent = actionBtn
 
+	-- Tombol Khusus Tahan Tarik (Ramah HP/Touchscreen & Mouse saat fase REELING!)
+	local reelHoldBtn = Instance.new("TextButton")
+	reelHoldBtn.Size = UDim2.new(1, -28, 0, 34)
+	reelHoldBtn.Position = UDim2.fromOffset(14, 114)
+	reelHoldBtn.BackgroundColor3 = Color3.fromRGB(46, 134, 178)
+	reelHoldBtn.Font = Enum.Font.GothamBold
+	reelHoldBtn.TextSize = 13
+	reelHoldBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	reelHoldBtn.Text = "🎣 TAHAN UNTUK TARIK (SENTUH / KLIK / SPASI)"
+	reelHoldBtn.Visible = false
+	reelHoldBtn.Parent = card
+	local rhc = Instance.new("UICorner")
+	rhc.CornerRadius = UDim.new(0, 10)
+	rhc.Parent = reelHoldBtn
+
 	return {
 		Gui = sg,
+		Card = card,
 		Title = titleLbl,
 		Hint = hintLbl,
 		Track = track,
@@ -535,6 +572,7 @@ local function buildFishingHUD(spotName: string, onCancel: () -> ())
 		ProgFill = progFill,
 		ProgLbl = progLbl,
 		ActionBtn = actionBtn,
+		ReelHoldBtn = reelHoldBtn,
 	}
 end
 
@@ -580,8 +618,21 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 	end
 	local rightDir = lookDir:Cross(Vector3.new(0, 1, 0)).Unit
 
-	-- 1. Siapkan Joran 3D, Pelampung 3D, Senar Beam Dinamis, & Referensi Sendi Karakter
+	-- 1. Siapkan Joran 3D, Pelampung 3D, Senar Beam Dinamis, & Referensi Sendi Karakter (jeda Animate bawaan agar gerakan 100% aktif!)
 	local joints = gatherJoints(char)
+	local origC0 = saveOrigC0(joints)
+	local animateScript = char:FindFirstChild("Animate")
+	local prevAnimateEnabled = if animateScript and animateScript:IsA("LocalScript") then animateScript.Enabled else false
+	if animateScript and animateScript:IsA("LocalScript") then
+		animateScript.Enabled = false
+	end
+	local animator = hum:FindFirstChildOfClass("Animator")
+	if animator then
+		for _, tr in ipairs(animator:GetPlayingAnimationTracks()) do
+			tr:Stop(0.12)
+		end
+	end
+
 	local rodModel, rodTipAtt, tipFlexWeld, reelCrankWeld = build3DFishingRod(char)
 	local bobberStart = hrp.Position + lookDir * 3.5 + Vector3.new(0, 2.2, 0)
 	local bobberModel, bobberCore, bobberAtt, splashEmitter, biteAlertBB = build3DBobber(bobberStart)
@@ -662,7 +713,10 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 		end
 		table.clear(connections)
 
-		resetJoints(joints)
+		restoreJoints(origC0)
+		if animateScript and animateScript:IsA("LocalScript") then
+			animateScript.Enabled = prevAnimateEnabled
+		end
 		if rodModel and rodModel.Parent then
 			rodModel:Destroy()
 		end
@@ -696,18 +750,39 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 			splashEmitter:Emit(24)
 			AudioController.PlaySFX("Click")
 			hud.Title.Text = "🎣 TARIK-ULUR! Jaga Ikan di Zona Hijau!"
-			hud.Hint.Text = "TAHAN Klik Kiri atau [SPASI] untuk menggulung reel, lepas untuk mengulur!"
+			hud.Hint.Text = "TAHAN tombol di bawah / layar / [SPASI] untuk menggulung, lepas untuk ulur!"
 			hud.ActionBtn.Visible = false
+			hud.Card.Size = UDim2.fromOffset(440, 156)
 			hud.Track.Visible = true
 			hud.ProgBg.Visible = true
+			hud.ReelHoldBtn.Visible = true
 			-- Variasi tingkat perlawanan ikan acak
 			fishSpeed = 0.32 + math.random() * 0.26
 		end
 	end
 
-	-- Input Keyboard & Mouse (Space / Klik Kiri untuk sambaran & menahan gulungan reel!)
+	-- Input Keyboard, Mouse, & Layar Sentuh Mobile (Space / Klik Kiri / Sentuh Layar / Tombol Tahan!)
 	table.insert(connections, hud.ActionBtn.MouseButton1Click:Connect(function()
 		triggerHook()
+	end))
+
+	table.insert(connections, hud.ReelHoldBtn.MouseButton1Down:Connect(function()
+		if phase == "REELING" then
+			isHoldingReel = true
+		end
+	end))
+	table.insert(connections, hud.ReelHoldBtn.MouseButton1Up:Connect(function()
+		isHoldingReel = false
+	end))
+	table.insert(connections, hud.ReelHoldBtn.InputBegan:Connect(function(input)
+		if phase == "REELING" and (input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1) then
+			isHoldingReel = true
+		end
+	end))
+	table.insert(connections, hud.ReelHoldBtn.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+			isHoldingReel = false
+		end
 	end))
 
 	table.insert(connections, UserInputService.InputBegan:Connect(function(input, processed)
@@ -715,11 +790,14 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 			cleanupSession(true)
 			return
 		end
-		if input.KeyCode == Enum.KeyCode.Space or input.UserInputType == Enum.UserInputType.MouseButton1 then
-			if phase == "BITING" then
+		local isPress = (input.KeyCode == Enum.KeyCode.Space)
+			or (input.UserInputType == Enum.UserInputType.MouseButton1)
+			or (input.UserInputType == Enum.UserInputType.Touch)
+		if isPress then
+			if phase == "BITING" and not processed then
 				triggerHook()
 				isHoldingReel = true
-			elseif phase == "REELING" then
+			elseif phase == "REELING" and not processed then
 				isHoldingReel = true
 			elseif not processed and phase == "WAITING" and input.KeyCode == Enum.KeyCode.Space then
 				-- Jangan tarik terlalu cepat sebelum ikan menyambar!
@@ -729,7 +807,10 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 	end))
 
 	table.insert(connections, UserInputService.InputEnded:Connect(function(input)
-		if input.KeyCode == Enum.KeyCode.Space or input.UserInputType == Enum.UserInputType.MouseButton1 then
+		if input.KeyCode == Enum.KeyCode.Space
+			or input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch
+		then
 			isHoldingReel = false
 		end
 	end))
@@ -925,26 +1006,29 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 				elseif inside then Color3.fromRGB(84, 218, 138)
 				else Color3.fromRGB(232, 108, 78)
 			hud.ProgLbl.Text = "Tangkapan: " .. tostring(math.floor(catchProgress * 100)) .. "%"
+			hud.ReelHoldBtn.BackgroundColor3 = if isHoldingReel then Color3.fromRGB(54, 188, 118) else Color3.fromRGB(46, 134, 178)
+			hud.ReelHoldBtn.Text = if isHoldingReel then "⚡ MENGGULUNG REEL... (LEPAS UNTUK ULUR)" else "🎣 TAHAN UNTUK TARIK (SENTUH / KLIK / SPASI)"
 
-			-- Animasi Tarik-Ulur Dinamis Penuh Tenaga (Tubuh condong ke belakang + tangan kiri memutar reel melingkar!)
-			local tug = math.sin(now * 14)
-			local crankRate = if isHoldingReel then 12.0 else 3.0
+			-- Animasi Tarik-Ulur Dinamis Penuh Tenaga (Tubuh condong menarik joran ke belakang + tangan kiri memutar reel melingkar!)
+			local tug = math.sin(now * 11)
+			local crankRate = if isHoldingReel then 14.0 else 3.5
 			reelCrankAngle += cdt * crankRate
-			local leanBack = if isHoldingReel then -20 else -10
-			local swayX = (fishPos - 0.5) * 26
+			local leanBack = if isHoldingReel then -24 else -8
+			local pullRaise = if isHoldingReel then 28 else -4
+			local swayX = (fishPos - 0.5) * 32
 
-			targetWaist = CFrame.Angles(math.rad(leanBack + tug * 2.5), math.rad(swayX * 0.55), math.rad(-swayX * 0.22))
-			targetNeck = CFrame.Angles(math.rad(-leanBack * 0.45 - 6), math.rad(swayX * 0.35), 0)
-			targetRSh = CFrame.Angles(math.rad(72 + (if isHoldingReel then 12 else 0) + tug * 4), math.rad(swayX * 0.4), math.rad(-8))
-			targetREl = CFrame.Angles(math.rad(46 + (if isHoldingReel then 10 else 0)), 0, 0)
+			targetWaist = CFrame.Angles(math.rad(leanBack + tug * 4.5), math.rad(swayX * 0.65), math.rad(-swayX * 0.28))
+			targetNeck = CFrame.Angles(math.rad(-leanBack * 0.45 - 6), math.rad(swayX * 0.40), 0)
+			targetRSh = CFrame.Angles(math.rad(78 + pullRaise + tug * 10), math.rad(swayX * 0.45), math.rad(-10))
+			targetREl = CFrame.Angles(math.rad(42 + (if isHoldingReel then 22 else 4) + tug * 6), 0, 0)
 			-- Tangan kiri memutar gagang reel secara melingkar mulus!
 			local crankSin = math.sin(reelCrankAngle)
 			local crankCos = math.cos(reelCrankAngle)
-			targetLSh = CFrame.Angles(math.rad(52 + crankSin * 12), math.rad(32 + crankCos * 10), math.rad(-14))
-			targetLEl = CFrame.Angles(math.rad(80 + crankCos * 16), 0, 0)
-			targetHip = 14 + (if isHoldingReel then 6 else 0)
-			targetKnee = -22 - (if isHoldingReel then 8 else 0)
-			targetRodBend = 0.48 + (if isHoldingReel then 0.20 else 0.04) + tug * 0.06
+			targetLSh = CFrame.Angles(math.rad(56 + crankSin * 18), math.rad(34 + crankCos * 14), math.rad(-14))
+			targetLEl = CFrame.Angles(math.rad(76 + crankCos * 22), 0, 0)
+			targetHip = 14 + (if isHoldingReel then 10 else 2)
+			targetKnee = -22 - (if isHoldingReel then 14 else 4)
+			targetRodBend = 0.52 + (if isHoldingReel then 0.28 else 0.08) + tug * 0.08
 
 			-- Pelampung bergerak ditarik ikan melintasi air sungai & makin dekat ke dermaga saat progres naik!
 			local pullCloser = catchProgress * 7.5
@@ -970,6 +1054,8 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 				local quality = if accuracy >= 0.72 then "Great" else "Good"
 				hud.Track.Visible = false
 				hud.ProgBg.Visible = false
+				hud.ReelHoldBtn.Visible = false
+				hud.Card.Size = UDim2.fromOffset(440, 118)
 				hud.ActionBtn.Visible = true
 				hud.ActionBtn.BackgroundColor3 = Color3.fromRGB(64, 178, 102)
 				hud.ActionBtn.Text = if quality == "Great" then "✨ SEMPURNA! Ikan Berhasil Ditangkap!" else "🎣 Berhasil Menangkap Ikan!"
@@ -1023,6 +1109,32 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 		curKneeBend += (targetKnee - curKneeBend) * smooth
 		rodBendAngle += (targetRodBend - rodBendAngle) * (1 - math.exp(-cdt * 14))
 
+		-- 2. Terapkan Interpolasi Halus langsung ke Motor6D.C0 (100% PASTI BERGERAK & TIDAK PERNAH TERTIMPA IDLE ROBLOX!)
+		local function applyC0(m: Motor6D?, offset: CFrame)
+			if m and m.Parent and origC0[m] then
+				m.C0 = origC0[m] * offset
+				m.Transform = CFrame.identity
+			end
+		end
+
+		if joints.IsR15 then
+			applyC0(joints.Waist, curWaist)
+			applyC0(joints.Neck, curNeck)
+			applyC0(joints.RShoulder, curRSh)
+			applyC0(joints.RElbow, curREl)
+			applyC0(joints.LShoulder, curLSh)
+			applyC0(joints.LElbow, curLEl)
+			applyC0(joints.RHip, CFrame.Angles(math.rad(curHipBend), 0, math.rad(3)))
+			applyC0(joints.LHip, CFrame.Angles(math.rad(curHipBend), 0, math.rad(-3)))
+			applyC0(joints.RKnee, CFrame.Angles(math.rad(curKneeBend), 0, 0))
+			applyC0(joints.LKnee, CFrame.Angles(math.rad(curKneeBend), 0, 0))
+		else
+			applyC0(joints.RootJoint, curWaist)
+			applyC0(joints.Neck, curNeck)
+			applyC0(joints.RShoulder, curRSh)
+			applyC0(joints.LShoulder, curLSh)
+		end
+
 		-- Lenturkan ujung joran & putar gagang reel secara nyata!
 		if tipFlexWeld and tipFlexWeld.Parent then
 			tipFlexWeld.C0 = CFrame.new(1.85, 0, 0) * CFrame.Angles(0, 0, -rodBendAngle)
@@ -1036,58 +1148,6 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 			local desiredCam = CFrame.lookAt(targetCamPos, targetCamLook)
 			currentCamCF = currentCamCF:Lerp(desiredCam, 1 - math.exp(-cdt * 6.0))
 			cam.CFrame = currentCamCF
-		end
-	end))
-
-	-- PENTING: Terapkan Motor6D.Transform di RunService.Stepped (berjalan SETELAH Animator bawaan Roblox -> 100% mulus & tidak tertimpa Idle kaku!)
-	table.insert(connections, RunService.Stepped:Connect(function()
-		if not isFishing or not char.Parent then
-			return
-		end
-		if joints.IsR15 then
-			if joints.Waist then
-				joints.Waist.Transform = curWaist
-			end
-			if joints.Neck then
-				joints.Neck.Transform = curNeck
-			end
-			if joints.RShoulder then
-				joints.RShoulder.Transform = curRSh
-			end
-			if joints.RElbow then
-				joints.RElbow.Transform = curREl
-			end
-			if joints.LShoulder then
-				joints.LShoulder.Transform = curLSh
-			end
-			if joints.LElbow then
-				joints.LElbow.Transform = curLEl
-			end
-			if joints.RHip then
-				joints.RHip.Transform = CFrame.Angles(math.rad(curHipBend), 0, math.rad(3))
-			end
-			if joints.LHip then
-				joints.LHip.Transform = CFrame.Angles(math.rad(curHipBend), 0, math.rad(-3))
-			end
-			if joints.RKnee then
-				joints.RKnee.Transform = CFrame.Angles(math.rad(curKneeBend), 0, 0)
-			end
-			if joints.LKnee then
-				joints.LKnee.Transform = CFrame.Angles(math.rad(curKneeBend), 0, 0)
-			end
-		else
-			if joints.RootJoint then
-				joints.RootJoint.Transform = curWaist
-			end
-			if joints.Neck then
-				joints.Neck.Transform = curNeck
-			end
-			if joints.RShoulder then
-				joints.RShoulder.Transform = curRSh
-			end
-			if joints.LShoulder then
-				joints.LShoulder.Transform = curLSh
-			end
 		end
 	end))
 end

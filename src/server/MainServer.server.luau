@@ -4,6 +4,11 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local StarterPlayer = game:GetService("StarterPlayer")
+
+-- Matikan Shift Lock bawaan Roblox agar kursor mouse selalu normal & tombol [Shift] 100% dipakai untuk Lari!
+StarterPlayer.EnableMouseLockOption = false
 
 local Services = script.Parent:WaitForChild("Services")
 local DataService = require(Services:WaitForChild("DataService"))
@@ -51,6 +56,7 @@ local remoteNames = {
 	"PlaySleep",
 	"PlayRealmTransition",
 	"FishingState",
+	"DemoAction",
 }
 
 for _, rName in ipairs(remoteNames) do
@@ -396,7 +402,16 @@ for _, npcInfo in ipairs(prompts.DialogNPCs) do
 end
 
 -- Pastikan WalkSpeed open world aktif, posisi spawn selalu aman di Kebun Riset, & sarung tangan terpasang ulang tiap karakter spawn
+local function isDemoAuthorized(player: Player): boolean
+	if RunService:IsStudio() then
+		return true
+	end
+	return game.CreatorId > 0 and player.UserId == game.CreatorId
+end
+
 local function bindPlayerCharacter(player: Player)
+	player.DevEnableMouseLock = false
+	player:SetAttribute("CanUseDemoPanel", isDemoAuthorized(player))
 	player.CharacterAdded:Connect(function(char)
 		task.wait(0.2)
 		EnergyService.ApplyDefaultSpeed(player)
@@ -419,6 +434,109 @@ Players.PlayerAdded:Connect(bindPlayerCharacter)
 for _, existingPlr in ipairs(Players:GetPlayers()) do
 	bindPlayerCharacter(existingPlr)
 end
+
+-- === MODE DEMO PRESENTASI PKM (KHUSUS AKUN OWNER / ROBLOX STUDIO SAJA!) ===
+-- Terverifikasi 100% di Server — pemain publik biasa tidak bisa melihat maupun memanggil perintah ini.
+local demoRemote = remotes:WaitForChild("DemoAction") :: RemoteEvent
+demoRemote.OnServerEvent:Connect(function(player, payload)
+	if not isDemoAuthorized(player) or type(payload) ~= "table" then
+		return
+	end
+	local action = tostring(payload.Action or "")
+	local profile = DataService.Get(player)
+
+	if action == "SetWeather" and type(payload.WeatherId) == "string" then
+		WeatherService.SetWeather(payload.WeatherId)
+		DataService.Notify(player, "🎬 Demo Cuaca: " .. payload.WeatherId, "Cuaca & efek visual diubah secara instan untuk presentasi PKM.", "Info")
+	elseif action == "SetTime" and type(payload.Hour) == "number" then
+		WeatherService.SetClockTime(payload.Hour)
+		local label = tostring(payload.Label or (tostring(payload.Hour) .. ":00"))
+		DataService.Notify(player, "🎬 Demo Waktu: " .. label, "Pencahayaan, bintang langit, lentera, & kunang-kunang langsung disesuaikan.", "Info")
+	elseif action == "RipenAll" then
+		local count = FarmService.DemoRipenAll(player)
+		DataService.Notify(player, "🎬 Tanaman Siap Panen (" .. tostring(count) .. " Petak)", "Tanaman matang sempurna & berkilau! Dekati petak di Kebun Utama untuk demo panen.", "Success")
+	elseif action == "TriggerDisease" then
+		local ok, dName = FarmService.DemoTriggerDisease(player)
+		if ok then
+			DataService.Notify(player, "🎬 Simulasi Penyakit: " .. dName, "Dekati petak sakit di Kebun Utama lalu tekan [E] untuk demo Diagnosis & Pengobatan!", "Warning")
+		else
+			DataService.Notify(player, "Demo Penyakit", dName, "Info")
+		end
+	elseif action == "AddMoney" then
+		profile.Money = (profile.Money or 0) + 500
+		DataService.Sync(player)
+		DataService.Notify(player, "🎬 Demo +500 Koin", "Saldo saat ini: " .. tostring(profile.Money) .. " Koin.", "Success")
+	elseif action == "SetLevel5" then
+		if (profile.Level or 1) < 5 then
+			profile.Level = 5
+		end
+		profile.XP = 0
+		profile.NextLevelXP = 75 + profile.Level * 30
+		profile.FarmerTitle = DataService.GetFarmerTitle(profile.Level)
+		DataService.Sync(player)
+		DataService.Notify(player, "🎬 Demo Level " .. tostring(profile.Level) .. " Aktif!", "Papan Pesanan Harian Warga kini terbuka dan siap didemokan!", "Success")
+	elseif action == "UnlockAllAreas" then
+		for _, areaId in ipairs({ "KebunTerbengkalai", "AreaEkspansi" }) do
+			if not profile.UnlockedAreas[areaId] then
+				profile.UnlockedAreas[areaId] = true
+				GhibliMapBuilder.UnlockExpansionVisuals(areaId)
+			end
+		end
+		profile.Stats.AreasUnlocked = 2
+		DataService.Sync(player)
+		DataService.Notify(player, "🎬 Seluruh Lahan Dibuka", "Kebun Utama, Kebun Terbengkalai, & Area Ekspansi kini terbuka semua.", "Success")
+	elseif action == "GiveGloves" then
+		profile.HasGloves = true
+		profile.Stats.HutCleaned = TOTAL_HUT_DIRT
+		profile.Stats.FoundGloves = math.max(1, profile.Stats.FoundGloves or 0)
+		GhibliMapBuilder.RestoreCleanHutVisuals()
+		for _, dustInfo in ipairs(prompts.HutDusts or {}) do
+			if dustInfo.Model and dustInfo.Model.Parent then
+				dustInfo.Model:Destroy()
+			end
+		end
+		ToolVisualService.ApplyGloves(player)
+		DataService.Sync(player)
+		DataService.Notify(player, "🎬 Sarung Tangan Pelindung Terpasang", "Gubuk Tua dibersihkan & sarung tangan langsung terpasang untuk demo bertani.", "Success")
+	elseif action == "RefillEnergy" then
+		profile.Energy = profile.MaxEnergy or 100
+		DataService.Sync(player)
+		DataService.Notify(player, "🎬 Tenaga Penuh (100/100)", "Energi petani dipulihkan penuh.", "Success")
+	elseif action == "TeleportSpot" and type(payload.Spot) == "string" then
+		local char = player.Character
+		local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+		if hum and hum.SeatPart then
+			hum.Sit = false
+			task.wait(0.08)
+		end
+		if char and char.PrimaryPart then
+			local spot = payload.Spot
+			local destCF: CFrame? = nil
+			if spot == "Riset" then
+				realmCooldown[player.UserId] = 0
+				destCF = CFrame.lookAt(Vector3.new(0, 3.6, 2112), Vector3.new(0, 3.6, 2065))
+			elseif spot == "TANIRO" then
+				local wakePos = TerrainBuilder.GetForestWakePos()
+				local taniroPos = TerrainBuilder.GetForestTaniroPos()
+				destCF = CFrame.lookAt(wakePos + Vector3.new(0, 3.4, 0), taniroPos + Vector3.new(0, 3.4, 0))
+			elseif spot == "Gubuk" then
+				local hutPos = TerrainBuilder.GetForestHutPos()
+				destCF = CFrame.lookAt(hutPos + Vector3.new(-14, 3.4, 8), hutPos + Vector3.new(0, 3.4, 0))
+			elseif spot == "AlunAlun" then
+				destCF = CFrame.lookAt(Vector3.new(0, 3.6, 18), Vector3.new(0, 3.6, -10))
+			elseif spot == "Kebun" then
+				destCF = CFrame.lookAt(Vector3.new(-22, 3.6, 54), Vector3.new(-48, 3.6, 54))
+			elseif spot == "Dermaga" then
+				destCF = CFrame.lookAt(Vector3.new(-112, 3.6, -44), Vector3.new(-144, 3.6, -44))
+			elseif spot == "Kandang" then
+				destCF = CFrame.lookAt(Vector3.new(-76, 3.6, 102), Vector3.new(-102, 3.6, 102))
+			end
+			if destCF then
+				char:PivotTo(destCF)
+			end
+		end
+	end
+end)
 
 -- 5. Sinkronisasi aman begitu client selesai memuat MainClient (anti race-condition)
 local requestSyncRemote = remotes:WaitForChild("RequestInitialSync") :: RemoteEvent

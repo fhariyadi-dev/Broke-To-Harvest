@@ -17,6 +17,7 @@ local localPlayer = Players.LocalPlayer
 local isMusicMuted = false
 local isSfxMuted = false
 local currentZoneTrack = ""
+local currentWeatherId = "Cerah"
 
 local bgmSounds: { [string]: Sound } = {}
 local rainSound: Sound? = nil
@@ -45,7 +46,9 @@ local function crossfadeTo(trackKey: string)
 		local baseVol = (snd:GetAttribute("BaseVolume") :: number?) or 0.4
 		if key == trackKey and not isMusicMuted then
 			if not snd.IsPlaying then
-				snd:Play()
+				pcall(function()
+					snd:Play()
+				end)
 			end
 			TweenService:Create(snd, TweenInfo.new(1.8), { Volume = baseVol }):Play()
 		else
@@ -54,45 +57,59 @@ local function crossfadeTo(trackKey: string)
 	end
 end
 
+local function detectPlayerZoneTrack(): string
+	local char = localPlayer.Character
+	local hrp = if char then char:FindFirstChild("HumanoidRootPart") else nil
+	if hrp and hrp:IsA("BasePart") then
+		if hrp.Position.Z >= 1450 then
+			return "City" -- Zona Kebun Riset Fakultas & Jalan Kabut (Piano Tenang)
+		end
+	end
+	return "Village" -- Lembah Hutan & Desa Harmoni (Akustik Hangat Ghibli)
+end
+
 function AudioController.Init()
-	local citySnd = createLoopSound("CityBGM", AudioConfig.CityBGM, 0.35)
+	local citySnd = createLoopSound("CityBGM", AudioConfig.CityBGM, 0.28)
 	if citySnd then
 		bgmSounds.City = citySnd
 	end
-	local villageSnd = createLoopSound("GhibliVillageBGM", AudioConfig.GhibliVillageBGM, 0.42)
+	local villageSnd = createLoopSound("GhibliVillageBGM", AudioConfig.GhibliVillageBGM, 0.34)
 	if villageSnd then
 		bgmSounds.Village = villageSnd
 	end
-	local festSnd = createLoopSound("FestivalEndingBGM", AudioConfig.FestivalEndingBGM, 0.45)
+	local festSnd = createLoopSound("FestivalEndingBGM", AudioConfig.FestivalEndingBGM, 0.38)
 	if festSnd then
 		bgmSounds.Festival = festSnd
 	end
-	rainSound = createLoopSound("RainAmbience", AudioConfig.RainAmbience, 0.28)
+	rainSound = createLoopSound("RainAmbience", AudioConfig.RainAmbience, 0.30)
 
-	-- Mainkan BGM Desa Semi-Fantasy secara otomatis (kecuali saat Festival Ending)
-	crossfadeTo("Village")
+	-- Crossfade BGM otomatis mengikuti zona karakter (Kebun Riset <-> Desa Harmoni <-> Festival)
+	crossfadeTo(detectPlayerZoneTrack())
 	local timer = 0
 	RunService.Heartbeat:Connect(function(dt)
 		timer += dt
-		if timer < 2.0 then
+		if timer < 1.5 then
 			return
 		end
 		timer = 0
 		if currentZoneTrack == "Festival" then
 			return
 		end
-		crossfadeTo("Village")
+		crossfadeTo(detectPlayerZoneTrack())
 	end)
 end
 
 function AudioController.SetWeather(weatherId: string)
+	currentWeatherId = weatherId
 	if not rainSound then
 		return
 	end
-	local baseVol = (rainSound:GetAttribute("BaseVolume") :: number?) or 0.28
+	local baseVol = (rainSound:GetAttribute("BaseVolume") :: number?) or 0.30
 	if weatherId == "Hujan" and not isMusicMuted then
 		if not rainSound.IsPlaying then
-			rainSound:Play()
+			pcall(function()
+				rainSound:Play()
+			end)
 		end
 		TweenService:Create(rainSound, TweenInfo.new(1.5), { Volume = baseVol }):Play()
 	else
@@ -110,13 +127,13 @@ function AudioController.PlaySFX(kind: string)
 	end
 	-- Pilih bunyi & pitch berbeda sesuai interaksi agar game terasa lebih hidup!
 	local map = {
-		Click = { Id = AudioConfig.ClickSFX, Pitch = 1.0, Vol = 0.42 },
-		Success = { Id = AudioConfig.SuccessSFX, Pitch = 1.04, Vol = 0.50 },
-		LevelUp = { Id = AudioConfig.SuccessSFX, Pitch = 1.24, Vol = 0.58 },
-		FishCatch = { Id = AudioConfig.SuccessSFX, Pitch = 1.15, Vol = 0.52 },
-		Compost = { Id = AudioConfig.ClickSFX, Pitch = 0.88, Vol = 0.48 },
-		Education = { Id = AudioConfig.ClickSFX, Pitch = 1.18, Vol = 0.46 },
-		Alert = { Id = AudioConfig.AlertSFX, Pitch = 1.0, Vol = 0.48 },
+		Click = { Id = AudioConfig.ClickSFX, Pitch = 1.0, Vol = 0.36 },
+		Success = { Id = AudioConfig.SuccessSFX, Pitch = 1.02, Vol = 0.44 },
+		LevelUp = { Id = AudioConfig.SuccessSFX, Pitch = 1.24, Vol = 0.52 },
+		FishCatch = { Id = AudioConfig.SuccessSFX, Pitch = 1.15, Vol = 0.48 },
+		Compost = { Id = AudioConfig.ClickSFX, Pitch = 0.86, Vol = 0.42 },
+		Education = { Id = AudioConfig.ClickSFX, Pitch = 1.18, Vol = 0.40 },
+		Alert = { Id = AudioConfig.AlertSFX, Pitch = 1.0, Vol = 0.42 },
 	}
 	local spec = map[kind] or map.Click
 	local id = if spec then spec.Id else nil
@@ -125,23 +142,51 @@ function AudioController.PlaySFX(kind: string)
 	end
 	local s = Instance.new("Sound")
 	s.SoundId = id
-	s.Volume = spec.Vol or 0.48
+	s.Volume = spec.Vol or 0.42
 	s.PlaybackSpeed = spec.Pitch or 1.0
 	s.Parent = SoundService
-	s:Play()
+	pcall(function()
+		s:Play()
+	end)
 	s.Ended:Connect(function()
-		s:Destroy()
+		if s.Parent then
+			s:Destroy()
+		end
+	end)
+	task.delay(5.0, function()
+		if s.Parent then
+			s:Destroy()
+		end
 	end)
 end
 
 function AudioController.SetMusicMuted(muted: boolean): boolean
 	isMusicMuted = muted
 	for key, snd in pairs(bgmSounds) do
-		local baseVol = (snd:GetAttribute("BaseVolume") :: number?) or 0.4
-		snd.Volume = if (not isMusicMuted and key == currentZoneTrack) then baseVol else 0
+		local baseVol = (snd:GetAttribute("BaseVolume") :: number?) or 0.34
+		if not isMusicMuted and key == currentZoneTrack then
+			if not snd.IsPlaying then
+				pcall(function()
+					snd:Play()
+				end)
+			end
+			snd.Volume = baseVol
+		else
+			snd.Volume = 0
+		end
 	end
-	if rainSound and isMusicMuted then
-		rainSound.Volume = 0
+	if rainSound then
+		local rVol = (rainSound:GetAttribute("BaseVolume") :: number?) or 0.30
+		if isMusicMuted or currentWeatherId ~= "Hujan" then
+			rainSound.Volume = 0
+		else
+			if not rainSound.IsPlaying then
+				pcall(function()
+					rainSound:Play()
+				end)
+			end
+			rainSound.Volume = rVol
+		end
 	end
 	return isMusicMuted
 end

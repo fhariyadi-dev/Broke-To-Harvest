@@ -179,11 +179,11 @@ function TerrainBuilder.Build()
 					local wz = z0 + (iz - 0.5) * res
 					local nz = (wz - cz) / halfZ
 
-					-- Jangan pernah menyentuh jalur Sungai Barat (X=-144±28) atau Sungai Selatan (Z=390±34)!
-					if math.abs(wx - (-144)) < 32 and wz > -340 and wz < 410 then
+					-- Jangan pernah menyentuh jalur Sungai Barat (X=-144±34) atau Sungai Selatan (Z=390±38)!
+					if math.abs(wx - (-144)) < 34 and wz > -390 and wz < 420 then
 						continue
 					end
-					if math.abs(wz - 390) < 36 then
+					if math.abs(wz - 390) < 38 then
 						continue
 					end
 
@@ -207,7 +207,8 @@ function TerrainBuilder.Build()
 						continue
 					end
 
-					for iy = 1, sy do
+					local maxIy = math.min(sy, math.ceil((surfaceH - y0) / res) + 1)
+					for iy = 1, maxIy do
 						local wy = y0 + (iy - 0.5) * res
 						if wy <= surfaceH then
 							local diff = surfaceH - wy

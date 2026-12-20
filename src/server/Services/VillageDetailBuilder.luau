@@ -78,11 +78,11 @@ local function buildWaterwheel(parent: Instance, millCenter: Vector3)
 	model.Name = "KincirAirSungai"
 	model.Parent = parent
 
-	-- Pondasi batu kali tebal menancap dalam sampai dasar sungai (Y = -8.5..+2.6) -> 0% melayang!
+	-- Pondasi batu kali tebal menancap dalam sampai dasar sungai (Y = -17.5..+2.6) -> 0% melayang di sungai dalam!
 	makePart({
 		Name = "MillStoneFoundation",
-		Size = Vector3.new(11.5, 11.2, 13.0),
-		Position = millCenter + Vector3.new(0, -3.0, 0),
+		Size = Vector3.new(11.5, 20.2, 13.0),
+		Position = millCenter + Vector3.new(0, -7.5, 0),
 		Color = Color3.fromRGB(128, 126, 120),
 		Material = Enum.Material.Cobblestone,
 		Parent = model,
@@ -1370,25 +1370,25 @@ local function buildFishingPiers(parent: Instance)
 			Material = Enum.Material.WoodPlanks,
 			Parent = m,
 		})
-		-- 4 tiang pancang tertanam jauh sampai dasar sungai dalam (-14.5 stud!)
+		-- 4 tiang pancang tertanam dalam sampai dasar sungai (-17.8 stud -> 0% melayang!)
 		for _, px in ipairs({ -3.0, 3.0 }) do
 			for _, pz in ipairs({ -1.2, -8.8 }) do
 				makePart({
 					Name = "PierPiling",
-					Size = Vector3.new(0.75, 17.5, 0.75),
-					CFrame = cf * CFrame.new(px, -6.2, pz),
+					Size = Vector3.new(0.75, 21.0, 0.75),
+					CFrame = cf * CFrame.new(px, -7.9, pz),
 					Color = Color3.fromRGB(96, 66, 40),
 					Material = Enum.Material.Wood,
 					Parent = m,
 				})
 			end
 		end
-		-- Lentera dermaga & joran pancing bambu bersandar
+		-- Lentera dermaga di tiang belakang-kiri (agar tidak menyilaukan kamera saat memancing!) & joran bambu bersandar
 		makePart({
 			Name = "PierLantern",
-			Size = Vector3.new(0.7, 0.85, 0.7),
-			CFrame = cf * CFrame.new(3.0, 2.9, -8.8),
-			Color = Color3.fromRGB(255, 228, 146),
+			Size = Vector3.new(0.65, 0.78, 0.65),
+			CFrame = cf * CFrame.new(-3.0, 2.9, -1.2),
+			Color = Color3.fromRGB(255, 224, 146),
 			Material = Enum.Material.Neon,
 			CanCollide = false,
 			Parent = m,

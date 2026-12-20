@@ -1139,4 +1139,95 @@ function FarmService.Init(
 	end)
 end
 
+-- === HELPER MODE DEMO PRESENTASI PKM (Dipanggil hanya oleh MainServer untuk Akun Owner/Studio) ===
+function FarmService.DemoRipenAll(player: Player): number
+	local ripened = 0
+	for _, plot in pairs(plotsById) do
+		if (plot.State == "Tumbuh" or plot.State == "Terserang") and plot.CropId then
+			plot.DiseaseId = nil
+			plot.Health = 100
+			plot.Watered = true
+			plot.Progress = 1
+			plot.VisualStage = 4
+			plot.State = "SiapPanen"
+			plot.Soil.Color = COLOR_SOIL_WET
+			renderPlantVisual(plot)
+			updatePlotPrompt(plot)
+			ripened += 1
+		end
+	end
+	-- Jika belum ada tanaman di kebun, tanam & matangkan 2 petak sampel di Kebun Utama agar siap didemokan langsung!
+	if ripened == 0 then
+		local sampleCrops = { "Tomat", "Jagung" }
+		local planted = 0
+		for _, plot in pairs(plotsById) do
+			if plot.AreaId == "KebunUtama" and (plot.State == "Kosong" or plot.State == "Dicangkul") then
+				planted += 1
+				plot.CropId = sampleCrops[planted] or "Tomat"
+				plot.OwnerUserId = player.UserId
+				plot.DiseaseId = nil
+				plot.Health = 100
+				plot.Watered = true
+				plot.Fertilized = true
+				plot.Progress = 1
+				plot.VisualStage = 4
+				plot.State = "SiapPanen"
+				plot.Soil.Color = COLOR_SOIL_WET
+				renderPlantVisual(plot)
+				updatePlotPrompt(plot)
+				ripened += 1
+				if planted >= 2 then
+					break
+				end
+			end
+		end
+	end
+	return ripened
+end
+
+function FarmService.DemoTriggerDisease(player: Player): (boolean, string)
+	local targetPlot: PlotState? = nil
+	for _, plot in pairs(plotsById) do
+		if plot.State == "Tumbuh" and plot.CropId then
+			targetPlot = plot
+			break
+		end
+	end
+	-- Jika belum ada petak yang sedang tumbuh, siapkan 1 petak Tomat tahap-2 di Kebun Utama agar juri langsung bisa lihat diagnosis!
+	if not targetPlot then
+		for _, plot in pairs(plotsById) do
+			if plot.AreaId == "KebunUtama" and (plot.State == "Kosong" or plot.State == "Dicangkul") then
+				plot.CropId = "Tomat"
+				plot.OwnerUserId = player.UserId
+				plot.Watered = true
+				plot.Progress = 0.48
+				plot.VisualStage = 2
+				plot.State = "Tumbuh"
+				plot.Soil.Color = COLOR_SOIL_WET
+				targetPlot = plot
+				break
+			end
+		end
+	end
+	if not targetPlot or not targetPlot.CropId then
+		return false, "Tidak ada petak kosong atau tumbuh untuk simulasi penyakit."
+	end
+	local crop = CropConfig.Crops[targetPlot.CropId]
+	local possible = if crop then crop.PossibleDiseases else nil
+	local chosenDisease = if possible and #possible > 0 then possible[math.random(1, #possible)] else "UlatBuah"
+	targetPlot.DiseaseId = chosenDisease
+	targetPlot.State = "Terserang"
+	targetPlot.Health = 100
+	renderPlantVisual(targetPlot)
+	updatePlotPrompt(targetPlot)
+
+	local dCfg = DiseaseConfig.Diseases[chosenDisease]
+	if DataServiceRef and DataServiceRef.RecordJournalDisease then
+		DataServiceRef.RecordJournalDisease(player, chosenDisease, false)
+		DataServiceRef.Sync(player)
+	end
+	local dName = if dCfg then dCfg.DisplayName else chosenDisease
+	return true, dName
+end
+
 return FarmService

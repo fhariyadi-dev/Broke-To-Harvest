@@ -1,23 +1,22 @@
 --!strict
 -- ReplicatedStorage/Configs/AudioConfig.luau
--- Konfigurasi Audio BGM Ghibli, Ambience Kota, Hujan, dan SFX.
--- CARA ISI AUDIO: Buka Toolbox -> tab Audio di Roblox Studio -> klik kanan audio gratis
--- -> Copy Asset ID -> tempelkan sebagai "rbxassetid://ANGKA_ID" di bawah ini!
--- Selama masih kosong "", AudioController tetap berjalan aman tanpa error di Output.
+-- Konfigurasi Audio BGM Ghibli, Piano Riset, Hujan Rintik, dan SFX Resmi Roblox (APM & Creator Store).
+-- Seluruh ID di bawah merupakan aset audio resmi Roblox/APM yang dapat diputar lintas game.
+-- Anda tetap bebas mengganti ID mana pun melalui Toolbox -> tab Audio -> Copy Asset ID.
 
 local AudioConfig = {
-	-- BGM Zona (crossfade halus otomatis saat berpindah Kota <-> Desa Harmoni!)
-	CityBGM = "",            -- Contoh: "rbxassetid://123456789" (suasana kota / jazz santai)
-	GhibliVillageBGM = "",   -- Contoh: "rbxassetid://123456789" (piano/akustik hangat ala Ghibli)
-	FestivalEndingBGM = "",  -- Contoh: "rbxassetid://123456789" (musik perayaan hangat)
+	-- BGM Zona (crossfade halus otomatis saat berpindah Kebun Riset <-> Desa Harmoni <-> Festival!)
+	CityBGM = "rbxassetid://9045766377",          -- APM Music: Gymnopedie No. 1 (Piano tenang untuk Kebun Riset & Jalan Kabut)
+	GhibliVillageBGM = "rbxassetid://1848354536", -- APM Music: Relaxed Scene (Musik akustik hangat ala pedesaan Ghibli)
+	FestivalEndingBGM = "rbxassetid://1837879082",-- APM Music: Paradise Falls (Musik ceria & megah untuk Festival Panen Raya)
 
 	-- Ambience Cuaca & Lingkungan
-	RainAmbience = "",       -- Suara rintik hujan lembut
+	RainAmbience = "rbxassetid://9112854440",     -- Roblox Official SFX: Rain On Leaves 2 (Suara rintik hujan lembut di dedaunan)
 
 	-- SFX Interaksi Singkat
-	ClickSFX = "",
-	SuccessSFX = "",
-	AlertSFX = "",
+	ClickSFX = "rbxassetid://9119713951",         -- Roblox Official SFX: Switch 2 (Klik tombol & interaksi halus)
+	SuccessSFX = "rbxassetid://4612375233",       -- Chime Sukses (Panen, Naik Level, Mancing, Selesai Misi)
+	AlertSFX = "rbxassetid://9125402735",         -- Roblox Official SFX: Alert Cue (Tanda sambaran ikan & peringatan hama)
 }
 
 return AudioConfig

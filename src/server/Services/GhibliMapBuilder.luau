@@ -720,11 +720,31 @@ local function buildTaniroChickenMascot(parent: Instance, pos: Vector3, lookAtPo
 
 	addBillboard(promptAnchor, "TANIRO", "Sang Petani Agung", 4.2, nil, 90)
 
-	-- 2. Prioritas 1: Pakai model 3D custom "TANIRO" / "Harvest Rooster Guardian" (Meshy FBX/GLB) bila diimpor user!
-	local customClone = CustomAssetService.CloneSlot("TANIRO", 6.8, true)
+	-- 2. Prioritas 1: Pakai model 3D custom "TANIRO" / "Harvest Rooster Guardian" (Meshy GLB/FBX) bila diimpor user!
+	local customClone = CustomAssetService.CloneSlot("TANIRO", 7.4, true)
 	if customClone then
 		customClone.Name = "TaniroCustomModel"
-		-- Model FBX/GLB dari Meshy menghadap +Z lokal, sedangkan CFrame.lookAt Roblox menghadap -Z -> putar 180 derajat agar menghadap pemain!
+		customClone.Parent = taniro
+
+		-- Pastikan seluruh MeshPart terlihat jelas (bila masih polos abu-abu tanpa tekstur/SurfaceAppearance, beri warna emas hangat!)
+		for _, d in ipairs(customClone:GetDescendants()) do
+			if d:IsA("BasePart") then
+				d.Anchored = true
+				d.CanCollide = false
+				if d.Transparency >= 0.99 then
+					d.Transparency = 0
+				end
+				if d:IsA("MeshPart") then
+					local hasTex = (d.TextureID ~= "") or (d:FindFirstChildWhichIsA("SurfaceAppearance") ~= nil)
+					if not hasTex then
+						d.Color = Color3.fromRGB(224, 184, 114)
+						d.Material = Enum.Material.SmoothPlastic
+					end
+				end
+			end
+		end
+
+		-- Model GLB/FBX dari Meshy menghadap +Z lokal, sedangkan CFrame.lookAt Roblox menghadap -Z -> putar 180 derajat agar menghadap pemain!
 		local yawDeg = tonumber(customClone:GetAttribute("YawOffsetDeg")) or 180
 		local baseCustomCF = cf * CFrame.Angles(0, math.rad(yawDeg), 0)
 		customClone:PivotTo(baseCustomCF)
@@ -733,11 +753,11 @@ local function buildTaniroChickenMascot(parent: Instance, pos: Vector3, lookAtPo
 		-- Pusatkan X, Z tepat di atas aura emas TANIRO & tempelkan telapak kaki ke permukaan tanah (anti geser/melayang walau pivot impor berbeda!)
 		local groundedCustomCF = customClone:GetPivot() + Vector3.new(
 			standPos.X - boxCF.Position.X,
-			standPos.Y - bottomY - 0.05,
+			standPos.Y - bottomY - 0.04,
 			standPos.Z - boxCF.Position.Z
 		)
 		customClone:PivotTo(groundedCustomCF)
-		customClone.Parent = taniro
+		print(string.format("[TANIRO] Model 3D custom berhasil dipasang! Ukuran=%.1fx%.1fx%.1f di (%.1f, %.1f, %.1f)", boxSize.X, boxSize.Y, boxSize.Z, standPos.X, standPos.Y, standPos.Z))
 
 		local bobAccum = 0
 		RunService.Heartbeat:Connect(function(dt)
@@ -1529,8 +1549,8 @@ local function buildRealisticArchedBridge(parent: Instance, bridgeName: string, 
 		local endZ = endSign * (spanLen / 2 + 0.8)
 		makePart({
 			Name = "StoneAbutment",
-			Size = Vector3.new(width + 3.4, 6.2, 4.6),
-			CFrame = baseCF * CFrame.new(0, baseY - 3.35, endZ),
+			Size = Vector3.new(width + 3.4, 16.5, 4.6),
+			CFrame = baseCF * CFrame.new(0, baseY - 8.5, endZ),
 			Color = stoneMain,
 			Material = Enum.Material.Cobblestone,
 			Parent = bridge,
@@ -1709,11 +1729,11 @@ local function buildRealisticArchedBridge(parent: Instance, bridgeName: string, 
 		end
 	end
 
-	-- 3. Tiang Pancang Log Silinder Kokoh & Palang Silang Menancap ke Dasar Sungai (Y = -8.5)
+	-- 3. Tiang Pancang Log Silinder Kokoh & Palang Silang Menancap Dalam ke Dasar Sungai (Y = -18.0 -> 0% melayang di sungai dalam!)
 	for _, pierFrac in ipairs({ 0.22, 0.50, 0.78 }) do
 		local pz = -spanLen / 2 + pierFrac * spanLen
 		local deckY = archHeightAt(pierFrac)
-		local pierH = deckY + 8.5
+		local pierH = deckY + 17.8
 		for _, sideSign in ipairs({ -1, 1 }) do
 			local px = sideSign * (halfW - 1.1)
 			makePart({

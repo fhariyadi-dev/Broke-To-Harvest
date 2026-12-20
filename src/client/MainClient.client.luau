@@ -5,14 +5,20 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 
 local localPlayer = Players.LocalPlayer
 
--- Layar muat ringan seketika saat masuk game (mencegah tampilan stuck di rumput kosong sambil map disiapkan!)
+-- Pastikan kursor mouse selalu terlihat normal & tidak terkunci ke bulatan tengah (non-ShiftLock)!
+UserInputService.MouseIconEnabled = true
+UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+
+-- Layar muat ringan fallback bila ReplicatedFirst/LoadingScreen sudah selesai lebih awal
 local bootGui: ScreenGui? = nil
 local bootFrame: Frame? = nil
-if not ReplicatedStorage:GetAttribute("MapReady") then
-	local pg = localPlayer:WaitForChild("PlayerGui")
+local pgInit = localPlayer:WaitForChild("PlayerGui")
+if not ReplicatedStorage:GetAttribute("MapReady") and not pgInit:FindFirstChild("BrokeToHarvestLoadingScreen") then
+	local pg = pgInit
 	local sg = Instance.new("ScreenGui")
 	sg.Name = "DesaHarmoniBootLoader"
 	sg.IgnoreGuiInset = true

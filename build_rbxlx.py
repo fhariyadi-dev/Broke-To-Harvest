@@ -133,10 +133,10 @@ def check_luau_syntax_basic(file_path: Path) -> list[str]:
     return errors
 
 
-def extract_existing_custom_assets(rbxlx_path: Path) -> str:
-    """Pertahankan model 3D custom yang sudah disimpan user di ServerStorage/CustomAssets maupun model Toolbox di Workspace."""
+def extract_existing_custom_assets(rbxlx_path: Path) -> tuple[str, str]:
+    """Pertahankan model 3D custom yang sudah disimpan user di ServerStorage/CustomAssets maupun Workspace + SharedStrings."""
     if not rbxlx_path.exists():
-        return ""
+        return "", ""
     kept: list[str] = []
     protected_ws = {"Terrain", "Camera", "DesaHarmoniMap", "Vehicles", "VillageWalkers", "Baseplate"}
     try:
@@ -176,12 +176,17 @@ def extract_existing_custom_assets(rbxlx_path: Path) -> str:
                                 cname = s.text or ""
                     if cname and cname not in protected_ws:
                         kept.append(ET.tostring(child, encoding="unicode"))
+        shared_xml = ""
+        ss = root.find("SharedStrings")
+        if ss is not None and len(list(ss)) > 0:
+            shared_xml = "\n  " + ET.tostring(ss, encoding="unicode")
         if kept:
             print(f"Mempertahankan {len(kept)} aset 3D custom di ServerStorage/CustomAssets!")
-            return "\n" + "\n".join(kept)
+            return "\n" + "\n".join(kept), shared_xml
+        return "", shared_xml
     except Exception as exc:
         print(f"Catatan: tidak membaca CustomAssets lama ({exc})", file=sys.stderr)
-    return ""
+    return "", ""
 
 
 def build() -> int:
@@ -200,7 +205,7 @@ def build() -> int:
             print("  -", err, file=sys.stderr)
         return 1
 
-    preserved_custom_assets_xml = extract_existing_custom_assets(OUTPUT_FILE)
+    preserved_custom_assets_xml, preserved_shared_strings_xml = extract_existing_custom_assets(OUTPUT_FILE)
     configs_xml = "\n".join(load_luau_folder(SRC_DIR / "shared" / "Configs", indent=6))
     services_xml = "\n".join(load_luau_folder(SRC_DIR / "server" / "Services", indent=6))
     main_server_src = (SRC_DIR / "server" / "MainServer.server.luau").read_text(encoding="utf-8")
@@ -209,6 +214,8 @@ def build() -> int:
     controllers_xml = "\n".join(load_luau_folder(SRC_DIR / "client" / "Controllers", indent=8))
     main_client_src = (SRC_DIR / "client" / "MainClient.client.luau").read_text(encoding="utf-8")
     main_client_xml = script_item("LocalScript", "MainClient", main_client_src, indent=6)
+    first_dir = SRC_DIR / "first"
+    replicated_first_xml = "\n".join(load_luau_folder(first_dir, indent=4)) if first_dir.exists() else ""
 
     rbxlx = f'''<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">
   <External>null</External>
@@ -250,6 +257,12 @@ def build() -> int:
       </Item>{preserved_custom_assets_xml}
     </Item>
   </Item>
+  <Item class="ReplicatedFirst" referent="{next_ref()}">
+    <Properties>
+      <string name="Name">ReplicatedFirst</string>
+    </Properties>
+{replicated_first_xml}
+  </Item>
   <Item class="ReplicatedStorage" referent="{next_ref()}">
     <Properties>
       <string name="Name">ReplicatedStorage</string>
@@ -281,6 +294,7 @@ def build() -> int:
   <Item class="StarterPlayer" referent="{next_ref()}">
     <Properties>
       <string name="Name">StarterPlayer</string>
+      <bool name="EnableMouseLockOption">false</bool>
     </Properties>
     <Item class="StarterPlayerScripts" referent="{next_ref()}">
       <Properties>
@@ -299,7 +313,7 @@ def build() -> int:
     <Properties>
       <string name="Name">SoundService</string>
     </Properties>
-  </Item>
+  </Item>{preserved_shared_strings_xml}
 </roblox>
 '''
 

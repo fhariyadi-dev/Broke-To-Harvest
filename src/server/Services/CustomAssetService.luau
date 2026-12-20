@@ -169,7 +169,7 @@ local function wrapAsModel(inst: Instance, name: string): Model?
 	return nil
 end
 
--- Serap model 3D yang sempat ditaruh di Workspace agar tidak nyasar di tengah lahan & tidak jadi tembok transparan!
+-- Serap model 3D yang sempat ditaruh di Workspace atau langsung di ServerStorage ke ServerStorage/CustomAssets!
 function CustomAssetService.HarvestWorkspaceAssets()
 	if harvestedOnce then
 		return
@@ -177,42 +177,54 @@ function CustomAssetService.HarvestWorkspaceAssets()
 	harvestedOnce = true
 
 	local folder = ensureFolder()
-	local children = Workspace:GetChildren()
-	for _, child in ipairs(children) do
-		if PROTECTED_WORKSPACE_NAMES[child.Name] or isPlayerCharacter(child) then
-			continue
-		end
-		if child:IsA("Model") or child:IsA("BasePart") or child:IsA("Folder") then
-			local slot = classifyWorkspaceModel(child.Name)
-			-- Deteksi juga model generik bernama "Model" yang berisi MeshPart pohon/daun
-			if not slot and child:IsA("Model") then
-				for _, d in ipairs(child:GetDescendants()) do
-					local dLow = string.lower(d.Name)
-					if string.find(dLow, "leaf", 1, true) or string.find(dLow, "leaves", 1, true) or string.find(dLow, "bark", 1, true) or string.find(dLow, "trunk", 1, true) or string.find(dLow, "tree", 1, true) then
-						slot = "Pohon"
-						break
+	local scanSources: { { Parent: Instance, SkipProtected: boolean } } = {
+		{ Parent = Workspace, SkipProtected = true },
+		{ Parent = ServerStorage, SkipProtected = false },
+	}
+	for _, src in ipairs(scanSources) do
+		for _, child in ipairs(src.Parent:GetChildren()) do
+			if child == folder then
+				continue
+			end
+			if src.SkipProtected and (PROTECTED_WORKSPACE_NAMES[child.Name] or isPlayerCharacter(child)) then
+				continue
+			end
+			if child:IsA("Model") or child:IsA("BasePart") or child:IsA("Folder") then
+				local slot = classifyWorkspaceModel(child.Name)
+				-- Deteksi juga model generik bernama "Model" yang berisi MeshPart pohon/daun/TANIRO
+				if not slot and (child:IsA("Model") or child:IsA("Folder")) then
+					for _, d in ipairs(child:GetDescendants()) do
+						local subSlot = classifyWorkspaceModel(d.Name)
+						if subSlot == "TANIRO" then
+							slot = "TANIRO"
+							break
+						end
+						local dLow = string.lower(d.Name)
+						if string.find(dLow, "leaf", 1, true) or string.find(dLow, "leaves", 1, true) or string.find(dLow, "bark", 1, true) or string.find(dLow, "trunk", 1, true) or string.find(dLow, "tree", 1, true) then
+							slot = "Pohon"
+							break
+						end
 					end
 				end
-			end
 
-			if slot then
-				-- Simpan SEMUA variasi unik (mis. 6x Mesh_AlpTrees4 & Realistic Tree!) ke ServerStorage/CustomAssets agar hutan beragam!
-				local targetName = slot
-				local idx = 1
-				while folder:FindFirstChild(targetName) do
-					idx += 1
-					targetName = slot .. "_" .. tostring(idx)
+				if slot then
+					local targetName = slot
+					local idx = 1
+					while folder:FindFirstChild(targetName) do
+						idx += 1
+						targetName = slot .. "_" .. tostring(idx)
+					end
+					local wrapped = wrapAsModel(child, targetName)
+					if wrapped then
+						wrapped.Parent = folder
+						templateCache[slot] = nil
+						print("[CustomAssetService] Menyerap aset 3D '" .. child.Name .. "' ke slot '" .. targetName .. "'!")
+					else
+						child.Parent = folder
+					end
+				elseif src.SkipProtected and child:IsA("Folder") and #child:GetChildren() == 0 then
+					child:Destroy()
 				end
-				local wrapped = wrapAsModel(child, targetName)
-				if wrapped then
-					wrapped.Parent = folder
-					templateCache[slot] = nil
-					print("[CustomAssetService] Menyerap aset 3D '" .. child.Name .. "' dari Workspace ke slot '" .. targetName .. "'!")
-				else
-					child.Parent = folder
-				end
-			elseif child:IsA("Folder") and #child:GetChildren() == 0 then
-				child:Destroy()
 			end
 		end
 	end
@@ -806,12 +818,22 @@ function CustomAssetService.CloneSlot(slot: string, targetHeight: number?, disab
 	local clone = template:Clone()
 	sanitize(clone, if disableCollisions ~= nil then disableCollisions else true)
 	if targetHeight and targetHeight > 0.1 then
-		pcall(function()
-			local ext = clone:GetExtentsSize()
-			if ext.Y > 0.1 then
-				clone:ScaleTo(targetHeight / ext.Y)
+		local okBounds, _x0, _x1, y0, y1, _z0, _z1 = computeModelWorldBounds(clone)
+		local curH = if okBounds then (y1 - y0) else clone:GetExtentsSize().Y
+		if curH > 0.001 then
+			local factor = math.clamp(targetHeight / curH, 0.02, 120)
+			local okScale = pcall(function()
+				clone:ScaleTo(clone:GetScale() * factor)
+			end)
+			if not okScale then
+				-- Fallback skala langsung jika ScaleTo gagal pada MeshPart tunggal
+				for _, d in ipairs(clone:GetDescendants()) do
+					if d:IsA("BasePart") then
+						d.Size = d.Size * factor
+					end
+				end
 			end
-		end)
+		end
 	end
 	return clone
 end
