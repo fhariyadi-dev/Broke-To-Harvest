@@ -4027,66 +4027,55 @@ local function buildWindingForestAndMountainRoads(parent: Instance)
 	})
 	addCarvedSign(passArch, "Celah Pegunungan", "Menuju Sungai & Desa Harmoni")
 
-	-- Kabut Tepi Hutan jauh di Hutan Belantara Selatan (Z = 975; pemain bangun di depannya pada Z = 958, jauh dari Gubuk Tua di Z = 640!)
+	-- Kabut Tepi Hutan TEBAL & REALISTIS (3 lapisan kabut bergulung di belakang titik bangun Z = 975..998!)
 	local forestMistPos = TerrainBuilder.GetForestMistPos()
-	local forestMistAnchor = makePart({
-		Name = "KabutTepiHutan",
-		Size = Vector3.new(36, 9, 14),
-		Position = forestMistPos + Vector3.new(0, 4.2, 0),
-		Transparency = 1,
-		CanCollide = false,
-		Parent = folder,
-	})
-	local forestMistFx = Instance.new("ParticleEmitter")
-	forestMistFx.Color = ColorSequence.new(Color3.fromRGB(232, 242, 238))
-	forestMistFx.Size = NumberSequence.new(5.5, 11.5)
-	forestMistFx.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.62),
-		NumberSequenceKeypoint.new(0.5, 0.40),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	forestMistFx.Lifetime = NumberRange.new(3.0, 5.0)
-	forestMistFx.Rate = 18
-	forestMistFx.Speed = NumberRange.new(0.6, 1.5)
-	forestMistFx.Parent = forestMistAnchor
+	local forestMistLayers = {
+		{ Pos = forestMistPos + Vector3.new(0, 5.5, 4), Size = Vector3.new(90, 14, 24), PSize = NumberSequence.new(12, 24), Rate = 36, MinT = 0.28 },
+		{ Pos = forestMistPos + Vector3.new(0, 11.0, 14), Size = Vector3.new(120, 22, 28), PSize = NumberSequence.new(18, 34), Rate = 34, MinT = 0.22 },
+		{ Pos = forestMistPos + Vector3.new(0, 3.0, -10), Size = Vector3.new(54, 6, 20), PSize = NumberSequence.new(8, 15), Rate = 26, MinT = 0.48 },
+	}
+	for fmIdx, fl in ipairs(forestMistLayers) do
+		local fAnchor = makePart({
+			Name = "KabutTepiHutan_" .. tostring(fmIdx),
+			Size = fl.Size,
+			Position = fl.Pos,
+			Transparency = 1,
+			CanCollide = false,
+			Parent = folder,
+		})
+		local fFx = Instance.new("ParticleEmitter")
+		fFx.Color = ColorSequence.new(Color3.fromRGB(234, 244, 242))
+		fFx.Size = fl.PSize
+		fFx.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.72),
+			NumberSequenceKeypoint.new(0.45, fl.MinT),
+			NumberSequenceKeypoint.new(0.8, fl.MinT + 0.16),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		fFx.Lifetime = NumberRange.new(3.5, 6.0)
+		fFx.Rate = fl.Rate
+		fFx.Speed = NumberRange.new(0.4, 1.4)
+		fFx.RotSpeed = NumberRange.new(-12, 12)
+		fFx.Parent = fAnchor
+	end
 
 	-- Papan penunjuk jalan di sepanjang jalur panjang Hutan Belantara -> Gubuk Tua -> Desa Harmoni
-	local sign230X = TerrainBuilder.GetSouthRoadX(230) - 17.2
-	buildRoadSign(
-		folder,
-		Vector3.new(sign230X, 0, 230),
-		"Desa Harmoni",
-		"Lurus ke Utara — 110 Langkah",
-		Color3.fromRGB(88, 66, 46),
-		Vector3.new(TerrainBuilder.GetSouthRoadX(246), 0, 246)
-	)
-	local sign470X = TerrainBuilder.GetSouthRoadX(470) + 17.2
-	buildRoadSign(
-		folder,
-		Vector3.new(sign470X, 0, 470),
-		"Hutan Belantara Selatan",
-		"Utara: Desa Harmoni  |  Selatan: Gubuk Tua",
-		Color3.fromRGB(88, 66, 46),
-		Vector3.new(TerrainBuilder.GetSouthRoadX(452), 0, 452)
-	)
-	local sign662X = TerrainBuilder.GetSouthRoadX(662) - 17.2
-	buildRoadSign(
-		folder,
-		Vector3.new(sign662X, 0, 662),
-		"Gubuk Tua Hutan",
-		"Belok Timur — Bersihkan Gubuk Terbengkalai",
-		Color3.fromRGB(88, 66, 46),
-		Vector3.new(TerrainBuilder.GetSouthRoadX(678), 0, 678)
-	)
-	local sign902X = TerrainBuilder.GetSouthRoadX(902) - 17.2
-	buildRoadSign(
-		folder,
-		Vector3.new(sign902X, 0, 902),
-		"Jalur Hutan Belantara",
-		"Ikuti Jalan Setapak ke Utara Menuju Gubuk Tua",
-		Color3.fromRGB(88, 66, 46),
-		Vector3.new(TerrainBuilder.GetSouthRoadX(922), 0, 922)
-	)
+	-- Menggunakan vektor tegak lurus jalan (perpendicular normal) + jarak 22 stud agar 0% papan berada di tengah jalan!
+	local function placeSignOffSouthRoad(zAt: number, sideSign: number, title: string, subtitle: string)
+		local cx = TerrainBuilder.GetSouthRoadX(zAt)
+		local xPrev = TerrainBuilder.GetSouthRoadX(zAt - 12)
+		local xNext = TerrainBuilder.GetSouthRoadX(zAt + 12)
+		local tangent = Vector3.new(xNext - xPrev, 0, 24).Unit
+		local perp = Vector3.new(tangent.Z, 0, -tangent.X) * sideSign
+		local signPos = Vector3.new(cx, 0, zAt) + perp * 22.5
+		local lookPos = Vector3.new(cx, 0, zAt) - tangent * 18
+		buildRoadSign(folder, signPos, title, subtitle, Color3.fromRGB(88, 66, 46), lookPos)
+	end
+
+	placeSignOffSouthRoad(230, -1, "Desa Harmoni", "Lurus ke Utara — 110 Langkah")
+	placeSignOffSouthRoad(470, 1, "Hutan Belantara Selatan", "Utara: Desa Harmoni  |  Selatan: Gubuk Tua")
+	placeSignOffSouthRoad(662, -1, "Gubuk Tua Hutan", "Belok Timur — Bersihkan Gubuk Terbengkalai")
+	placeSignOffSouthRoad(902, -1, "Jalur Hutan Belantara", "Ikuti Jalan Setapak ke Utara Menuju Gubuk Tua")
 
 	-- 2. JALAN HUTAN LIKA-LIKU TIMUR (X = 140..764) — diperpanjang jauh ke Rimba Timur!
 	for x = 140, 748, 16 do
@@ -4181,27 +4170,45 @@ local function buildResearchPrologueZone(parent: Instance)
 		buildLantern(zone, Vector3.new(sideX, 0, lz))
 	end
 
-	-- Batas Kabut Alami JAUH di ujung utara Jalan Pulang (Z = 1775 — berjarak ~243 stud dari Papan "Jalan Pulang" di Z = 2018!)
-	local mistZoneAnchor = makePart({
-		Name = "NaturalMistBoundary",
-		Size = Vector3.new(32, 9, 24),
-		Position = Vector3.new(0, 3.8, 1775),
-		Transparency = 1,
-		CanCollide = false,
-		Parent = zone,
-	})
-	local mistEmitter = Instance.new("ParticleEmitter")
-	mistEmitter.Color = ColorSequence.new(Color3.fromRGB(224, 238, 246))
-	mistEmitter.Size = NumberSequence.new(6.0, 11.5)
-	mistEmitter.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.58),
-		NumberSequenceKeypoint.new(0.5, 0.38),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	mistEmitter.Lifetime = NumberRange.new(2.5, 4.2)
-	mistEmitter.Rate = 20
-	mistEmitter.Speed = NumberRange.new(0.8, 1.8)
-	mistEmitter.Parent = mistZoneAnchor
+	-- Batas Kabut Alami TEBAL & REALISTIS (4 lapisan kabut bergulung dari Z = 1855 menebal hingga dinding kabut putih Z = 1756!)
+	local mistLayers = {
+		-- 1. Kabut tipis menyapu permukaan tanah mulai 80 stud sebelum batas
+		{ Pos = Vector3.new(0, 2.8, 1855), Size = Vector3.new(46, 5, 36), PSize = NumberSequence.new(8, 15), Rate = 26, MinT = 0.54 },
+		-- 2. Kabut menengah menyelimuti pagar & jalan (Z = 1815)
+		{ Pos = Vector3.new(0, 4.8, 1815), Size = Vector3.new(72, 9, 34), PSize = NumberSequence.new(12, 22), Rate = 36, MinT = 0.36 },
+		-- 3. Dinding kabut tebal utama tepat di batas perpindahan alam (Z = 1776)
+		{ Pos = Vector3.new(0, 7.5, 1776), Size = Vector3.new(115, 16, 28), PSize = NumberSequence.new(16, 30), Rate = 46, MinT = 0.20 },
+		-- 4. Lapisan kabut tinggi bergulung di latar belakang (Z = 1754) menutupi cakrawala dengan sangat realistis!
+		{ Pos = Vector3.new(0, 14.5, 1754), Size = Vector3.new(150, 26, 28), PSize = NumberSequence.new(22, 38), Rate = 44, MinT = 0.16 },
+	}
+	for mIdx, ml in ipairs(mistLayers) do
+		local mAnchor = makePart({
+			Name = "NaturalMistBoundary_" .. tostring(mIdx),
+			Size = ml.Size,
+			Position = ml.Pos,
+			Transparency = 1,
+			CanCollide = false,
+			Parent = zone,
+		})
+		local mEmit = Instance.new("ParticleEmitter")
+		mEmit.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(232, 242, 248)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(214, 228, 238)),
+		})
+		mEmit.Size = ml.PSize
+		mEmit.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.78),
+			NumberSequenceKeypoint.new(0.4, ml.MinT),
+			NumberSequenceKeypoint.new(0.78, ml.MinT + 0.15),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		mEmit.Lifetime = NumberRange.new(3.4, 5.8)
+		mEmit.Rate = ml.Rate
+		mEmit.Speed = NumberRange.new(0.4, 1.5)
+		mEmit.RotSpeed = NumberRange.new(-14, 14)
+		mEmit.SpreadAngle = Vector2.new(35, 15)
+		mEmit.Parent = mAnchor
+	end
 
 	-- Papan Jalan Pulang dekat pintu keluar Kebun Riset (Z = 2018 -> jarak ke kabut Z = 1775 jauh & dramatis!)
 	buildRoadSign(zone, Vector3.new(-17.5, 0, 2018), "Jalan Pulang", "Arah Keluar Kebun", Color3.fromRGB(86, 68, 52), Vector3.new(0, 0, 2052))

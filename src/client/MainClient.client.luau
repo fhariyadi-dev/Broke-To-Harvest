@@ -56,6 +56,7 @@ local CutsceneController = require(Controllers:WaitForChild("CutsceneController"
 local WeatherVFXController = require(Controllers:WaitForChild("WeatherVFXController"))
 local WaypointController = require(Controllers:WaitForChild("WaypointController"))
 local AudioController = require(Controllers:WaitForChild("AudioController"))
+local FishingController = require(Controllers:WaitForChild("FishingController"))
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 
@@ -67,6 +68,7 @@ end)
 WeatherVFXController.Init()
 WaypointController.Init()
 AudioController.Init()
+FishingController.Init(remotes)
 
 local introTriggered = false
 
@@ -110,8 +112,6 @@ local openShopRemote = remotes:WaitForChild("OpenShopUI") :: RemoteEvent
 openShopRemote.OnClientEvent:Connect(function(shopId)
 	if shopId == "DailyOrders" then
 		UIController.OpenDailyOrders()
-	elseif type(shopId) == "string" and string.sub(shopId, 1, 8) == "Fishing:" then
-		UIController.OpenFishingMinigame(string.sub(shopId, 9))
 	elseif type(shopId) == "string" then
 		UIController.OpenShop(shopId)
 	end

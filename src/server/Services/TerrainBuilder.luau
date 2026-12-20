@@ -155,105 +155,139 @@ function TerrainBuilder.Build()
 		task.wait()
 	end
 
-	-- 2. PEGUNUNGAN MEGAH MENGAPIT LEMBAH HUTAN BELANTARA (Z = 520..1080) & PENUTUP DUA ALAM
-	local entryMountainSpecs = {
-		-- Sisi Barat lembah hutan belantara
-		{ -265, 540, 126, 1.05 },
-		{ -340, 660, 158, 1.15 },
-		{ -275, 780, 124, 1.0 },
-		{ -335, 900, 152, 1.1 },
-		{ -260, 1015, 118, 1.0 },
-		{ -520, 620, 195, 1.2 },
-		{ -560, 860, 192, 1.18 },
-		-- Sisi Timur lembah hutan belantara
-		{ 295, 545, 132, 1.05 },
-		{ 360, 665, 165, 1.15 },
-		{ 295, 790, 126, 1.0 },
-		{ 345, 910, 154, 1.1 },
-		{ 275, 1020, 118, 1.0 },
-		{ 540, 640, 198, 1.2 },
-		{ 575, 880, 192, 1.18 },
-		-- Barisan pegunungan penutup antara Dunia Semi-Fantasy (Z <= 990) & Dunia Kampus (Z >= 1750) agar terpisah total!
-		{ 0, 1430, 245, 1.28 },
-		{ -245, 1440, 230, 1.22 },
-		{ 245, 1440, 230, 1.22 },
-		{ -480, 1450, 220, 1.18 },
-		{ 480, 1450, 220, 1.18 },
-	}
-	for mIdx, m in ipairs(entryMountainSpecs) do
-		local x, z, rad, heightMult = m[1], m[2], m[3], m[4]
-		safe("EntryMountain", function()
-			-- Kaki gunung berumput & hutan
-			terrain:FillBall(Vector3.new(x, -rad * 0.62, z), rad * 1.28, Enum.Material.Grass)
-			-- Tubuh tebing batu gunung
-			terrain:FillBall(Vector3.new(x, -rad * 0.25 * (2 - heightMult), z), rad * 0.95, Enum.Material.Rock)
-			-- Puncak batu slate tinggi
-			terrain:FillBall(Vector3.new(x, rad * 0.36 * heightMult, z), rad * 0.56, Enum.Material.Slate)
+	-- 2. PEGUNUNGAN SMOOTH TERRAIN REALISTIS BERBASIS MULTI-OCTAVE PERLIN NOISE (WriteVoxels — 0% kotak, 0% bola bulat, 100% alami!)
+	-- Membuat punggungan gunung bergerigi alami bertekstur Grass -> LeafyGrass -> Rock -> Slate di sekeliling lembah & cakrawala!
+	local function sculptRealisticMountainRange(cx: number, cz: number, halfX: number, halfZ: number, maxH: number, seedOffset: number)
+		safe("PerlinMountain", function()
+			local res = 4
+			local x0 = math.floor((cx - halfX) / res) * res
+			local z0 = math.floor((cz - halfZ) / res) * res
+			local x1 = math.ceil((cx + halfX) / res) * res
+			local z1 = math.ceil((cz + halfZ) / res) * res
+			local y0 = -4
+			local y1 = math.ceil((maxH + 12) / res) * res
+
+			local reg = Region3.new(Vector3.new(x0, y0, z0), Vector3.new(x1, y1, z1)):ExpandToGrid(res)
+			local matGrid, occGrid = terrain:ReadVoxels(reg, res)
+			local sz = matGrid.Size
+			local sx, sy, szLen = sz.X, sz.Y, sz.Z
+
+			for ix = 1, sx do
+				local wx = x0 + (ix - 0.5) * res
+				local nx = (wx - cx) / halfX
+				for iz = 1, szLen do
+					local wz = z0 + (iz - 0.5) * res
+					local nz = (wz - cz) / halfZ
+
+					-- Jangan pernah menyentuh jalur Sungai Barat (X=-144±28) atau Sungai Selatan (Z=390±34)!
+					if math.abs(wx - (-144)) < 32 and wz > -340 and wz < 410 then
+						continue
+					end
+					if math.abs(wz - 390) < 36 then
+						continue
+					end
+
+					local distSq = nx * nx + nz * nz
+					if distSq >= 1.0 then
+						continue
+					end
+
+					-- Masker tepi halus + 3-octave ridged noise untuk puncak gunung bergerigi alami!
+					local falloff = (1.0 - distSq)
+					falloff = falloff * falloff
+
+					local n1 = 1.0 - math.abs(math.noise(wx * 0.0055 + seedOffset, wz * 0.0055 - seedOffset))
+					local n2 = 1.0 - math.abs(math.noise(wx * 0.013 - seedOffset * 1.7, wz * 0.013 + seedOffset))
+					local n3 = (math.noise(wx * 0.028 + seedOffset * 0.5, wz * 0.028) + 1.0) * 0.5
+					local ridge = (n1 * 0.58 + n2 * 0.28 + n3 * 0.14)
+					ridge = ridge * ridge * 1.25
+
+					local surfaceH = maxH * falloff * ridge
+					if surfaceH < 2.0 then
+						continue
+					end
+
+					for iy = 1, sy do
+						local wy = y0 + (iy - 0.5) * res
+						if wy <= surfaceH then
+							local diff = surfaceH - wy
+							local occ = math.clamp(diff / res + 0.5, 0, 1)
+							if occ > occGrid[ix][iy][iz] then
+								occGrid[ix][iy][iz] = occ
+								if wy > maxH * 0.56 then
+									matGrid[ix][iy][iz] = Enum.Material.Slate
+								elseif wy > maxH * 0.30 then
+									matGrid[ix][iy][iz] = Enum.Material.Rock
+								elseif wy > maxH * 0.14 then
+									matGrid[ix][iy][iz] = Enum.Material.LeafyGrass
+								else
+									matGrid[ix][iy][iz] = Enum.Material.Grass
+								end
+							end
+						end
+					end
+				end
+			end
+
+			terrain:WriteVoxels(reg, res, matGrid, occGrid)
 		end)
-		if mIdx % 5 == 0 then
+	end
+
+	-- Barisan pegunungan alami bergerigi mengapit Lembah Hutan Belantara, pemisah dua alam, & cakrawala!
+	local mountainRanges = {
+		-- Sisi Barat & Timur Lembah Hutan Belantara (sebelum masuk desa!)
+		{ -420, 740, 210, 290, 165, 1.3 },
+		{ 450, 745, 215, 290, 170, 2.7 },
+		-- Pegunungan Pemisah Dunia Kampus & Hutan Belantara (di balik kabut tebal Jalan Pulang!)
+		{ 0, 1380, 560, 220, 210, 4.1 },
+		-- Pegunungan Cakrawala Utara (di belakang Kincir Angin & Desa Harmoni)
+		{ -480, -860, 460, 220, 195, 5.9 },
+		{ 480, -860, 460, 220, 195, 7.2 },
+		-- Bukit hijau lembut di utara desa (tempat Kincir Angin)
+		{ -140, -340, 240, 120, 42, 8.8 },
+		{ 220, -340, 220, 115, 40, 9.4 },
+		-- Pegunungan Cakrawala Timur & Barat jauh
+		{ 1060, 40, 220, 560, 190, 10.6 },
+		{ -1060, 40, 220, 560, 190, 12.1 },
+	}
+	for rIdx, mr in ipairs(mountainRanges) do
+		sculptRealisticMountainRange(mr[1], mr[2], mr[3], mr[4], mr[5], mr[6])
+		if rIdx % 2 == 0 then
 			task.wait()
 		end
 	end
+	task.wait()
 
-	-- 3. PERBUKITAN HIJAU MELENGKUNG DI SEKELILING DESA & HUTAN LUAR
-	local foothills = {
-		-- Bukit Utara (termasuk bukit Kincir Angin)
-		{ -240, -320, 110 },
-		{ -60, -310, 108 },
-		{ 140, -330, 115 },
-		{ 340, -280, 125 },
-		{ -380, -260, 120 },
-		-- Bukit Timur & Barat luar hutan yang diperluas
-		{ 860, -180, 145 },
-		{ 920, 140, 150 },
-		{ 860, 420, 140 },
-		{ -860, -180, 145 },
-		{ -920, 160, 150 },
-		{ -860, 440, 140 },
-		-- Perbukitan lembut jauh di belakang Kabut Jalan Pulang (Z = 1635..1695, agar jalan pulang panjang 265 stud lega!)
-		{ -290, 1635, 120 },
-		{ 0, 1690, 130 },
-		{ 290, 1635, 120 },
+	-- 3. BERCAK LEAFYGRASS HUTAN (Dijalankan SEBELUM gali sungai & dijauhkan dari X=-144 dan Z=390 agar 0% dataran menutupi sungai!)
+	local leafyPatches = {
+		{ 195, 45, 42 },
+		{ 260, -80, 48 },
+		{ -245, 75, 42 },
+		{ -285, -110, 44 },
+		{ 140, -190, 40 },
+		{ -245, -210, 38 },
+		{ 95, 240, 44 },
+		{ -45, 250, 40 },
+		{ 80, 520, 52 },
+		{ -95, 580, 54 },
+		{ 125, 610, 58 },
+		{ -60, 475, 50 },
+		{ 40, 690, 54 },
+		{ -125, 740, 56 },
+		{ 115, 785, 52 },
 	}
-	for _, h in ipairs(foothills) do
-		safe("Foothill", function()
-			terrain:FillBall(Vector3.new(h[1], -h[3] * 0.64, h[2]), h[3], Enum.Material.Grass)
+	for _, p in ipairs(leafyPatches) do
+		safe("Leafy", function()
+			terrain:FillCylinder(CFrame.new(p[1], -3.0, p[2]), 4, p[3], Enum.Material.LeafyGrass)
 		end)
 	end
 	task.wait()
 
-	-- 4. PEGUNUNGAN CAKRAWALA RAKSASA MENGELILINGI DUNIA (Skala Open World Megah)
-	local horizonMountains = {
-		{ -980, -960, 245 },
-		{ -360, -1040, 265 },
-		{ 290, -1050, 270 },
-		{ 960, -950, 245 },
-		{ 1240, -320, 255 },
-		{ 1280, 280, 260 },
-		{ 1180, 820, 250 },
-		{ -1240, -320, 255 },
-		{ -1280, 280, 260 },
-		{ -1180, 820, 250 },
-		{ -780, 1520, 230 },
-		{ 780, 1520, 230 },
-	}
-	for mIdx, m in ipairs(horizonMountains) do
-		safe("HorizonMountain", function()
-			local skirt = m[3] * 1.25
-			terrain:FillBall(Vector3.new(m[1], -skirt * 0.78, m[2]), skirt, Enum.Material.Grass)
-			terrain:FillBall(Vector3.new(m[1], -m[3] * 0.36, m[2]), m[3], Enum.Material.Rock)
-			terrain:FillBall(Vector3.new(m[1], m[3] * 0.30, m[2]), m[3] * 0.52, Enum.Material.Slate)
-		end)
-		if mIdx % 4 == 0 then
-			task.wait()
-		end
-	end
-
-	-- 5. SUNGAI AIR ASLI DIPERDALAM (Sungai Selatan & Sungai Barat — kedalaman 12.2 stud: dasar Y = -14.0 hingga permukaan Y = -1.8!)
+	-- 4. SUNGAI AIR ASLI DIPERDALAM & 100% BEBAS HAMBATAN (Sungai Selatan & Sungai Barat — kedalaman 12.2 stud!)
 	local function carveRiver(cx: number, cz: number, sx: number, sz: number)
 		safe("River", function()
-			-- Gali saluran sungai dalam (dari Y = +2 sampai Y = -14.5)
-			terrain:FillBlock(CFrame.new(cx, -6.5, cz), Vector3.new(sx, 17, sz), Enum.Material.Air)
+			-- Gali saluran sungai dalam & bersih dari atas (Y = +6) sampai dasar (Y = -14.5) agar 0% dataran/bukit menutup sungai!
+			terrain:FillBlock(CFrame.new(cx, -4.5, cz), Vector3.new(sx, 21, sz), Enum.Material.Air)
 			-- Dasar sungai berpasir & batu kali di kedalaman Y = -15.5
 			terrain:FillBlock(CFrame.new(cx, -15.5, cz), Vector3.new(sx + 6, 3.5, sz + 6), Enum.Material.Sand)
 			-- Air sungai jernih & dalam dari Y = -14.0 hingga Y = -1.8 (12.2 stud!)
@@ -265,37 +299,13 @@ function TerrainBuilder.Build()
 	safe("Banks", function()
 		terrain:FillBlock(CFrame.new(0, -3.0, 368), Vector3.new(MAP_HALF_X * 1.8, 4, 10), Enum.Material.Sand)
 		terrain:FillBlock(CFrame.new(0, -3.0, 412), Vector3.new(MAP_HALF_X * 1.8, 4, 10), Enum.Material.Sand)
-		terrain:FillBlock(CFrame.new(-161, -3.0, 40), Vector3.new(8, 4, 680), Enum.Material.Sand)
-		terrain:FillBlock(CFrame.new(-127, -3.0, 40), Vector3.new(8, 4, 680), Enum.Material.Sand)
+		terrain:FillBlock(CFrame.new(-161, -3.0, 40), Vector3.new(8, 4, 720), Enum.Material.Sand)
+		terrain:FillBlock(CFrame.new(-127, -3.0, 40), Vector3.new(8, 4, 720), Enum.Material.Sand)
 	end)
 
 	carveRiver(0, 390, MAP_HALF_X * 1.8, 36)
-	carveRiver(-144, 40, 28, 680)
+	carveRiver(-144, 40, 28, 720)
 	task.wait()
-
-	-- 6. BERCAK LEAFYGRASS HUTAN UNTUK VARIASI WARNA TANAH ALAMI
-	local leafyPatches = {
-		{ 195, 45, 42 },
-		{ 260, -80, 48 },
-		{ -230, 75, 44 },
-		{ -280, -110, 46 },
-		{ 140, -190, 40 },
-		{ -140, -200, 42 },
-		{ 95, 240, 45 },
-		{ -110, 260, 48 },
-		{ 80, 520, 55 },
-		{ -95, 580, 58 },
-		{ 125, 610, 62 },
-		{ -60, 475, 54 },
-		{ 40, 690, 58 },
-		{ -125, 740, 60 },
-		{ 115, 785, 56 },
-	}
-	for _, p in ipairs(leafyPatches) do
-		safe("Leafy", function()
-			terrain:FillCylinder(CFrame.new(p[1], -3.0, p[2]), 4, p[3], Enum.Material.LeafyGrass)
-		end)
-	end
 
 	-- 7. RATAKAN & BERSIHKAN TERRAIN DI BAWAH JALAN, ALUN-ALUN, KEBUN, & JALAN LIKA-LIKU
 	-- PENTING: Y = -3.0, H = 4 (rentang -5..-1) menimpa PENUH lapisan Grass agar 0% rumput tumbuh di tengah jalan!

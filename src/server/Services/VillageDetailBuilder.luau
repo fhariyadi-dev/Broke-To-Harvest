@@ -11,13 +11,13 @@ local CustomAssetService = require(script.Parent:WaitForChild("CustomAssetServic
 
 local VillageDetailBuilder = {}
 local compostPromptRef: ProximityPrompt? = nil
-local fishingPromptsRef: { { Prompt: ProximityPrompt, SpotName: string } } = {}
+local fishingPromptsRef: { { Prompt: ProximityPrompt, SpotName: string, StandPos: Vector3, WaterPos: Vector3 } } = {}
 
 function VillageDetailBuilder.GetCompostPrompt(): ProximityPrompt?
 	return compostPromptRef
 end
 
-function VillageDetailBuilder.GetFishingPrompts(): { { Prompt: ProximityPrompt, SpotName: string } }
+function VillageDetailBuilder.GetFishingPrompts(): { { Prompt: ProximityPrompt, SpotName: string, StandPos: Vector3, WaterPos: Vector3 } }
 	return fishingPromptsRef
 end
 
@@ -933,41 +933,49 @@ local function buildAnimatedRiverFish(parent: Instance)
 		{ Main = Color3.fromRGB(76, 178, 206), Spot = Color3.fromRGB(218, 242, 248) }, -- Ikan Nila Biru-Perak
 	}
 
-	local schoolSpecs = {
-		-- Kawanan Ikan di Sungai Selatan (Z = 390, permukaan air Y = -1.8 -> berenang jelas di Y = -2.45..-3.15 dekat jembatan!)
-		{ Vector3.new(26, -2.50, 390), 16, 8.5, 0.55, true, 1.18 },
-		{ Vector3.new(34, -2.75, 388), 14, 7.5, 0.62, false, 1.05 },
-		{ Vector3.new(12, -2.55, 392), 18, 8.0, 0.48, true, 1.25 },
-		{ Vector3.new(-8, -2.65, 389), 15, 8.5, 0.58, false, 1.12 },
-		{ Vector3.new(52, -2.50, 391), 17, 8.2, 0.52, true, 1.20 },
-		{ Vector3.new(64, -2.85, 388), 15, 7.0, 0.66, false, 0.98 },
-		{ Vector3.new(-32, -2.55, 390), 18, 8.5, 0.50, true, 1.15 },
-		{ Vector3.new(-58, -2.70, 391), 20, 8.0, 0.46, false, 1.28 },
-		{ Vector3.new(86, -2.60, 390), 19, 8.5, 0.54, true, 1.10 },
-		{ Vector3.new(108, -2.80, 389), 16, 7.5, 0.60, false, 1.02 },
-		{ Vector3.new(-86, -2.58, 390), 18, 8.2, 0.52, true, 1.18 },
-		{ Vector3.new(20, -2.95, 387), 13, 6.8, 0.68, false, 0.94 },
-		{ Vector3.new(42, -2.62, 393), 15, 7.6, 0.57, false, 1.14 },
-		{ Vector3.new(-18, -2.52, 392), 14, 7.8, 0.61, true, 1.08 },
+	local schoolSpecs: { { any } } = {}
 
-		-- Kawanan Ikan di Sungai Barat (X = -144, di bawah Jembatan Barat & sekitar Kincir Air!)
-		{ Vector3.new(-144, -2.52, -10), 6.5, 16, 0.56, true, 1.16 },
-		{ Vector3.new(-143, -2.72, -18), 6.0, 14, 0.63, false, 1.04 },
-		{ Vector3.new(-145, -2.58, 6), 6.8, 17, 0.50, true, 1.22 },
-		{ Vector3.new(-144, -2.65, 22), 6.2, 15, 0.58, false, 1.12 },
-		{ Vector3.new(-143, -2.50, 42), 6.5, 18, 0.49, true, 1.20 },
-		{ Vector3.new(-145, -2.80, 64), 6.0, 16, 0.55, false, 1.06 },
-		{ Vector3.new(-144, -2.56, -42), 6.4, 17, 0.52, true, 1.15 },
-		{ Vector3.new(-143, -2.70, -68), 6.2, 16, 0.59, false, 1.08 },
-		{ Vector3.new(-145, -2.60, 88), 6.5, 16, 0.53, false, 1.14 },
-		{ Vector3.new(-144, -2.88, -2), 5.8, 13, 0.67, false, 0.96 },
+	-- 1. Kawanan Ikan MELIMPAH di sepanjang SUNGAI SELATAN (Z = 390, dari X = -340 s.d. +340, 32 ekor ikan berenang aktif!)
+	for fx = -320, 320, 20 do
+		local depthY = -2.45 - ((math.abs(fx) % 5) * 0.16)
+		local zJitter = ((fx * 7) % 9) - 4
+		local sc = 0.96 + ((math.abs(fx) % 4) * 0.10)
+		table.insert(schoolSpecs, {
+			Vector3.new(fx, depthY, 390 + zJitter * 0.6),
+			15 + (math.abs(fx) % 7),
+			7.8 + (math.abs(fx) % 3),
+			0.46 + ((math.abs(fx) % 5) * 0.05),
+			(fx % 40) == 0,
+			sc,
+		})
+	end
 
-		-- 4 Ikan Koi Mungil Berenang Melingkar di Kolam Air Mancur Alun-Alun (Y = 1.24, pusat 0, -10)!
-		{ Vector3.new(0, 1.22, -10), 3.2, 3.2, 0.85, false, 0.56 },
-		{ Vector3.new(0, 1.18, -10), 2.7, 2.7, 0.92, false, 0.52 },
-		{ Vector3.new(0, 1.24, -10), 3.5, 3.5, 0.78, false, 0.58 },
-		{ Vector3.new(0, 1.20, -10), 2.4, 2.4, 0.98, false, 0.50 },
-	}
+	-- 2. Kawanan Ikan MELIMPAH di sepanjang SUNGAI BARAT (X = -144, dari Z = -280 s.d. +340, 32 ekor ikan berenang aktif!)
+	for fz = -280, 340, 20 do
+		local depthY = -2.45 - ((math.abs(fz) % 5) * 0.16)
+		local xJitter = ((fz * 5) % 7) - 3
+		local sc = 0.96 + ((math.abs(fz) % 4) * 0.10)
+		table.insert(schoolSpecs, {
+			Vector3.new(-144 + xJitter * 0.6, depthY, fz),
+			6.4 + (math.abs(fz) % 3) * 0.5,
+			15 + (math.abs(fz) % 6),
+			0.48 + ((math.abs(fz) % 5) * 0.05),
+			(fz % 40) == 0,
+			sc,
+		})
+	end
+
+	-- 3. 6 Ikan Koi Mungil Berenang Melingkar di Kolam Air Mancur Alun-Alun (Y = 1.20, pusat 0, -10)!
+	for k = 1, 6 do
+		table.insert(schoolSpecs, {
+			Vector3.new(0, 1.18 + (k % 3) * 0.03, -10),
+			2.3 + (k % 4) * 0.4,
+			2.3 + (k % 4) * 0.4,
+			0.74 + (k % 3) * 0.10,
+			false,
+			0.50 + (k % 3) * 0.04,
+		})
+	end
 
 	local activeFish: { SwimmingFishEntry } = {}
 	for idx, spec in ipairs(schoolSpecs) do
@@ -1417,7 +1425,14 @@ local function buildFishingPiers(parent: Instance)
 		pr.MaxActivationDistance = 11
 		pr.RequiresLineOfSight = false
 		pr.Parent = deck
-		table.insert(fishingPromptsRef, { Prompt = pr, SpotName = spec.Name })
+		local standPos = (cf * CFrame.new(0, 0.78, -7.8)).Position
+		local waterPos = (cf * CFrame.new(0, -1.78, -22.5)).Position
+		table.insert(fishingPromptsRef, {
+			Prompt = pr,
+			SpotName = spec.Name,
+			StandPos = standPos,
+			WaterPos = waterPos,
+		})
 	end
 end
 

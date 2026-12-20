@@ -1,19 +1,19 @@
 <roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">
   <External>null</External>
   <External>nil</External>
-  <Item class="Workspace" referent="RBX000029">
+  <Item class="Workspace" referent="RBX000030">
     <Properties>
       <string name="Name">Workspace</string>
       <bool name="StreamingEnabled">false</bool>
     </Properties>
-    <Item class="Terrain" referent="RBX000030">
+    <Item class="Terrain" referent="RBX000031">
       <Properties>
         <string name="Name">Terrain</string>
         <bool name="Decoration">true</bool>
       </Properties>
     </Item>
   </Item>
-  <Item class="Lighting" referent="RBX000031">
+  <Item class="Lighting" referent="RBX000032">
     <Properties>
       <string name="Name">Lighting</string>
       <token name="Technology">2</token>
@@ -22,15 +22,15 @@
       <float name="Brightness">2.45</float>
     </Properties>
   </Item>
-  <Item class="ServerStorage" referent="RBX000032">
+  <Item class="ServerStorage" referent="RBX000033">
     <Properties>
       <string name="Name">ServerStorage</string>
     </Properties>
-    <Item class="Folder" referent="RBX000033">
+    <Item class="Folder" referent="RBX000034">
       <Properties>
         <string name="Name">CustomAssets</string>
       </Properties>
-      <Item class="StringValue" referent="RBX000034">
+      <Item class="StringValue" referent="RBX000035">
         <Properties>
           <string name="Name">BACA_SAYA</string>
           <string name="Value">Taruh Model 3D (Blender / Roblox Toolbox) di folder ini dengan nama: Pohon, PohonCemara, TANIRO, Tanaman_Tomat, Tanaman_Cabai, Tanaman_Jagung, Tanaman_Padi, Tanaman_Stroberi, Hama, atau RumahWarga.</string>
@@ -38,11 +38,11 @@
       </Item>
     </Item>
   </Item>
-  <Item class="ReplicatedStorage" referent="RBX000035">
+  <Item class="ReplicatedStorage" referent="RBX000036">
     <Properties>
       <string name="Name">ReplicatedStorage</string>
     </Properties>
-    <Item class="Folder" referent="RBX000036">
+    <Item class="Folder" referent="RBX000037">
       <Properties>
         <string name="Name">Configs</string>
       </Properties>
@@ -754,11 +754,11 @@ return WeatherConfig
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="RBX000037">
+  <Item class="ServerScriptService" referent="RBX000038">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Folder" referent="RBX000038">
+    <Item class="Folder" referent="RBX000039">
       <Properties>
         <string name="Name">Services</string>
       </Properties>
@@ -882,6 +882,9 @@ local function classifyWorkspaceModel(name: string): string?
 	end
 	if string.find(low, "fountain", 1, true) or string.find(low, "airmancur", 1, true) or string.find(low, "mancur", 1, true) then
 		return "AirMancur"
+	end
+	if string.find(low, "mountain", 1, true) or string.find(low, "gunung", 1, true) or string.find(low, "cliff", 1, true) or string.find(low, "peak", 1, true) then
+		return "Gunung3D"
 	end
 	if string.find(low, "boulder", 1, true) or string.find(low, "rock", 1, true) or string.find(low, "batu", 1, true) then
 		return "BatuAlam"
@@ -1395,6 +1398,15 @@ local function autoLoadOfficialForestTrees()
 			PackId = 6933438443,
 			Rules = {
 				{
+					Slot = "Gunung3D",
+					Limit = 4,
+					MinY = 6.0,
+					MaxY = 180.0,
+					MaxHoriz = 220.0,
+					Match = { "cliff", "mountain", "peak", "crag", "rock_large", "boulder_large", "ridge" },
+					Reject = { "tree", "bush", "grass", "flower", "pebble", "wall", "fence", "sign", "arch", "tile" },
+				},
+				{
 					Slot = "BatuAlam",
 					Limit = 4,
 					MinY = 1.4,
@@ -1733,12 +1745,12 @@ function CustomAssetService.Apply(root: Instance): number
 					trunkCol.Parent = clone
 				end
 			else
-				if slot == "BatuAlam" or slot == "SemakHutan" then
+				if slot == "BatuAlam" or slot == "SemakHutan" or slot == "Gunung3D" then
 					cf = cf * CFrame.Angles(0, math.rad((replaced * 59) % 360), 0)
 					clone:PivotTo(cf)
 				end
 				local okProp, _x0, _x1, propMinY, _y1, _z0, _z1 = computeModelWorldBounds(clone)
-				local sink = if slot == "BatuAlam" then 0.42 elseif slot == "SemakHutan" then 0.22 else 0.04
+				local sink = if slot == "Gunung3D" then 6.5 elseif slot == "BatuAlam" then 0.42 elseif slot == "SemakHutan" then 0.22 else 0.04
 				if okProp then
 					clone:PivotTo(clone:GetPivot() + Vector3.new(0, cf.Position.Y - propMinY - sink, 0))
 				else
@@ -7499,28 +7511,37 @@ local function buildWindingForestAndMountainRoads(parent: Instance)
 	})
 	addCarvedSign(passArch, "Celah Pegunungan", "Menuju Sungai & Desa Harmoni")
 
-	-- Kabut Tepi Hutan jauh di Hutan Belantara Selatan (Z = 975; pemain bangun di depannya pada Z = 958, jauh dari Gubuk Tua di Z = 640!)
+	-- Kabut Tepi Hutan TEBAL & REALISTIS (3 lapisan kabut bergulung di belakang titik bangun Z = 975..998!)
 	local forestMistPos = TerrainBuilder.GetForestMistPos()
-	local forestMistAnchor = makePart({
-		Name = "KabutTepiHutan",
-		Size = Vector3.new(36, 9, 14),
-		Position = forestMistPos + Vector3.new(0, 4.2, 0),
-		Transparency = 1,
-		CanCollide = false,
-		Parent = folder,
-	})
-	local forestMistFx = Instance.new("ParticleEmitter")
-	forestMistFx.Color = ColorSequence.new(Color3.fromRGB(232, 242, 238))
-	forestMistFx.Size = NumberSequence.new(5.5, 11.5)
-	forestMistFx.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.62),
-		NumberSequenceKeypoint.new(0.5, 0.40),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	forestMistFx.Lifetime = NumberRange.new(3.0, 5.0)
-	forestMistFx.Rate = 18
-	forestMistFx.Speed = NumberRange.new(0.6, 1.5)
-	forestMistFx.Parent = forestMistAnchor
+	local forestMistLayers = {
+		{ Pos = forestMistPos + Vector3.new(0, 5.5, 4), Size = Vector3.new(90, 14, 24), PSize = NumberSequence.new(12, 24), Rate = 36, MinT = 0.28 },
+		{ Pos = forestMistPos + Vector3.new(0, 11.0, 14), Size = Vector3.new(120, 22, 28), PSize = NumberSequence.new(18, 34), Rate = 34, MinT = 0.22 },
+		{ Pos = forestMistPos + Vector3.new(0, 3.0, -10), Size = Vector3.new(54, 6, 20), PSize = NumberSequence.new(8, 15), Rate = 26, MinT = 0.48 },
+	}
+	for fmIdx, fl in ipairs(forestMistLayers) do
+		local fAnchor = makePart({
+			Name = "KabutTepiHutan_" .. tostring(fmIdx),
+			Size = fl.Size,
+			Position = fl.Pos,
+			Transparency = 1,
+			CanCollide = false,
+			Parent = folder,
+		})
+		local fFx = Instance.new("ParticleEmitter")
+		fFx.Color = ColorSequence.new(Color3.fromRGB(234, 244, 242))
+		fFx.Size = fl.PSize
+		fFx.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.72),
+			NumberSequenceKeypoint.new(0.45, fl.MinT),
+			NumberSequenceKeypoint.new(0.8, fl.MinT + 0.16),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		fFx.Lifetime = NumberRange.new(3.5, 6.0)
+		fFx.Rate = fl.Rate
+		fFx.Speed = NumberRange.new(0.4, 1.4)
+		fFx.RotSpeed = NumberRange.new(-12, 12)
+		fFx.Parent = fAnchor
+	end
 
 	-- Papan penunjuk jalan di sepanjang jalur panjang Hutan Belantara -> Gubuk Tua -> Desa Harmoni
 	local sign230X = TerrainBuilder.GetSouthRoadX(230) - 17.2
@@ -7653,27 +7674,45 @@ local function buildResearchPrologueZone(parent: Instance)
 		buildLantern(zone, Vector3.new(sideX, 0, lz))
 	end
 
-	-- Batas Kabut Alami JAUH di ujung utara Jalan Pulang (Z = 1775 — berjarak ~243 stud dari Papan "Jalan Pulang" di Z = 2018!)
-	local mistZoneAnchor = makePart({
-		Name = "NaturalMistBoundary",
-		Size = Vector3.new(32, 9, 24),
-		Position = Vector3.new(0, 3.8, 1775),
-		Transparency = 1,
-		CanCollide = false,
-		Parent = zone,
-	})
-	local mistEmitter = Instance.new("ParticleEmitter")
-	mistEmitter.Color = ColorSequence.new(Color3.fromRGB(224, 238, 246))
-	mistEmitter.Size = NumberSequence.new(6.0, 11.5)
-	mistEmitter.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.58),
-		NumberSequenceKeypoint.new(0.5, 0.38),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	mistEmitter.Lifetime = NumberRange.new(2.5, 4.2)
-	mistEmitter.Rate = 20
-	mistEmitter.Speed = NumberRange.new(0.8, 1.8)
-	mistEmitter.Parent = mistZoneAnchor
+	-- Batas Kabut Alami TEBAL & REALISTIS (4 lapisan kabut bergulung dari Z = 1855 menebal hingga dinding kabut putih Z = 1756!)
+	local mistLayers = {
+		-- 1. Kabut tipis menyapu permukaan tanah mulai 80 stud sebelum batas
+		{ Pos = Vector3.new(0, 2.8, 1855), Size = Vector3.new(46, 5, 36), PSize = NumberSequence.new(8, 15), Rate = 26, MinT = 0.54 },
+		-- 2. Kabut menengah menyelimuti pagar & jalan (Z = 1815)
+		{ Pos = Vector3.new(0, 4.8, 1815), Size = Vector3.new(72, 9, 34), PSize = NumberSequence.new(12, 22), Rate = 36, MinT = 0.36 },
+		-- 3. Dinding kabut tebal utama tepat di batas perpindahan alam (Z = 1776)
+		{ Pos = Vector3.new(0, 7.5, 1776), Size = Vector3.new(115, 16, 28), PSize = NumberSequence.new(16, 30), Rate = 46, MinT = 0.20 },
+		-- 4. Lapisan kabut tinggi bergulung di latar belakang (Z = 1754) menutupi cakrawala dengan sangat realistis!
+		{ Pos = Vector3.new(0, 14.5, 1754), Size = Vector3.new(150, 26, 28), PSize = NumberSequence.new(22, 38), Rate = 44, MinT = 0.16 },
+	}
+	for mIdx, ml in ipairs(mistLayers) do
+		local mAnchor = makePart({
+			Name = "NaturalMistBoundary_" .. tostring(mIdx),
+			Size = ml.Size,
+			Position = ml.Pos,
+			Transparency = 1,
+			CanCollide = false,
+			Parent = zone,
+		})
+		local mEmit = Instance.new("ParticleEmitter")
+		mEmit.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(232, 242, 248)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(214, 228, 238)),
+		})
+		mEmit.Size = ml.PSize
+		mEmit.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.78),
+			NumberSequenceKeypoint.new(0.4, ml.MinT),
+			NumberSequenceKeypoint.new(0.78, ml.MinT + 0.15),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		mEmit.Lifetime = NumberRange.new(3.4, 5.8)
+		mEmit.Rate = ml.Rate
+		mEmit.Speed = NumberRange.new(0.4, 1.5)
+		mEmit.RotSpeed = NumberRange.new(-14, 14)
+		mEmit.SpreadAngle = Vector2.new(35, 15)
+		mEmit.Parent = mAnchor
+	end
 
 	-- Papan Jalan Pulang dekat pintu keluar Kebun Riset (Z = 2018 -> jarak ke kabut Z = 1775 jauh & dramatis!)
 	buildRoadSign(zone, Vector3.new(-17.5, 0, 2018), "Jalan Pulang", "Arah Keluar Kebun", Color3.fromRGB(86, 68, 52), Vector3.new(0, 0, 2052))
@@ -9729,6 +9768,84 @@ function GhibliMapBuilder.Build()
 		table.insert(fireflyEmitters, ff)
 	end
 
+	-- 12B. PEGUNUNGAN 3D REALISTIS BERLERENG TAJAM (Menggunakan Slot Asset 3D 'Gunung3D' Resmi Roblox + Fallback Puncak Tebing Alpine Wedge — 0% BOLA ANEH!)
+	local mountainFolder = Instance.new("Folder")
+	mountainFolder.Name = "Pegunungan3DRealistis"
+	mountainFolder.Parent = root
+
+	local function buildRealisticMountainPeak(name: string, pos: Vector3, width: number, height: number, yawDeg: number)
+		local m = Instance.new("Model")
+		m.Name = name
+		m:SetAttribute("AssetSlot", "Gunung3D")
+		m:SetAttribute("SlotCFrame", CFrame.new(pos) * CFrame.Angles(0, math.rad(yawDeg), 0))
+		m:SetAttribute("SlotSize", Vector3.new(width, height, width * 0.85))
+		m.Parent = mountainFolder
+
+		-- Bila asset 3D Gunung3D dari Synty Nature Pack sudah dimuat, cukup placeholder ringan!
+		if CustomAssetService.HasSlot("Gunung3D") then
+			return
+		end
+
+		-- Fallback: Gunung Alpine Berlereng Tajam (4 sisi WedgePart bertingkat berbatu & berlumut — BUKAN bola bulat!)
+		local baseCF = CFrame.new(pos.X, -4, pos.Z) * CFrame.Angles(0, math.rad(yawDeg), 0)
+		local rockCol = Color3.fromRGB(108, 116, 118)
+		local mossCol = Color3.fromRGB(78, 118, 72)
+		local ridgeCol = Color3.fromRGB(128, 136, 142)
+
+		for side = 0, 3 do
+			local rot = CFrame.Angles(0, math.rad(side * 90), 0)
+			-- Lereng bawah hijau berbatu
+			makeWedge({
+				Name = "LowerSlope_" .. tostring(side),
+				Size = Vector3.new(width * 0.72, height * 0.56, width * 0.55),
+				CFrame = baseCF * rot * CFrame.new(0, height * 0.28, -width * 0.27),
+				Color = mossCol,
+				Material = Enum.Material.Rock,
+				CanCollide = false,
+				Parent = m,
+			})
+			-- Tebing puncak berbatu tajam
+			makeWedge({
+				Name = "UpperPeak_" .. tostring(side),
+				Size = Vector3.new(width * 0.44, height * 0.88, width * 0.36),
+				CFrame = baseCF * rot * CFrame.new(width * 0.04, height * 0.44, -width * 0.16),
+				Color = if side % 2 == 0 then rockCol else ridgeCol,
+				Material = Enum.Material.Slate,
+				CanCollide = false,
+				Parent = m,
+			})
+		end
+	end
+
+	local alpineRanges = {
+		-- Pegunungan mengapit Lembah Hutan Belantara (Kiri & Kanan sebelum desa)
+		{ -340, 560, 210, 145, 20 },
+		{ -410, 740, 240, 178, 65 },
+		{ -350, 930, 220, 155, 115 },
+		{ 370, 575, 220, 152, -25 },
+		{ 430, 760, 248, 182, 42 },
+		{ 360, 945, 215, 150, -70 },
+		-- Barisan pegunungan megah pemisah Dunia Kampus & Dunia Semi-Fantasy (di balik kabut Jalan Pulang!)
+		{ -380, 1450, 300, 225, 18 },
+		{ -120, 1430, 320, 248, 52 },
+		{ 140, 1435, 310, 238, -36 },
+		{ 400, 1460, 290, 215, 75 },
+		-- Pegunungan cakrawala Utara, Timur, & Barat Desa Harmoni
+		{ -860, -960, 340, 250, 28 },
+		{ -280, -1040, 360, 275, 64 },
+		{ 320, -1030, 355, 268, -22 },
+		{ 880, -940, 330, 242, 48 },
+		{ 1180, -280, 335, 248, 82 },
+		{ 1210, 310, 345, 256, 15 },
+		{ 1120, 860, 320, 232, -45 },
+		{ -1180, -280, 335, 248, -75 },
+		{ -1210, 310, 345, 256, 38 },
+		{ -1120, 860, 320, 232, 62 },
+	}
+	for mIdx, mr in ipairs(alpineRanges) do
+		buildRealisticMountainPeak("GunungAlpine3D_" .. tostring(mIdx), Vector3.new(mr[1], 0, mr[2]), mr[3], mr[4], mr[5])
+	end
+
 	-- Pasang seluruh pohon & prop 3D secara asinkron bertahap (prioritas Zona Spawn Z > 1500 duluan!) agar server TIDAK PERNAH hang saat masuk game!
 	task.spawn(function()
 		CustomAssetService.Apply(root)
@@ -10801,105 +10918,60 @@ function TerrainBuilder.Build()
 		task.wait()
 	end
 
-	-- 2. PEGUNUNGAN MEGAH MENGAPIT LEMBAH HUTAN BELANTARA (Z = 520..1080) & PENUTUP DUA ALAM
-	local entryMountainSpecs = {
-		-- Sisi Barat lembah hutan belantara
-		{ -265, 540, 126, 1.05 },
-		{ -340, 660, 158, 1.15 },
-		{ -275, 780, 124, 1.0 },
-		{ -335, 900, 152, 1.1 },
-		{ -260, 1015, 118, 1.0 },
-		{ -520, 620, 195, 1.2 },
-		{ -560, 860, 192, 1.18 },
-		-- Sisi Timur lembah hutan belantara
-		{ 295, 545, 132, 1.05 },
-		{ 360, 665, 165, 1.15 },
-		{ 295, 790, 126, 1.0 },
-		{ 345, 910, 154, 1.1 },
-		{ 275, 1020, 118, 1.0 },
-		{ 540, 640, 198, 1.2 },
-		{ 575, 880, 192, 1.18 },
-		-- Barisan pegunungan penutup antara Dunia Semi-Fantasy (Z <= 990) & Dunia Kampus (Z >= 1750) agar terpisah total!
-		{ 0, 1430, 245, 1.28 },
-		{ -245, 1440, 230, 1.22 },
-		{ 245, 1440, 230, 1.22 },
-		{ -480, 1450, 220, 1.18 },
-		{ 480, 1450, 220, 1.18 },
+	-- 2. BUKIT HIJAU LANDAI ALAMI (Gunung besar memakai Aset 3D Realistis Gunung3D di GhibliMapBuilder — 0% bola bertumpuk aneh!)
+	local gentleHills = {
+		-- Bukit utara landai lembut (termasuk area Kincir Angin)
+		{ -230, -340, 95 },
+		{ -55, -330, 92 },
+		{ 145, -345, 98 },
+		{ 350, -290, 102 },
+		{ -390, -280, 100 },
+		-- Kontur lembut jauh di kiri-kanan lembah hutan (tidak menyentuh sungai!)
+		{ 820, -180, 115 },
+		{ 860, 140, 118 },
+		{ 820, 440, 112 },
+		{ -820, -180, 115 },
+		{ -860, 160, 118 },
+		{ -820, 440, 112 },
 	}
-	for mIdx, m in ipairs(entryMountainSpecs) do
-		local x, z, rad, heightMult = m[1], m[2], m[3], m[4]
-		safe("EntryMountain", function()
-			-- Kaki gunung berumput & hutan
-			terrain:FillBall(Vector3.new(x, -rad * 0.62, z), rad * 1.28, Enum.Material.Grass)
-			-- Tubuh tebing batu gunung
-			terrain:FillBall(Vector3.new(x, -rad * 0.25 * (2 - heightMult), z), rad * 0.95, Enum.Material.Rock)
-			-- Puncak batu slate tinggi
-			terrain:FillBall(Vector3.new(x, rad * 0.36 * heightMult, z), rad * 0.56, Enum.Material.Slate)
-		end)
-		if mIdx % 5 == 0 then
-			task.wait()
-		end
-	end
-
-	-- 3. PERBUKITAN HIJAU MELENGKUNG DI SEKELILING DESA & HUTAN LUAR
-	local foothills = {
-		-- Bukit Utara (termasuk bukit Kincir Angin)
-		{ -240, -320, 110 },
-		{ -60, -310, 108 },
-		{ 140, -330, 115 },
-		{ 340, -280, 125 },
-		{ -380, -260, 120 },
-		-- Bukit Timur & Barat luar hutan yang diperluas
-		{ 860, -180, 145 },
-		{ 920, 140, 150 },
-		{ 860, 420, 140 },
-		{ -860, -180, 145 },
-		{ -920, 160, 150 },
-		{ -860, 440, 140 },
-		-- Perbukitan lembut jauh di belakang Kabut Jalan Pulang (Z = 1635..1695, agar jalan pulang panjang 265 stud lega!)
-		{ -290, 1635, 120 },
-		{ 0, 1690, 130 },
-		{ 290, 1635, 120 },
-	}
-	for _, h in ipairs(foothills) do
-		safe("Foothill", function()
-			terrain:FillBall(Vector3.new(h[1], -h[3] * 0.64, h[2]), h[3], Enum.Material.Grass)
+	for _, h in ipairs(gentleHills) do
+		safe("GentleHill", function()
+			-- Tanam bola sangat dalam (-0.82 rad) sehingga hanya muncul bukit hijau landai halus, BUKAN kubah/bola tinggi!
+			terrain:FillBall(Vector3.new(h[1], -h[3] * 0.82, h[2]), h[3], Enum.Material.Grass)
 		end)
 	end
 	task.wait()
 
-	-- 4. PEGUNUNGAN CAKRAWALA RAKSASA MENGELILINGI DUNIA (Skala Open World Megah)
-	local horizonMountains = {
-		{ -980, -960, 245 },
-		{ -360, -1040, 265 },
-		{ 290, -1050, 270 },
-		{ 960, -950, 245 },
-		{ 1240, -320, 255 },
-		{ 1280, 280, 260 },
-		{ 1180, 820, 250 },
-		{ -1240, -320, 255 },
-		{ -1280, 280, 260 },
-		{ -1180, 820, 250 },
-		{ -780, 1520, 230 },
-		{ 780, 1520, 230 },
+	-- 3. BERCAK LEAFYGRASS HUTAN (Dijalankan SEBELUM gali sungai & dijauhkan dari X=-144 dan Z=390 agar 0% dataran menutupi sungai!)
+	local leafyPatches = {
+		{ 195, 45, 42 },
+		{ 260, -80, 48 },
+		{ -245, 75, 42 },
+		{ -285, -110, 44 },
+		{ 140, -190, 40 },
+		{ -245, -210, 38 },
+		{ 95, 240, 44 },
+		{ -45, 250, 40 },
+		{ 80, 520, 52 },
+		{ -95, 580, 54 },
+		{ 125, 610, 58 },
+		{ -60, 475, 50 },
+		{ 40, 690, 54 },
+		{ -125, 740, 56 },
+		{ 115, 785, 52 },
 	}
-	for mIdx, m in ipairs(horizonMountains) do
-		safe("HorizonMountain", function()
-			local skirt = m[3] * 1.25
-			terrain:FillBall(Vector3.new(m[1], -skirt * 0.78, m[2]), skirt, Enum.Material.Grass)
-			terrain:FillBall(Vector3.new(m[1], -m[3] * 0.36, m[2]), m[3], Enum.Material.Rock)
-			terrain:FillBall(Vector3.new(m[1], m[3] * 0.30, m[2]), m[3] * 0.52, Enum.Material.Slate)
+	for _, p in ipairs(leafyPatches) do
+		safe("Leafy", function()
+			terrain:FillCylinder(CFrame.new(p[1], -3.0, p[2]), 4, p[3], Enum.Material.LeafyGrass)
 		end)
-		if mIdx % 4 == 0 then
-			task.wait()
-		end
 	end
+	task.wait()
 
-	-- 5. SUNGAI AIR ASLI DIPERDALAM (Sungai Selatan & Sungai Barat — kedalaman 12.2 stud: dasar Y = -14.0 hingga permukaan Y = -1.8!)
+	-- 4. SUNGAI AIR ASLI DIPERDALAM & 100% BEBAS HAMBATAN (Sungai Selatan & Sungai Barat — kedalaman 12.2 stud!)
 	local function carveRiver(cx: number, cz: number, sx: number, sz: number)
 		safe("River", function()
-			-- Gali saluran sungai dalam (dari Y = +2 sampai Y = -14.5)
-			terrain:FillBlock(CFrame.new(cx, -6.5, cz), Vector3.new(sx, 17, sz), Enum.Material.Air)
+			-- Gali saluran sungai dalam & bersih dari atas (Y = +6) sampai dasar (Y = -14.5) agar 0% dataran/bukit menutup sungai!
+			terrain:FillBlock(CFrame.new(cx, -4.5, cz), Vector3.new(sx, 21, sz), Enum.Material.Air)
 			-- Dasar sungai berpasir & batu kali di kedalaman Y = -15.5
 			terrain:FillBlock(CFrame.new(cx, -15.5, cz), Vector3.new(sx + 6, 3.5, sz + 6), Enum.Material.Sand)
 			-- Air sungai jernih & dalam dari Y = -14.0 hingga Y = -1.8 (12.2 stud!)
@@ -10911,37 +10983,13 @@ function TerrainBuilder.Build()
 	safe("Banks", function()
 		terrain:FillBlock(CFrame.new(0, -3.0, 368), Vector3.new(MAP_HALF_X * 1.8, 4, 10), Enum.Material.Sand)
 		terrain:FillBlock(CFrame.new(0, -3.0, 412), Vector3.new(MAP_HALF_X * 1.8, 4, 10), Enum.Material.Sand)
-		terrain:FillBlock(CFrame.new(-161, -3.0, 40), Vector3.new(8, 4, 680), Enum.Material.Sand)
-		terrain:FillBlock(CFrame.new(-127, -3.0, 40), Vector3.new(8, 4, 680), Enum.Material.Sand)
+		terrain:FillBlock(CFrame.new(-161, -3.0, 40), Vector3.new(8, 4, 720), Enum.Material.Sand)
+		terrain:FillBlock(CFrame.new(-127, -3.0, 40), Vector3.new(8, 4, 720), Enum.Material.Sand)
 	end)
 
 	carveRiver(0, 390, MAP_HALF_X * 1.8, 36)
-	carveRiver(-144, 40, 28, 680)
+	carveRiver(-144, 40, 28, 720)
 	task.wait()
-
-	-- 6. BERCAK LEAFYGRASS HUTAN UNTUK VARIASI WARNA TANAH ALAMI
-	local leafyPatches = {
-		{ 195, 45, 42 },
-		{ 260, -80, 48 },
-		{ -230, 75, 44 },
-		{ -280, -110, 46 },
-		{ 140, -190, 40 },
-		{ -140, -200, 42 },
-		{ 95, 240, 45 },
-		{ -110, 260, 48 },
-		{ 80, 520, 55 },
-		{ -95, 580, 58 },
-		{ 125, 610, 62 },
-		{ -60, 475, 54 },
-		{ 40, 690, 58 },
-		{ -125, 740, 60 },
-		{ 115, 785, 56 },
-	}
-	for _, p in ipairs(leafyPatches) do
-		safe("Leafy", function()
-			terrain:FillCylinder(CFrame.new(p[1], -3.0, p[2]), 4, p[3], Enum.Material.LeafyGrass)
-		end)
-	end
 
 	-- 7. RATAKAN & BERSIHKAN TERRAIN DI BAWAH JALAN, ALUN-ALUN, KEBUN, & JALAN LIKA-LIKU
 	-- PENTING: Y = -3.0, H = 4 (rentang -5..-1) menimpa PENUH lapisan Grass agar 0% rumput tumbuh di tengah jalan!
@@ -12719,13 +12767,13 @@ local CustomAssetService = require(script.Parent:WaitForChild("CustomAssetServic
 
 local VillageDetailBuilder = {}
 local compostPromptRef: ProximityPrompt? = nil
-local fishingPromptsRef: { { Prompt: ProximityPrompt, SpotName: string } } = {}
+local fishingPromptsRef: { { Prompt: ProximityPrompt, SpotName: string, StandPos: Vector3, WaterPos: Vector3 } } = {}
 
 function VillageDetailBuilder.GetCompostPrompt(): ProximityPrompt?
 	return compostPromptRef
 end
 
-function VillageDetailBuilder.GetFishingPrompts(): { { Prompt: ProximityPrompt, SpotName: string } }
+function VillageDetailBuilder.GetFishingPrompts(): { { Prompt: ProximityPrompt, SpotName: string, StandPos: Vector3, WaterPos: Vector3 } }
 	return fishingPromptsRef
 end
 
@@ -13641,41 +13689,49 @@ local function buildAnimatedRiverFish(parent: Instance)
 		{ Main = Color3.fromRGB(76, 178, 206), Spot = Color3.fromRGB(218, 242, 248) }, -- Ikan Nila Biru-Perak
 	}
 
-	local schoolSpecs = {
-		-- Kawanan Ikan di Sungai Selatan (Z = 390, permukaan air Y = -1.8 -> berenang jelas di Y = -2.45..-3.15 dekat jembatan!)
-		{ Vector3.new(26, -2.50, 390), 16, 8.5, 0.55, true, 1.18 },
-		{ Vector3.new(34, -2.75, 388), 14, 7.5, 0.62, false, 1.05 },
-		{ Vector3.new(12, -2.55, 392), 18, 8.0, 0.48, true, 1.25 },
-		{ Vector3.new(-8, -2.65, 389), 15, 8.5, 0.58, false, 1.12 },
-		{ Vector3.new(52, -2.50, 391), 17, 8.2, 0.52, true, 1.20 },
-		{ Vector3.new(64, -2.85, 388), 15, 7.0, 0.66, false, 0.98 },
-		{ Vector3.new(-32, -2.55, 390), 18, 8.5, 0.50, true, 1.15 },
-		{ Vector3.new(-58, -2.70, 391), 20, 8.0, 0.46, false, 1.28 },
-		{ Vector3.new(86, -2.60, 390), 19, 8.5, 0.54, true, 1.10 },
-		{ Vector3.new(108, -2.80, 389), 16, 7.5, 0.60, false, 1.02 },
-		{ Vector3.new(-86, -2.58, 390), 18, 8.2, 0.52, true, 1.18 },
-		{ Vector3.new(20, -2.95, 387), 13, 6.8, 0.68, false, 0.94 },
-		{ Vector3.new(42, -2.62, 393), 15, 7.6, 0.57, false, 1.14 },
-		{ Vector3.new(-18, -2.52, 392), 14, 7.8, 0.61, true, 1.08 },
+	local schoolSpecs: { { any } } = {}
 
-		-- Kawanan Ikan di Sungai Barat (X = -144, di bawah Jembatan Barat & sekitar Kincir Air!)
-		{ Vector3.new(-144, -2.52, -10), 6.5, 16, 0.56, true, 1.16 },
-		{ Vector3.new(-143, -2.72, -18), 6.0, 14, 0.63, false, 1.04 },
-		{ Vector3.new(-145, -2.58, 6), 6.8, 17, 0.50, true, 1.22 },
-		{ Vector3.new(-144, -2.65, 22), 6.2, 15, 0.58, false, 1.12 },
-		{ Vector3.new(-143, -2.50, 42), 6.5, 18, 0.49, true, 1.20 },
-		{ Vector3.new(-145, -2.80, 64), 6.0, 16, 0.55, false, 1.06 },
-		{ Vector3.new(-144, -2.56, -42), 6.4, 17, 0.52, true, 1.15 },
-		{ Vector3.new(-143, -2.70, -68), 6.2, 16, 0.59, false, 1.08 },
-		{ Vector3.new(-145, -2.60, 88), 6.5, 16, 0.53, false, 1.14 },
-		{ Vector3.new(-144, -2.88, -2), 5.8, 13, 0.67, false, 0.96 },
+	-- 1. Kawanan Ikan MELIMPAH di sepanjang SUNGAI SELATAN (Z = 390, dari X = -340 s.d. +340, 32 ekor ikan berenang aktif!)
+	for fx = -320, 320, 20 do
+		local depthY = -2.45 - ((math.abs(fx) % 5) * 0.16)
+		local zJitter = ((fx * 7) % 9) - 4
+		local sc = 0.96 + ((math.abs(fx) % 4) * 0.10)
+		table.insert(schoolSpecs, {
+			Vector3.new(fx, depthY, 390 + zJitter * 0.6),
+			15 + (math.abs(fx) % 7),
+			7.8 + (math.abs(fx) % 3),
+			0.46 + ((math.abs(fx) % 5) * 0.05),
+			(fx % 40) == 0,
+			sc,
+		})
+	end
 
-		-- 4 Ikan Koi Mungil Berenang Melingkar di Kolam Air Mancur Alun-Alun (Y = 1.24, pusat 0, -10)!
-		{ Vector3.new(0, 1.22, -10), 3.2, 3.2, 0.85, false, 0.56 },
-		{ Vector3.new(0, 1.18, -10), 2.7, 2.7, 0.92, false, 0.52 },
-		{ Vector3.new(0, 1.24, -10), 3.5, 3.5, 0.78, false, 0.58 },
-		{ Vector3.new(0, 1.20, -10), 2.4, 2.4, 0.98, false, 0.50 },
-	}
+	-- 2. Kawanan Ikan MELIMPAH di sepanjang SUNGAI BARAT (X = -144, dari Z = -280 s.d. +340, 32 ekor ikan berenang aktif!)
+	for fz = -280, 340, 20 do
+		local depthY = -2.45 - ((math.abs(fz) % 5) * 0.16)
+		local xJitter = ((fz * 5) % 7) - 3
+		local sc = 0.96 + ((math.abs(fz) % 4) * 0.10)
+		table.insert(schoolSpecs, {
+			Vector3.new(-144 + xJitter * 0.6, depthY, fz),
+			6.4 + (math.abs(fz) % 3) * 0.5,
+			15 + (math.abs(fz) % 6),
+			0.48 + ((math.abs(fz) % 5) * 0.05),
+			(fz % 40) == 0,
+			sc,
+		})
+	end
+
+	-- 3. 6 Ikan Koi Mungil Berenang Melingkar di Kolam Air Mancur Alun-Alun (Y = 1.20, pusat 0, -10)!
+	for k = 1, 6 do
+		table.insert(schoolSpecs, {
+			Vector3.new(0, 1.18 + (k % 3) * 0.03, -10),
+			2.3 + (k % 4) * 0.4,
+			2.3 + (k % 4) * 0.4,
+			0.74 + (k % 3) * 0.10,
+			false,
+			0.50 + (k % 3) * 0.04,
+		})
+	end
 
 	local activeFish: { SwimmingFishEntry } = {}
 	for idx, spec in ipairs(schoolSpecs) do
@@ -14125,7 +14181,14 @@ local function buildFishingPiers(parent: Instance)
 		pr.MaxActivationDistance = 11
 		pr.RequiresLineOfSight = false
 		pr.Parent = deck
-		table.insert(fishingPromptsRef, { Prompt = pr, SpotName = spec.Name })
+		local standPos = (cf * CFrame.new(0, 0.78, -7.8)).Position
+		local waterPos = (cf * CFrame.new(0, -1.78, -22.5)).Position
+		table.insert(fishingPromptsRef, {
+			Prompt = pr,
+			SpotName = spec.Name,
+			StandPos = standPos,
+			WaterPos = waterPos,
+		})
 	end
 end
 
@@ -14440,6 +14503,7 @@ local remoteNames = {
 	"ApplyCure",
 	"PlaySleep",
 	"PlayRealmTransition",
+	"FishingState",
 }
 
 for _, rName in ipairs(remoteNames) do
@@ -14524,10 +14588,66 @@ for _, sampleInfo in ipairs(prompts.ResearchSamples or {}) do
 	end)
 end
 
--- Hubungkan 2 Dermaga Pancing Sungai (Mini-Game Memancing Santai!)
+-- Hubungkan 2 Dermaga Pancing Sungai (Memancing 3D Realistis + Animasi Karakter Halus + Minigame Tarik-Ulur!)
+local fishingStateRemote = remotes:WaitForChild("FishingState") :: RemoteEvent
+local activeFishers: { [number]: boolean } = {}
+
+local function releaseFisher(player: Player)
+	activeFishers[player.UserId] = nil
+	local char = player.Character
+	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+	if hum then
+		hum.AutoRotate = true
+		hum.JumpPower = 50
+	end
+	EnergyService.ApplyDefaultSpeed(player)
+end
+
+fishingStateRemote.OnServerEvent:Connect(function(player, payload)
+	if type(payload) ~= "table" then
+		return
+	end
+	if payload.Action == "Cancel" then
+		releaseFisher(player)
+	elseif payload.Action == "Finish" and type(payload.Quality) == "string" then
+		releaseFisher(player)
+		ShopAndQuestService.CompleteFishing(player, payload.Quality)
+	end
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+	activeFishers[player.UserId] = nil
+end)
+
 for _, fSpot in ipairs(VillageDetailBuilder.GetFishingPrompts()) do
 	fSpot.Prompt.Triggered:Connect(function(player)
-		openShopRemote:FireClient(player, "Fishing:" .. fSpot.SpotName)
+		if activeFishers[player.UserId] then
+			return
+		end
+		local char = player.Character
+		local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+		local hrp = if char then char:FindFirstChild("HumanoidRootPart") else nil
+		if not char or not hum or not hrp or not hrp:IsA("BasePart") or hum.SeatPart ~= nil then
+			return
+		end
+
+		activeFishers[player.UserId] = true
+		-- Lepas alat tani sementara & posisikan avatar berdiri mantap di ujung dermaga menghadap sungai!
+		ToolVisualService.SetTool(player, nil)
+		hum.WalkSpeed = 0
+		hum.JumpPower = 0
+		hum.AutoRotate = false
+		local footH = hum.HipHeight + hrp.Size.Y * 0.5
+		local standCenter = Vector3.new(fSpot.StandPos.X, fSpot.StandPos.Y + footH, fSpot.StandPos.Z)
+		local lookTarget = Vector3.new(fSpot.WaterPos.X, standCenter.Y, fSpot.WaterPos.Z)
+		char:PivotTo(CFrame.lookAt(standCenter, lookTarget))
+
+		fishingStateRemote:FireClient(player, {
+			Action = "Start",
+			SpotName = fSpot.SpotName,
+			StandPos = standCenter,
+			WaterPos = fSpot.WaterPos,
+		})
 	end)
 end
 
@@ -14804,20 +14924,20 @@ print("[Desa Harmoni PKM] Server berhasil diinisialisasi! Selamat bertani di Des
       </Properties>
     </Item>
   </Item>
-  <Item class="StarterGui" referent="RBX000039">
+  <Item class="StarterGui" referent="RBX000040">
     <Properties>
       <string name="Name">StarterGui</string>
     </Properties>
   </Item>
-  <Item class="StarterPlayer" referent="RBX000040">
+  <Item class="StarterPlayer" referent="RBX000041">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="RBX000041">
+    <Item class="StarterPlayerScripts" referent="RBX000042">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="RBX000042">
+      <Item class="Folder" referent="RBX000043">
         <Properties>
           <string name="Name">Controllers</string>
         </Properties>
@@ -15413,6 +15533,1107 @@ return CutsceneController
           </Properties>
         </Item>
         <Item class="ModuleScript" referent="RBX000025">
+          <Properties>
+            <string name="Name">FishingController</string>
+            <ProtectedString name="Source"><![CDATA[--!strict
+-- StarterPlayerScripts/Controllers/FishingController.luau
+-- Sistem Memancing 3D Realistis + Animasi Karakter Halus (Non-Stiff R15 & R6) + Minigame Tarik-Ulur ala Fisch/Stardew!
+--   * Karakter berdiri di ujung dermaga memegang Joran 3D berkail & reel berputar + tali lengkung dinamis + pelampung di air.
+--   * Animasi prosedural halus (Waist, Head, RightShoulder/Elbow, LeftShoulder/Elbow, Hips/Knees) melalui spring lerp:
+--     1. Windup & Lempar Kail (parabola pelampung ke sungai + cipratan air)
+--     2. Menunggu Sambaran (napas lembut, pelampung bergoyang riak air)
+--     3. Sambaran Ikan! (pelampung tenggelam + cipratan besar + tanda "!")
+--     4. Tarik-Ulur Minigame (tahan Klik Kiri / [SPASI] menjaga ikon ikan di zona hijau, tangan kiri memutar reel, ujung joran melengkung!)
+--     5. Selebrasi + Ikan 3D melompat keluar dari sungai dalam busur berkilau!
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local AudioController = require(script.Parent:WaitForChild("AudioController"))
+
+local FishingController = {}
+
+local localPlayer = Players.LocalPlayer
+local playerGui = localPlayer:WaitForChild("PlayerGui")
+
+local fishingRemote: RemoteEvent? = nil
+local isFishing = false
+local activeCleanup: (() -> ())? = nil
+
+type JointMap = {
+	IsR15: boolean,
+	Waist: Motor6D?,
+	RootJoint: Motor6D?,
+	Neck: Motor6D?,
+	RShoulder: Motor6D?,
+	RElbow: Motor6D?,
+	RWrist: Motor6D?,
+	LShoulder: Motor6D?,
+	LElbow: Motor6D?,
+	RHip: Motor6D?,
+	LHip: Motor6D?,
+	RKnee: Motor6D?,
+	LKnee: Motor6D?,
+}
+
+local function findMotor(char: Model, name: string): Motor6D?
+	for _, d in ipairs(char:GetDescendants()) do
+		if d:IsA("Motor6D") and d.Name == name then
+			return d
+		end
+	end
+	return nil
+end
+
+local function gatherJoints(char: Model): JointMap
+	local isR15 = char:FindFirstChild("UpperTorso") ~= nil
+	if isR15 then
+		return {
+			IsR15 = true,
+			Waist = findMotor(char, "Waist"),
+			RootJoint = findMotor(char, "Root"),
+			Neck = findMotor(char, "Neck"),
+			RShoulder = findMotor(char, "RightShoulder"),
+			RElbow = findMotor(char, "RightElbow"),
+			RWrist = findMotor(char, "RightWrist"),
+			LShoulder = findMotor(char, "LeftShoulder"),
+			LElbow = findMotor(char, "LeftElbow"),
+			RHip = findMotor(char, "RightHip"),
+			LHip = findMotor(char, "LeftHip"),
+			RKnee = findMotor(char, "RightKnee"),
+			LKnee = findMotor(char, "LeftKnee"),
+		}
+	end
+	return {
+		IsR15 = false,
+		Waist = nil,
+		RootJoint = findMotor(char, "RootJoint"),
+		Neck = findMotor(char, "Neck"),
+		RShoulder = findMotor(char, "Right Shoulder"),
+		RElbow = nil,
+		RWrist = nil,
+		LShoulder = findMotor(char, "Left Shoulder"),
+		LElbow = nil,
+		RHip = findMotor(char, "Right Hip"),
+		LHip = findMotor(char, "Left Hip"),
+		RKnee = nil,
+		LKnee = nil,
+	}
+end
+
+local function resetJoints(joints: JointMap)
+	local all: { Motor6D? } = {
+		joints.Waist,
+		joints.RootJoint,
+		joints.Neck,
+		joints.RShoulder,
+		joints.RElbow,
+		joints.RWrist,
+		joints.LShoulder,
+		joints.LElbow,
+		joints.RHip,
+		joints.LHip,
+		joints.RKnee,
+		joints.LKnee,
+	}
+	for _, m in ipairs(all) do
+		if m and m.Parent then
+			m.Transform = CFrame.identity
+		end
+	end
+end
+
+local function makeRodPart(parent: Instance, name: string, size: Vector3, col: Color3, mat: Enum.Material, shape: Enum.PartType?): Part
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Size = size
+	p.Color = col
+	p.Material = mat
+	if shape then
+		p.Shape = shape
+	end
+	p.Anchored = false
+	p.CanCollide = false
+	p.Massless = true
+	p.CastShadow = false
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Parent = parent
+	return p
+end
+
+local function weldPart(a: BasePart, b: BasePart, offset: CFrame): Weld
+	local w = Instance.new("Weld")
+	w.Part0 = a
+	w.Part1 = b
+	w.C0 = offset
+	w.Parent = b
+	return w
+end
+
+-- Bangun Joran Pancing 3D Realistis (Gagang Gabus, Reel Kuningan Berputar, Batang Bambu/Karbon + Ujung Fleksibel Melengkung!)
+local function build3DFishingRod(char: Model): (Model?, Attachment?, Weld?, Weld?)
+	local hand = char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")
+	if not hand or not hand:IsA("BasePart") then
+		return nil, nil, nil, nil
+	end
+
+	local rod = Instance.new("Model")
+	rod.Name = "JoranPancing3D"
+	rod.Parent = char
+
+	local isR15 = char:FindFirstChild("RightHand") ~= nil
+	local gripOffset = if isR15
+		then (CFrame.new(0, -0.14, -0.22) * CFrame.Angles(math.rad(-54), 0, 0))
+		else (CFrame.new(0, -0.95, -0.35) * CFrame.Angles(math.rad(-54), 0, 0))
+
+	local corkCol = Color3.fromRGB(192, 152, 102)
+	local rodWood = Color3.fromRGB(118, 76, 44)
+	local tipWood = Color3.fromRGB(154, 112, 66)
+	local brassCol = Color3.fromRGB(224, 184, 84)
+	local chromeCol = Color3.fromRGB(212, 220, 226)
+
+	-- 1. Gagang Gabus & Reel Dudukan
+	local grip = makeRodPart(rod, "CorkGrip", Vector3.new(1.45, 0.22, 0.22), corkCol, Enum.Material.Wood, Enum.PartType.Cylinder)
+	weldPart(hand, grip, gripOffset * CFrame.Angles(0, math.rad(90), 0))
+
+	local reelBody = makeRodPart(rod, "ReelSpool", Vector3.new(0.42, 0.44, 0.44), brassCol, Enum.Material.Metal, Enum.PartType.Cylinder)
+	weldPart(grip, reelBody, CFrame.new(0.28, -0.26, 0) * CFrame.Angles(0, math.rad(90), 0))
+
+	local reelCrank = makeRodPart(rod, "ReelCrank", Vector3.new(0.08, 0.34, 0.08), chromeCol, Enum.Material.Metal)
+	local reelCrankWeld = weldPart(reelBody, reelCrank, CFrame.new(0.24, 0.10, 0))
+
+	-- 2. Batang Bawah Joran (Lower Blank)
+	local lowerRod = makeRodPart(rod, "LowerBlank", Vector3.new(3.8, 0.13, 0.13), rodWood, Enum.Material.Wood, Enum.PartType.Cylinder)
+	weldPart(grip, lowerRod, CFrame.new(2.55, 0, 0))
+
+	-- Cincin pemandu senar (Line Guides)
+	for _, gx in ipairs({ 0.2, 1.4, 2.8 }) do
+		local ring = makeRodPart(rod, "GuideRing", Vector3.new(0.06, 0.22, 0.22), chromeCol, Enum.Material.Metal, Enum.PartType.Cylinder)
+		weldPart(lowerRod, ring, CFrame.new(gx - 1.2, -0.12, 0) * CFrame.Angles(0, math.rad(90), 0))
+	end
+
+	-- 3. Ujung Joran Fleksibel (Upper Flex Tip — melengkung turun saat ikan menarik!)
+	local upperTip = makeRodPart(rod, "UpperFlexTip", Vector3.new(3.6, 0.08, 0.08), tipWood, Enum.Material.Wood, Enum.PartType.Cylinder)
+	local tipFlexWeld = weldPart(lowerRod, upperTip, CFrame.new(1.88, 0, 0) * CFrame.new(1.75, 0, 0))
+	tipFlexWeld.C0 = CFrame.new(1.85, 0, 0)
+	tipFlexWeld.C1 = CFrame.new(-1.75, 0, 0)
+
+	local tipAtt = Instance.new("Attachment")
+	tipAtt.Name = "RodTipAttachment"
+	tipAtt.Position = Vector3.new(1.80, 0, 0)
+	tipAtt.Parent = upperTip
+
+	return rod, tipAtt, tipFlexWeld, reelCrankWeld
+end
+
+-- Bangun Pelampung 3D Merah-Putih + Efek Cipratan Air & Tanda Sambaran "!"
+local function build3DBobber(startPos: Vector3): (Model, BasePart, Attachment, ParticleEmitter, BillboardGui)
+	local m = Instance.new("Model")
+	m.Name = "PelampungPancing3D"
+	m.Parent = Workspace
+
+	local core = Instance.new("Part")
+	core.Name = "BobberCore"
+	core.Size = Vector3.new(0.68, 0.68, 0.68)
+	core.Shape = Enum.PartType.Ball
+	core.Color = Color3.fromRGB(234, 58, 48)
+	core.Material = Enum.Material.SmoothPlastic
+	core.Anchored = true
+	core.CanCollide = false
+	core.CastShadow = false
+	core.Position = startPos
+	core.Parent = m
+	m.PrimaryPart = core
+
+	local lowerWhite = Instance.new("Part")
+	lowerWhite.Name = "BobberBottom"
+	lowerWhite.Size = Vector3.new(0.62, 0.36, 0.62)
+	lowerWhite.Shape = Enum.PartType.Ball
+	lowerWhite.Color = Color3.fromRGB(248, 248, 246)
+	lowerWhite.Material = Enum.Material.SmoothPlastic
+	lowerWhite.Anchored = true
+	lowerWhite.CanCollide = false
+	lowerWhite.CastShadow = false
+	lowerWhite.Position = startPos + Vector3.new(0, -0.18, 0)
+	lowerWhite.Parent = m
+
+	local antenna = Instance.new("Part")
+	antenna.Name = "BobberAntenna"
+	antenna.Size = Vector3.new(0.10, 0.72, 0.10)
+	antenna.Color = Color3.fromRGB(255, 232, 92)
+	antenna.Material = Enum.Material.Neon
+	antenna.Anchored = true
+	antenna.CanCollide = false
+	antenna.CastShadow = false
+	antenna.Position = startPos + Vector3.new(0, 0.50, 0)
+	antenna.Parent = m
+
+	local bAtt = Instance.new("Attachment")
+	bAtt.Name = "BobberAttachment"
+	bAtt.Position = Vector3.new(0, 0.75, 0)
+	bAtt.Parent = core
+
+	local splash = Instance.new("ParticleEmitter")
+	splash.Name = "WaterSplash"
+	splash.Color = ColorSequence.new(Color3.fromRGB(224, 244, 255))
+	splash.LightEmission = 0.25
+	splash.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.35),
+		NumberSequenceKeypoint.new(1, 0.05),
+	})
+	splash.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.15),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	splash.Lifetime = NumberRange.new(0.45, 0.85)
+	splash.Speed = NumberRange.new(5, 11)
+	splash.SpreadAngle = Vector2.new(55, 55)
+	splash.Acceleration = Vector3.new(0, -24, 0)
+	splash.Rate = 0
+	splash.Parent = core
+
+	local alertBB = Instance.new("BillboardGui")
+	alertBB.Name = "BiteAlert"
+	alertBB.Size = UDim2.fromOffset(110, 62)
+	alertBB.StudsOffset = Vector3.new(0, 2.8, 0)
+	alertBB.AlwaysOnTop = true
+	alertBB.Enabled = false
+	alertBB.Parent = core
+
+	local alertLbl = Instance.new("TextLabel")
+	alertLbl.Size = UDim2.fromScale(1, 1)
+	alertLbl.BackgroundTransparency = 1
+	alertLbl.Font = Enum.Font.GothamBlack
+	alertLbl.TextScaled = true
+	alertLbl.TextColor3 = Color3.fromRGB(255, 224, 72)
+	alertLbl.TextStrokeColor3 = Color3.fromRGB(168, 36, 28)
+	alertLbl.TextStrokeTransparency = 0.08
+	alertLbl.Text = "❗"
+	alertLbl.Parent = alertBB
+
+	return m, core, bAtt, splash, alertBB
+end
+
+local function moveBobber(bobberModel: Model, pos: Vector3, tiltRad: number)
+	local core = bobberModel:FindFirstChild("BobberCore") :: BasePart?
+	local bot = bobberModel:FindFirstChild("BobberBottom") :: BasePart?
+	local ant = bobberModel:FindFirstChild("BobberAntenna") :: BasePart?
+	if not core then
+		return
+	end
+	local cf = CFrame.new(pos) * CFrame.Angles(tiltRad, 0, tiltRad * 0.6)
+	core.CFrame = cf
+	if bot then
+		bot.CFrame = cf * CFrame.new(0, -0.18, 0)
+	end
+	if ant then
+		ant.CFrame = cf * CFrame.new(0, 0.50, 0)
+	end
+end
+
+-- Bangun & animasikan Ikan 3D melompat keluar dari sungai menuju pemain saat tangkapan berhasil!
+local function spawnLeaping3DFish(fromPos: Vector3, toPos: Vector3, quality: string)
+	local fish = Instance.new("Model")
+	fish.Name = "IkanTangkapan3D"
+	fish.Parent = Workspace
+
+	local mainCol = if quality == "Great"
+		then Color3.fromRGB(255, 204, 48) -- Koi Emas Berkilau!
+		elseif quality == "Good" then Color3.fromRGB(244, 114, 48) -- Ikan Mas Oranye
+		else Color3.fromRGB(82, 184, 214) -- Ikan Nila Biru-Perak
+
+	local body = Instance.new("Part")
+	body.Size = Vector3.new(0.55, 0.72, 1.75)
+	body.Color = mainCol
+	body.Material = Enum.Material.SmoothPlastic
+	body.Reflectance = 0.18
+	body.Anchored = true
+	body.CanCollide = false
+	body.CastShadow = false
+	body.Position = fromPos
+	body.Parent = fish
+	local sm = Instance.new("SpecialMesh")
+	sm.MeshType = Enum.MeshType.Sphere
+	sm.Parent = body
+
+	local tail = Instance.new("Part")
+	tail.Size = Vector3.new(0.12, 0.72, 0.65)
+	tail.Color = mainCol
+	tail.Material = Enum.Material.SmoothPlastic
+	tail.Anchored = true
+	tail.CanCollide = false
+	tail.CastShadow = false
+	tail.Parent = fish
+
+	local sparkle = Instance.new("ParticleEmitter")
+	sparkle.Color = ColorSequence.new(Color3.fromRGB(255, 242, 146))
+	sparkle.LightEmission = 1
+	sparkle.Size = NumberSequence.new(0.28, 0.04)
+	sparkle.Lifetime = NumberRange.new(0.35, 0.7)
+	sparkle.Rate = 28
+	sparkle.Speed = NumberRange.new(1.5, 4.0)
+	sparkle.Parent = body
+
+	task.spawn(function()
+		local dur = 0.95
+		local t0 = os.clock()
+		while fish.Parent do
+			local a = math.clamp((os.clock() - t0) / dur, 0, 1)
+			local p = fromPos:Lerp(toPos, a) + Vector3.new(0, math.sin(a * math.pi) * 6.8, 0)
+			local nextA = math.min(1, a + 0.04)
+			local pNext = fromPos:Lerp(toPos, nextA) + Vector3.new(0, math.sin(nextA * math.pi) * 6.8, 0)
+			local cf = if (pNext - p).Magnitude > 0.01 then CFrame.lookAt(p, pNext) else CFrame.new(p)
+			local flop = math.sin(os.clock() * 24) * 0.35
+			body.CFrame = cf * CFrame.Angles(0, flop, 0)
+			tail.CFrame = body.CFrame * CFrame.new(0, 0, 1.05) * CFrame.Angles(0, -flop * 1.4, 0)
+			if a >= 1 then
+				break
+			end
+			RunService.RenderStepped:Wait()
+		end
+		task.wait(0.25)
+		if fish.Parent then
+			fish:Destroy()
+		end
+	end)
+end
+
+-- Buat HUD Minigame Tarik-Ulur Transparan Ringkas di Bawah Layar (TIDAK menutupi karakter & sungai!)
+local function buildFishingHUD(spotName: string, onCancel: () -> ())
+	local old = playerGui:FindFirstChild("FishingMinigameHUD")
+	if old then
+		old:Destroy()
+	end
+	local sg = Instance.new("ScreenGui")
+	sg.Name = "FishingMinigameHUD"
+	sg.ResetOnSpawn = false
+	sg.DisplayOrder = 30
+	sg.Parent = playerGui
+
+	local card = Instance.new("Frame")
+	card.Size = UDim2.fromOffset(440, 118)
+	card.Position = UDim2.new(0.5, -220, 1, -186)
+	card.BackgroundColor3 = Color3.fromRGB(14, 24, 30)
+	card.BackgroundTransparency = 0.18
+	card.BorderSizePixel = 0
+	card.Parent = sg
+
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, 16)
+	c.Parent = card
+	local st = Instance.new("UIStroke")
+	st.Color = Color3.fromRGB(134, 224, 212)
+	st.Transparency = 0.25
+	st.Thickness = 1.5
+	st.Parent = card
+
+	local titleLbl = Instance.new("TextLabel")
+	titleLbl.Size = UDim2.new(1, -108, 0, 24)
+	titleLbl.Position = UDim2.fromOffset(14, 8)
+	titleLbl.BackgroundTransparency = 1
+	titleLbl.Font = Enum.Font.GothamBold
+	titleLbl.TextSize = 13
+	titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+	titleLbl.TextColor3 = Color3.fromRGB(240, 252, 248)
+	titleLbl.Text = "🎣 " .. spotName .. " — Melempar Kail..."
+	titleLbl.Parent = card
+
+	local cancelBtn = Instance.new("TextButton")
+	cancelBtn.Size = UDim2.fromOffset(82, 24)
+	cancelBtn.Position = UDim2.new(1, -94, 0, 8)
+	cancelBtn.BackgroundColor3 = Color3.fromRGB(156, 62, 58)
+	cancelBtn.BackgroundTransparency = 0.15
+	cancelBtn.Font = Enum.Font.GothamBold
+	cancelBtn.TextSize = 11
+	cancelBtn.TextColor3 = Color3.fromRGB(255, 246, 244)
+	cancelBtn.Text = "✕ Batal [Esc]"
+	cancelBtn.Parent = card
+	local cc = Instance.new("UICorner")
+	cc.CornerRadius = UDim.new(0, 8)
+	cc.Parent = cancelBtn
+	cancelBtn.MouseButton1Click:Connect(onCancel)
+
+	local hintLbl = Instance.new("TextLabel")
+	hintLbl.Size = UDim2.new(1, -28, 0, 18)
+	hintLbl.Position = UDim2.fromOffset(14, 32)
+	hintLbl.BackgroundTransparency = 1
+	hintLbl.Font = Enum.Font.GothamMedium
+	hintLbl.TextSize = 11
+	hintLbl.TextXAlignment = Enum.TextXAlignment.Left
+	hintLbl.TextColor3 = Color3.fromRGB(192, 228, 220)
+	hintLbl.Text = "Perhatikan pelampung di sungai..."
+	hintLbl.Parent = card
+
+	-- Track Tarik-Ulur (Stardew / Fisch Style!)
+	local track = Instance.new("Frame")
+	track.Size = UDim2.new(1, -28, 0, 28)
+	track.Position = UDim2.fromOffset(14, 56)
+	track.BackgroundColor3 = Color3.fromRGB(18, 42, 56)
+	track.BorderSizePixel = 0
+	track.Visible = false
+	track.Parent = card
+	local tc = Instance.new("UICorner")
+	tc.CornerRadius = UDim.new(0, 12)
+	tc.Parent = track
+	local ts = Instance.new("UIStroke")
+	ts.Color = Color3.fromRGB(98, 178, 212)
+	ts.Transparency = 0.35
+	ts.Thickness = 1.2
+	ts.Parent = track
+
+	local catchZone = Instance.new("Frame")
+	catchZone.Size = UDim2.fromScale(0.28, 1)
+	catchZone.Position = UDim2.fromScale(0.36, 0)
+	catchZone.BackgroundColor3 = Color3.fromRGB(74, 206, 128)
+	catchZone.BackgroundTransparency = 0.22
+	catchZone.BorderSizePixel = 0
+	catchZone.Parent = track
+	local zc = Instance.new("UICorner")
+	zc.CornerRadius = UDim.new(0, 10)
+	zc.Parent = catchZone
+	local zs = Instance.new("UIStroke")
+	zs.Color = Color3.fromRGB(186, 255, 206)
+	zs.Thickness = 1.5
+	zs.Parent = catchZone
+
+	local fishIcon = Instance.new("TextLabel")
+	fishIcon.Size = UDim2.fromOffset(26, 26)
+	fishIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+	fishIcon.Position = UDim2.fromScale(0.5, 0.5)
+	fishIcon.BackgroundColor3 = Color3.fromRGB(255, 216, 86)
+	fishIcon.TextColor3 = Color3.fromRGB(26, 34, 40)
+	fishIcon.Font = Enum.Font.GothamBold
+	fishIcon.TextSize = 15
+	fishIcon.Text = "🐟"
+	fishIcon.ZIndex = 5
+	fishIcon.Parent = track
+	local fc = Instance.new("UICorner")
+	fc.CornerRadius = UDim.new(0, 13)
+	fc.Parent = fishIcon
+
+	-- Bar Progres Tangkapan (0% -> 100%)
+	local progBg = Instance.new("Frame")
+	progBg.Size = UDim2.new(1, -28, 0, 14)
+	progBg.Position = UDim2.fromOffset(14, 92)
+	progBg.BackgroundColor3 = Color3.fromRGB(10, 18, 24)
+	progBg.BorderSizePixel = 0
+	progBg.Visible = false
+	progBg.Parent = card
+	local pc = Instance.new("UICorner")
+	pc.CornerRadius = UDim.new(0, 7)
+	pc.Parent = progBg
+
+	local progFill = Instance.new("Frame")
+	progFill.Size = UDim2.fromScale(0.25, 1)
+	progFill.BackgroundColor3 = Color3.fromRGB(92, 224, 146)
+	progFill.BorderSizePixel = 0
+	progFill.Parent = progBg
+	local pfc = Instance.new("UICorner")
+	pfc.CornerRadius = UDim.new(0, 7)
+	pfc.Parent = progFill
+
+	local progLbl = Instance.new("TextLabel")
+	progLbl.Size = UDim2.fromScale(1, 1)
+	progLbl.BackgroundTransparency = 1
+	progLbl.Font = Enum.Font.GothamBold
+	progLbl.TextSize = 9
+	progLbl.TextColor3 = Color3.fromRGB(246, 255, 250)
+	progLbl.Text = "Tangkapan: 25%"
+	progLbl.Parent = progBg
+
+	-- Tombol Tarik/Hook ramah klik & mobile tepat di dalam kartu saat sambaran/reel
+	local actionBtn = Instance.new("TextButton")
+	actionBtn.Size = UDim2.new(1, -28, 0, 38)
+	actionBtn.Position = UDim2.fromOffset(14, 62)
+	actionBtn.BackgroundColor3 = Color3.fromRGB(52, 152, 198)
+	actionBtn.Font = Enum.Font.GothamBold
+	actionBtn.TextSize = 14
+	actionBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	actionBtn.Text = "⏳ Menunggu Ikan Menyambar..."
+	actionBtn.Visible = true
+	actionBtn.Parent = card
+	local ac = Instance.new("UICorner")
+	ac.CornerRadius = UDim.new(0, 10)
+	ac.Parent = actionBtn
+
+	return {
+		Gui = sg,
+		Title = titleLbl,
+		Hint = hintLbl,
+		Track = track,
+		CatchZone = catchZone,
+		ZoneStroke = zs,
+		FishIcon = fishIcon,
+		ProgBg = progBg,
+		ProgFill = progFill,
+		ProgLbl = progLbl,
+		ActionBtn = actionBtn,
+	}
+end
+
+function FishingController.Init(remotes: Folder)
+	local rem = remotes:WaitForChild("FishingState")
+	if rem and rem:IsA("RemoteEvent") then
+		fishingRemote = rem
+		rem.OnClientEvent:Connect(function(payload)
+			if type(payload) ~= "table" then
+				return
+			end
+			if payload.Action == "Start" then
+				FishingController.StartSession(payload)
+			elseif payload.Action == "Stop" then
+				if activeCleanup then
+					activeCleanup()
+				end
+			end
+		end)
+	end
+end
+
+function FishingController.StartSession(payload: { SpotName: string, StandPos: Vector3, WaterPos: Vector3 })
+	if isFishing then
+		return
+	end
+	local char = localPlayer.Character
+	local hrp = if char then char:FindFirstChild("HumanoidRootPart") else nil
+	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+	if not char or not hrp or not hrp:IsA("BasePart") or not hum then
+		return
+	end
+
+	isFishing = true
+	local spotName = payload.SpotName or "Sungai Desa"
+	local standPos = payload.StandPos or hrp.Position
+	local waterPos = payload.WaterPos or (hrp.Position + hrp.CFrame.LookVector * 16 - Vector3.new(0, 2, 0))
+	local lookDir = Vector3.new(waterPos.X - standPos.X, 0, waterPos.Z - standPos.Z)
+	if lookDir.Magnitude < 0.1 then
+		lookDir = Vector3.new(0, 0, 1)
+	else
+		lookDir = lookDir.Unit
+	end
+	local rightDir = lookDir:Cross(Vector3.new(0, 1, 0)).Unit
+
+	-- 1. Siapkan Joran 3D, Pelampung 3D, Senar Beam Dinamis, & Referensi Sendi Karakter
+	local joints = gatherJoints(char)
+	local rodModel, rodTipAtt, tipFlexWeld, reelCrankWeld = build3DFishingRod(char)
+	local bobberStart = hrp.Position + lookDir * 3.5 + Vector3.new(0, 2.2, 0)
+	local bobberModel, bobberCore, bobberAtt, splashEmitter, biteAlertBB = build3DBobber(bobberStart)
+
+	local lineBeam: Beam? = nil
+	if rodTipAtt and bobberAtt then
+		local b = Instance.new("Beam")
+		b.Name = "FishingLineBeam"
+		b.Attachment0 = rodTipAtt
+		b.Attachment1 = bobberAtt
+		b.Color = ColorSequence.new(Color3.fromRGB(238, 248, 255))
+		b.Transparency = NumberSequence.new(0.22)
+		b.Width0 = 0.045
+		b.Width1 = 0.045
+		b.CurveSize0 = 2.0
+		b.CurveSize1 = 1.5
+		b.FaceCamera = true
+		b.Segments = 14
+		b.Parent = bobberCore
+		lineBeam = b
+	end
+
+	-- 2. Kamera Sinematik 3/4 Samping-Belakang (memperlihatkan avatar memancing + joran + sungai secara natural!)
+	local cam = Workspace.CurrentCamera
+	local prevCamType = if cam then cam.CameraType else Enum.CameraType.Custom
+	if cam then
+		cam.CameraType = Enum.CameraType.Scriptable
+	end
+	local baseCamPos = standPos - lookDir * 6.4 + rightDir * 5.2 + Vector3.new(0, 4.6, 0)
+	local baseCamTarget = standPos + lookDir * 7.5 + Vector3.new(0, 0.4, 0)
+	local currentCamCF = if cam then cam.CFrame else CFrame.lookAt(baseCamPos, baseCamTarget)
+
+	-- 3. State Mesin Memancing & Animasi Prosedural Halus (Spring-Damped!)
+	-- Phase: "WINDUP" -> "CAST" -> "WAITING" -> "BITING" -> "REELING" -> "CELEBRATE"
+	local phase = "WINDUP"
+	local phaseTime = 0
+	local waitDuration = 2.1 + math.random() * 2.2
+	local biteWindow = 1.75
+	local isHoldingReel = false
+	local reelCrankAngle = 0
+	local rodBendAngle = 0
+
+	-- State Minigame Tarik-Ulur (Stardew / Fisch Style)
+	local zonePos = 0.36
+	local zoneVel = 0
+	local zoneWidth = 0.28
+	local fishPos = 0.50
+	local fishTarget = 0.68
+	local fishSpeed = 0.38
+	local fishDartTimer = 0.7
+	local catchProgress = 0.26
+	local inZoneSeconds = 0
+	local totalReelSeconds = 0
+	local finished = false
+
+	-- Nilai animasi sendi ter-lerp (smooth non-stiff!)
+	local curWaist = CFrame.identity
+	local curNeck = CFrame.identity
+	local curRSh = CFrame.identity
+	local curREl = CFrame.identity
+	local curLSh = CFrame.identity
+	local curLEl = CFrame.identity
+	local curHipBend = 0
+	local curKneeBend = 0
+
+	local connections: { RBXScriptConnection } = {}
+	local hud: any = nil
+
+	local function cleanupSession(sendCancel: boolean)
+		if not isFishing then
+			return
+		end
+		isFishing = false
+		activeCleanup = nil
+
+		for _, cn in ipairs(connections) do
+			cn:Disconnect()
+		end
+		table.clear(connections)
+
+		resetJoints(joints)
+		if rodModel and rodModel.Parent then
+			rodModel:Destroy()
+		end
+		if bobberModel and bobberModel.Parent then
+			bobberModel:Destroy()
+		end
+		if hud and hud.Gui and hud.Gui.Parent then
+			hud.Gui:Destroy()
+		end
+		if cam then
+			cam.CameraType = prevCamType
+		end
+		if sendCancel and fishingRemote then
+			fishingRemote:FireServer({ Action = "Cancel" })
+		end
+	end
+	activeCleanup = function()
+		cleanupSession(true)
+	end
+
+	hud = buildFishingHUD(spotName, function()
+		AudioController.PlaySFX("Click")
+		cleanupSession(true)
+	end)
+
+	local function triggerHook()
+		if phase == "BITING" then
+			phase = "REELING"
+			phaseTime = 0
+			biteAlertBB.Enabled = false
+			splashEmitter:Emit(24)
+			AudioController.PlaySFX("Click")
+			hud.Title.Text = "🎣 TARIK-ULUR! Jaga Ikan di Zona Hijau!"
+			hud.Hint.Text = "TAHAN Klik Kiri atau [SPASI] untuk menggulung reel, lepas untuk mengulur!"
+			hud.ActionBtn.Visible = false
+			hud.Track.Visible = true
+			hud.ProgBg.Visible = true
+			-- Variasi tingkat perlawanan ikan acak
+			fishSpeed = 0.32 + math.random() * 0.26
+		end
+	end
+
+	-- Input Keyboard & Mouse (Space / Klik Kiri untuk sambaran & menahan gulungan reel!)
+	table.insert(connections, hud.ActionBtn.MouseButton1Click:Connect(function()
+		triggerHook()
+	end))
+
+	table.insert(connections, UserInputService.InputBegan:Connect(function(input, processed)
+		if input.KeyCode == Enum.KeyCode.Escape then
+			cleanupSession(true)
+			return
+		end
+		if input.KeyCode == Enum.KeyCode.Space or input.UserInputType == Enum.UserInputType.MouseButton1 then
+			if phase == "BITING" then
+				triggerHook()
+				isHoldingReel = true
+			elseif phase == "REELING" then
+				isHoldingReel = true
+			elseif not processed and phase == "WAITING" and input.KeyCode == Enum.KeyCode.Space then
+				-- Jangan tarik terlalu cepat sebelum ikan menyambar!
+				hud.Hint.Text = "Sabar dulu... tunggu pelampung tenggelam & tanda ❗ muncul!"
+			end
+		end
+	end))
+
+	table.insert(connections, UserInputService.InputEnded:Connect(function(input)
+		if input.KeyCode == Enum.KeyCode.Space or input.UserInputType == Enum.UserInputType.MouseButton1 then
+			isHoldingReel = false
+		end
+	end))
+
+	table.insert(connections, hum.Died:Connect(function()
+		cleanupSession(true)
+	end))
+
+	-- Loop utama 60 FPS: Animasi Karakter Halus + Fisika Pelampung/Senar + Minigame Tarik-Ulur + Kamera Sinematik!
+	local bobberPos = bobberStart
+	table.insert(connections, RunService.RenderStepped:Connect(function(dt)
+		if not isFishing or not char.Parent then
+			cleanupSession(false)
+			return
+		end
+		local cdt = math.min(dt, 0.05)
+		phaseTime += cdt
+		local now = os.clock()
+		local smooth = 1 - math.exp(-cdt * 11.5)
+
+		-- 1. Tentukan Target Pose Karakter untuk tiap fase (Alami, tidak kaku!)
+		local breathe = math.sin(now * 2.1)
+		local targetWaist = CFrame.identity
+		local targetNeck = CFrame.identity
+		local targetRSh = CFrame.identity
+		local targetREl = CFrame.identity
+		local targetLSh = CFrame.identity
+		local targetLEl = CFrame.identity
+		local targetHip = 0
+		local targetKnee = 0
+		local targetRodBend = 0
+		local targetCamPos = baseCamPos + Vector3.new(0, breathe * 0.14, 0)
+		local targetCamLook = baseCamTarget
+
+		if phase == "WINDUP" then
+			local a = math.clamp(phaseTime / 0.42, 0, 1)
+			local ease = math.sin(a * math.pi * 0.5)
+			-- Tubuh memutar santai ke kanan belakang sambil mengangkat joran ke atas bahu
+			targetWaist = CFrame.Angles(math.rad(-10 * ease), math.rad(-26 * ease), math.rad(6 * ease))
+			targetNeck = CFrame.Angles(math.rad(8 * ease), math.rad(20 * ease), 0)
+			targetRSh = CFrame.Angles(math.rad(142 * ease), math.rad(-14 * ease), math.rad(16 * ease))
+			targetREl = CFrame.Angles(math.rad(38 * ease), 0, 0)
+			targetLSh = CFrame.Angles(math.rad(46 * ease), math.rad(18 * ease), math.rad(-12 * ease))
+			targetLEl = CFrame.Angles(math.rad(48 * ease), 0, 0)
+			targetHip = 8 * ease
+			targetKnee = -14 * ease
+			targetRodBend = -0.18 * ease
+
+			if rodTipAtt then
+				bobberPos = rodTipAtt.WorldPosition + Vector3.new(0, -1.2, 0)
+				moveBobber(bobberModel, bobberPos, 0)
+			end
+			if phaseTime >= 0.42 then
+				phase = "CAST"
+				phaseTime = 0
+				bobberStart = if rodTipAtt then rodTipAtt.WorldPosition else (standPos + Vector3.new(0, 5, 0))
+				AudioController.PlaySFX("Click")
+			end
+		elseif phase == "CAST" then
+			local a = math.clamp(phaseTime / 0.58, 0, 1)
+			-- Ayunan lemparan elastis ke depan dengan follow-through alami!
+			local whip = math.sin(math.min(1, a * 1.45) * math.pi * 0.5)
+			local settle = math.max(0, (a - 0.55) / 0.45)
+			targetWaist = CFrame.Angles(math.rad(16 * whip - 8 * settle), math.rad(14 * whip - 8 * settle), 0)
+			targetNeck = CFrame.Angles(math.rad(-10 * whip), math.rad(-8 * whip), 0)
+			targetRSh = CFrame.Angles(math.rad(46 + 18 * (1 - whip)), math.rad(6), math.rad(-6))
+			targetREl = CFrame.Angles(math.rad(24 + 14 * settle), 0, 0)
+			targetLSh = CFrame.Angles(math.rad(42), math.rad(26), math.rad(-14))
+			targetLEl = CFrame.Angles(math.rad(68), 0, 0)
+			targetHip = 6 * whip
+			targetKnee = -10 * whip
+			targetRodBend = 0.24 * math.sin(a * math.pi)
+
+			-- Lintasan parabola pelampung meluncur ke tengah sungai!
+			bobberPos = bobberStart:Lerp(waterPos, a) + Vector3.new(0, math.sin(a * math.pi) * 6.5, 0)
+			moveBobber(bobberModel, bobberPos, math.sin(a * math.pi) * 0.4)
+			targetCamLook = standPos:Lerp(waterPos, 0.55)
+
+			if phaseTime >= 0.58 then
+				phase = "WAITING"
+				phaseTime = 0
+				splashEmitter:Emit(18)
+				AudioController.PlaySFX("Compost")
+				hud.Title.Text = "🎣 " .. spotName .. " — Menunggu Sambaran"
+				hud.Hint.Text = "Pelampung mengapung di sungai... bersiap saat muncul tanda ❗!"
+				hud.ActionBtn.Text = "⏳ Menunggu Ikan Menyambar..."
+				hud.ActionBtn.BackgroundColor3 = Color3.fromRGB(48, 108, 138)
+			end
+		elseif phase == "WAITING" then
+			-- Postur santai alami: napas halus, tangan kiri siap di gagang reel, kepala mengikuti pelampung
+			local sway = math.sin(now * 1.35)
+			targetWaist = CFrame.Angles(math.rad(6 + breathe * 1.8), math.rad(sway * 4.5), math.rad(sway * 1.5))
+			targetNeck = CFrame.Angles(math.rad(-12 + breathe * 1.5), math.rad(-sway * 5.0), 0)
+			targetRSh = CFrame.Angles(math.rad(48 + breathe * 2.4), math.rad(4 + sway * 2), math.rad(-6))
+			targetREl = CFrame.Angles(math.rad(34 - breathe * 2.0), 0, 0)
+			targetLSh = CFrame.Angles(math.rad(46 + breathe * 1.6), math.rad(28), math.rad(-14))
+			targetLEl = CFrame.Angles(math.rad(72), 0, 0)
+			targetHip = 5 + breathe * 1.2
+			targetKnee = -8 - breathe * 1.5
+			targetRodBend = 0.05 + breathe * 0.02
+
+			bobberPos = waterPos + Vector3.new(math.sin(now * 1.4) * 0.45, math.sin(now * 3.2) * 0.14, math.cos(now * 1.1) * 0.35)
+			moveBobber(bobberModel, bobberPos, math.sin(now * 2.6) * 0.12)
+			if lineBeam then
+				lineBeam.CurveSize0 = 2.6
+				lineBeam.CurveSize1 = 2.2
+			end
+			if phaseTime >= waitDuration then
+				phase = "BITING"
+				phaseTime = 0
+				biteAlertBB.Enabled = true
+				splashEmitter:Emit(30)
+				AudioController.PlaySFX("Alert")
+				hud.Title.Text = "❗ IKAN MENYAMBAR! TARIK SEKARANG!"
+				hud.Hint.Text = "Segera KLIK tombol di bawah atau tekan [SPASI] sebelum ikannya kabur!"
+				hud.ActionBtn.Text = "❗ SENTAK JORAN SEKARANG! [SPASI]"
+				hud.ActionBtn.BackgroundColor3 = Color3.fromRGB(228, 126, 42)
+			end
+		elseif phase == "BITING" then
+			-- Tubuh terkejut sigap menahan getaran joran + pelampung tenggelam bergetar hebat!
+			local shake = math.sin(now * 36)
+			targetWaist = CFrame.Angles(math.rad(-8), math.rad(shake * 3), 0)
+			targetNeck = CFrame.Angles(math.rad(-16), 0, 0)
+			targetRSh = CFrame.Angles(math.rad(62 + shake * 4), math.rad(6), math.rad(-4))
+			targetREl = CFrame.Angles(math.rad(44), 0, 0)
+			targetLSh = CFrame.Angles(math.rad(54), math.rad(30), math.rad(-12))
+			targetLEl = CFrame.Angles(math.rad(78), 0, 0)
+			targetHip = 10
+			targetKnee = -18
+			targetRodBend = 0.42 + shake * 0.08
+
+			bobberPos = waterPos + Vector3.new(shake * 0.5, -0.85 + math.abs(shake) * 0.2, math.cos(now * 28) * 0.4)
+			moveBobber(bobberModel, bobberPos, shake * 0.45)
+			if math.random() < 0.25 then
+				splashEmitter:Emit(4)
+			end
+			if lineBeam then
+				lineBeam.CurveSize0 = 0.35
+				lineBeam.CurveSize1 = 0.35
+			end
+			if phaseTime >= biteWindow then
+				-- Terlambat menyentak -> ikan kabur!
+				finished = true
+				biteAlertBB.Enabled = false
+				if fishingRemote then
+					fishingRemote:FireServer({ Action = "Finish", Quality = "Miss" })
+				end
+				cleanupSession(false)
+				return
+			end
+		elseif phase == "REELING" then
+			totalReelSeconds += cdt
+
+			-- Fisika Minigame Tarik-Ulur (Stardew Valley / Fisch feel!)
+			local accel = if isHoldingReel then 2.35 else -2.15
+			zoneVel = math.clamp(zoneVel + accel * cdt, -1.15, 1.15)
+			zonePos += zoneVel * cdt
+			if zonePos < 0 then
+				zonePos = 0
+				zoneVel = math.max(0, -zoneVel * 0.25)
+			elseif zonePos + zoneWidth > 1 then
+				zonePos = 1 - zoneWidth
+				zoneVel = math.min(0, -zoneVel * 0.25)
+			end
+
+			-- Pergerakan ikan organik berliku di sungai
+			fishDartTimer -= cdt
+			if fishDartTimer <= 0 then
+				fishDartTimer = 0.55 + math.random() * 0.95
+				fishTarget = 0.08 + math.random() * 0.84
+			end
+			local fDelta = fishTarget - fishPos
+			local fStep = math.clamp(fDelta, -fishSpeed * cdt, fishSpeed * cdt)
+			fishPos = math.clamp(fishPos + fStep + math.sin(now * 6.5) * 0.06 * cdt, 0.04, 0.96)
+
+			local inside = (fishPos >= zonePos - 0.015) and (fishPos <= zonePos + zoneWidth + 0.015)
+			if inside then
+				inZoneSeconds += cdt
+				catchProgress = math.min(1, catchProgress + cdt * 0.24)
+				hud.CatchZone.BackgroundColor3 = Color3.fromRGB(78, 224, 134)
+				hud.ZoneStroke.Color = Color3.fromRGB(204, 255, 218)
+			else
+				catchProgress = math.max(0, catchProgress - cdt * 0.14)
+				hud.CatchZone.BackgroundColor3 = Color3.fromRGB(232, 134, 68)
+				hud.ZoneStroke.Color = Color3.fromRGB(255, 206, 148)
+			end
+
+			hud.CatchZone.Position = UDim2.fromScale(zonePos, 0)
+			hud.FishIcon.Position = UDim2.fromScale(fishPos, 0.5)
+			hud.ProgFill.Size = UDim2.fromScale(math.max(0.02, catchProgress), 1)
+			hud.ProgFill.BackgroundColor3 = if catchProgress >= 0.72
+				then Color3.fromRGB(252, 208, 72)
+				elseif inside then Color3.fromRGB(84, 218, 138)
+				else Color3.fromRGB(232, 108, 78)
+			hud.ProgLbl.Text = "Tangkapan: " .. tostring(math.floor(catchProgress * 100)) .. "%"
+
+			-- Animasi Tarik-Ulur Dinamis Penuh Tenaga (Tubuh condong ke belakang + tangan kiri memutar reel melingkar!)
+			local tug = math.sin(now * 14)
+			local crankRate = if isHoldingReel then 12.0 else 3.0
+			reelCrankAngle += cdt * crankRate
+			local leanBack = if isHoldingReel then -20 else -10
+			local swayX = (fishPos - 0.5) * 26
+
+			targetWaist = CFrame.Angles(math.rad(leanBack + tug * 2.5), math.rad(swayX * 0.55), math.rad(-swayX * 0.22))
+			targetNeck = CFrame.Angles(math.rad(-leanBack * 0.45 - 6), math.rad(swayX * 0.35), 0)
+			targetRSh = CFrame.Angles(math.rad(72 + (if isHoldingReel then 12 else 0) + tug * 4), math.rad(swayX * 0.4), math.rad(-8))
+			targetREl = CFrame.Angles(math.rad(46 + (if isHoldingReel then 10 else 0)), 0, 0)
+			-- Tangan kiri memutar gagang reel secara melingkar mulus!
+			local crankSin = math.sin(reelCrankAngle)
+			local crankCos = math.cos(reelCrankAngle)
+			targetLSh = CFrame.Angles(math.rad(52 + crankSin * 12), math.rad(32 + crankCos * 10), math.rad(-14))
+			targetLEl = CFrame.Angles(math.rad(80 + crankCos * 16), 0, 0)
+			targetHip = 14 + (if isHoldingReel then 6 else 0)
+			targetKnee = -22 - (if isHoldingReel then 8 else 0)
+			targetRodBend = 0.48 + (if isHoldingReel then 0.20 else 0.04) + tug * 0.06
+
+			-- Pelampung bergerak ditarik ikan melintasi air sungai & makin dekat ke dermaga saat progres naik!
+			local pullCloser = catchProgress * 7.5
+			local lateral = (fishPos - 0.5) * 8.5
+			bobberPos = waterPos - lookDir * pullCloser + rightDir * lateral + Vector3.new(0, -0.45 + math.sin(now * 22) * 0.22, 0)
+			moveBobber(bobberModel, bobberPos, tug * 0.55)
+			if math.random() < 0.30 then
+				splashEmitter:Emit(5)
+			end
+			if lineBeam then
+				lineBeam.CurveSize0 = 0.2
+				lineBeam.CurveSize1 = 0.2
+			end
+			-- Kamera ikut mencondong dinamis mengikuti ketegangan tarik-ulur!
+			targetCamPos = baseCamPos - lookDir * 0.8 + rightDir * (lateral * 0.14) + Vector3.new(0, 0.3, 0)
+			targetCamLook = standPos:Lerp(bobberPos, 0.48) + Vector3.new(0, 1.0, 0)
+
+			if catchProgress >= 1 and not finished then
+				finished = true
+				phase = "CELEBRATE"
+				phaseTime = 0
+				local accuracy = inZoneSeconds / math.max(0.1, totalReelSeconds)
+				local quality = if accuracy >= 0.72 then "Great" else "Good"
+				hud.Track.Visible = false
+				hud.ProgBg.Visible = false
+				hud.ActionBtn.Visible = true
+				hud.ActionBtn.BackgroundColor3 = Color3.fromRGB(64, 178, 102)
+				hud.ActionBtn.Text = if quality == "Great" then "✨ SEMPURNA! Ikan Berhasil Ditangkap!" else "🎣 Berhasil Menangkap Ikan!"
+				hud.Title.Text = "🎉 Tangkapan Berhasil!"
+				hud.Hint.Text = "Ikan segar melompat naik ke dermaga!"
+				splashEmitter:Emit(36)
+				AudioController.PlaySFX("FishCatch")
+				spawnLeaping3DFish(bobberPos, standPos + Vector3.new(0, 3.2, 0), quality)
+				if fishingRemote then
+					fishingRemote:FireServer({ Action = "Finish", Quality = quality })
+				end
+			elseif catchProgress <= 0 and not finished then
+				finished = true
+				AudioController.PlaySFX("Alert")
+				if fishingRemote then
+					fishingRemote:FireServer({ Action = "Finish", Quality = "Miss" })
+				end
+				cleanupSession(false)
+				return
+			end
+		elseif phase == "CELEBRATE" then
+			-- Pose selebrasi: mengangkat joran tinggi ke langit penuh semangat!
+			local a = math.clamp(phaseTime / 0.45, 0, 1)
+			targetWaist = CFrame.Angles(math.rad(-14 * a), math.rad(10 * a), 0)
+			targetNeck = CFrame.Angles(math.rad(14 * a), 0, 0)
+			targetRSh = CFrame.Angles(math.rad(128 * a), math.rad(12 * a), math.rad(14 * a))
+			targetREl = CFrame.Angles(math.rad(28 * a), 0, 0)
+			targetLSh = CFrame.Angles(math.rad(96 * a), math.rad(-16 * a), math.rad(-24 * a))
+			targetLEl = CFrame.Angles(math.rad(36 * a), 0, 0)
+			targetHip = 0
+			targetKnee = 0
+			targetRodBend = 0.08
+			if rodTipAtt then
+				bobberPos = rodTipAtt.WorldPosition + Vector3.new(0, -1.6, 0)
+				moveBobber(bobberModel, bobberPos, 0)
+			end
+			if phaseTime >= 1.35 then
+				cleanupSession(false)
+				return
+			end
+		end
+
+		-- 2. Terapkan Interpolasi Halus ke Seluruh Sendi Tubuh (0% gerakan patah/kaku!)
+		curWaist = curWaist:Lerp(targetWaist, smooth)
+		curNeck = curNeck:Lerp(targetNeck, smooth)
+		curRSh = curRSh:Lerp(targetRSh, smooth)
+		curREl = curREl:Lerp(targetREl, smooth)
+		curLSh = curLSh:Lerp(targetLSh, smooth)
+		curLEl = curLEl:Lerp(targetLEl, smooth)
+		curHipBend += (targetHip - curHipBend) * smooth
+		curKneeBend += (targetKnee - curKneeBend) * smooth
+		rodBendAngle += (targetRodBend - rodBendAngle) * (1 - math.exp(-cdt * 14))
+
+		-- Lenturkan ujung joran & putar gagang reel secara nyata!
+		if tipFlexWeld and tipFlexWeld.Parent then
+			tipFlexWeld.C0 = CFrame.new(1.85, 0, 0) * CFrame.Angles(0, 0, -rodBendAngle)
+		end
+		if reelCrankWeld and reelCrankWeld.Parent then
+			reelCrankWeld.C0 = CFrame.new(0.24, 0, 0) * CFrame.Angles(reelCrankAngle, 0, 0) * CFrame.new(0, 0.12, 0)
+		end
+
+		-- Update kamera sinematik lembut
+		if cam then
+			local desiredCam = CFrame.lookAt(targetCamPos, targetCamLook)
+			currentCamCF = currentCamCF:Lerp(desiredCam, 1 - math.exp(-cdt * 6.0))
+			cam.CFrame = currentCamCF
+		end
+	end))
+
+	-- PENTING: Terapkan Motor6D.Transform di RunService.Stepped (berjalan SETELAH Animator bawaan Roblox -> 100% mulus & tidak tertimpa Idle kaku!)
+	table.insert(connections, RunService.Stepped:Connect(function()
+		if not isFishing or not char.Parent then
+			return
+		end
+		if joints.IsR15 then
+			if joints.Waist then
+				joints.Waist.Transform = curWaist
+			end
+			if joints.Neck then
+				joints.Neck.Transform = curNeck
+			end
+			if joints.RShoulder then
+				joints.RShoulder.Transform = curRSh
+			end
+			if joints.RElbow then
+				joints.RElbow.Transform = curREl
+			end
+			if joints.LShoulder then
+				joints.LShoulder.Transform = curLSh
+			end
+			if joints.LElbow then
+				joints.LElbow.Transform = curLEl
+			end
+			if joints.RHip then
+				joints.RHip.Transform = CFrame.Angles(math.rad(curHipBend), 0, math.rad(3))
+			end
+			if joints.LHip then
+				joints.LHip.Transform = CFrame.Angles(math.rad(curHipBend), 0, math.rad(-3))
+			end
+			if joints.RKnee then
+				joints.RKnee.Transform = CFrame.Angles(math.rad(curKneeBend), 0, 0)
+			end
+			if joints.LKnee then
+				joints.LKnee.Transform = CFrame.Angles(math.rad(curKneeBend), 0, 0)
+			end
+		else
+			if joints.RootJoint then
+				joints.RootJoint.Transform = curWaist
+			end
+			if joints.Neck then
+				joints.Neck.Transform = curNeck
+			end
+			if joints.RShoulder then
+				joints.RShoulder.Transform = curRSh
+			end
+			if joints.LShoulder then
+				joints.LShoulder.Transform = curLSh
+			end
+		end
+	end))
+end
+
+return FishingController
+]]></ProtectedString>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="RBX000026">
           <Properties>
             <string name="Name">UIController</string>
             <ProtectedString name="Source"><![CDATA[--!strict
@@ -19101,7 +20322,7 @@ return UIController
 ]]></ProtectedString>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="RBX000026">
+        <Item class="ModuleScript" referent="RBX000027">
           <Properties>
             <string name="Name">WaypointController</string>
             <ProtectedString name="Source"><![CDATA[--!strict
@@ -19479,7 +20700,7 @@ return WaypointController
 ]]></ProtectedString>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="RBX000027">
+        <Item class="ModuleScript" referent="RBX000028">
           <Properties>
             <string name="Name">WeatherVFXController</string>
             <ProtectedString name="Source"><![CDATA[--!strict
@@ -19697,7 +20918,7 @@ return WeatherVFXController
           </Properties>
         </Item>
       </Item>
-      <Item class="LocalScript" referent="RBX000028">
+      <Item class="LocalScript" referent="RBX000029">
         <Properties>
           <string name="Name">MainClient</string>
           <bool name="Disabled">false</bool>
@@ -19759,6 +20980,7 @@ local CutsceneController = require(Controllers:WaitForChild("CutsceneController"
 local WeatherVFXController = require(Controllers:WaitForChild("WeatherVFXController"))
 local WaypointController = require(Controllers:WaitForChild("WaypointController"))
 local AudioController = require(Controllers:WaitForChild("AudioController"))
+local FishingController = require(Controllers:WaitForChild("FishingController"))
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 
@@ -19770,6 +20992,7 @@ end)
 WeatherVFXController.Init()
 WaypointController.Init()
 AudioController.Init()
+FishingController.Init(remotes)
 
 local introTriggered = false
 
@@ -19813,8 +21036,6 @@ local openShopRemote = remotes:WaitForChild("OpenShopUI") :: RemoteEvent
 openShopRemote.OnClientEvent:Connect(function(shopId)
 	if shopId == "DailyOrders" then
 		UIController.OpenDailyOrders()
-	elseif type(shopId) == "string" and string.sub(shopId, 1, 8) == "Fishing:" then
-		UIController.OpenFishingMinigame(string.sub(shopId, 9))
 	elseif type(shopId) == "string" then
 		UIController.OpenShop(shopId)
 	end
@@ -19897,7 +21118,7 @@ end
       </Item>
     </Item>
   </Item>
-  <Item class="SoundService" referent="RBX000043">
+  <Item class="SoundService" referent="RBX000044">
     <Properties>
       <string name="Name">SoundService</string>
     </Properties>

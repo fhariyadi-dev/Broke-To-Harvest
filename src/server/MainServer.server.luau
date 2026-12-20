@@ -50,6 +50,7 @@ local remoteNames = {
 	"ApplyCure",
 	"PlaySleep",
 	"PlayRealmTransition",
+	"FishingState",
 }
 
 for _, rName in ipairs(remoteNames) do
@@ -134,10 +135,66 @@ for _, sampleInfo in ipairs(prompts.ResearchSamples or {}) do
 	end)
 end
 
--- Hubungkan 2 Dermaga Pancing Sungai (Mini-Game Memancing Santai!)
+-- Hubungkan 2 Dermaga Pancing Sungai (Memancing 3D Realistis + Animasi Karakter Halus + Minigame Tarik-Ulur!)
+local fishingStateRemote = remotes:WaitForChild("FishingState") :: RemoteEvent
+local activeFishers: { [number]: boolean } = {}
+
+local function releaseFisher(player: Player)
+	activeFishers[player.UserId] = nil
+	local char = player.Character
+	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+	if hum then
+		hum.AutoRotate = true
+		hum.JumpPower = 50
+	end
+	EnergyService.ApplyDefaultSpeed(player)
+end
+
+fishingStateRemote.OnServerEvent:Connect(function(player, payload)
+	if type(payload) ~= "table" then
+		return
+	end
+	if payload.Action == "Cancel" then
+		releaseFisher(player)
+	elseif payload.Action == "Finish" and type(payload.Quality) == "string" then
+		releaseFisher(player)
+		ShopAndQuestService.CompleteFishing(player, payload.Quality)
+	end
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+	activeFishers[player.UserId] = nil
+end)
+
 for _, fSpot in ipairs(VillageDetailBuilder.GetFishingPrompts()) do
 	fSpot.Prompt.Triggered:Connect(function(player)
-		openShopRemote:FireClient(player, "Fishing:" .. fSpot.SpotName)
+		if activeFishers[player.UserId] then
+			return
+		end
+		local char = player.Character
+		local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+		local hrp = if char then char:FindFirstChild("HumanoidRootPart") else nil
+		if not char or not hum or not hrp or not hrp:IsA("BasePart") or hum.SeatPart ~= nil then
+			return
+		end
+
+		activeFishers[player.UserId] = true
+		-- Lepas alat tani sementara & posisikan avatar berdiri mantap di ujung dermaga menghadap sungai!
+		ToolVisualService.SetTool(player, nil)
+		hum.WalkSpeed = 0
+		hum.JumpPower = 0
+		hum.AutoRotate = false
+		local footH = hum.HipHeight + hrp.Size.Y * 0.5
+		local standCenter = Vector3.new(fSpot.StandPos.X, fSpot.StandPos.Y + footH, fSpot.StandPos.Z)
+		local lookTarget = Vector3.new(fSpot.WaterPos.X, standCenter.Y, fSpot.WaterPos.Z)
+		char:PivotTo(CFrame.lookAt(standCenter, lookTarget))
+
+		fishingStateRemote:FireClient(player, {
+			Action = "Start",
+			SpotName = fSpot.SpotName,
+			StandPos = standCenter,
+			WaterPos = fSpot.WaterPos,
+		})
 	end)
 end
 
