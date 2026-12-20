@@ -14,6 +14,7 @@ local CustomAssetService = require(script.Parent.CustomAssetService)
 local ToolVisualService = {}
 
 local currentTool: { [number]: string? } = {}
+local playerToolLevels: { [number]: { Cangkul: number, Penyiram: number } } = {}
 local glovedPlayers: { [number]: boolean } = {}
 
 local function newPart(parent: Instance, name: string, size: Vector3, color: Color3, material: Enum.Material?, shape: Enum.PartType?): Part
@@ -41,7 +42,8 @@ local function attach(handle: Part, part: Part, offset: CFrame)
 	weld.Parent = part
 end
 
-local function buildTool(key: string): Tool
+local function buildTool(key: string, toolLv: number?): Tool
+	local lv = toolLv or 1
 	local tool = Instance.new("Tool")
 	tool.Name = "Alat_" .. key
 	tool.RequiresHandle = true
@@ -52,18 +54,43 @@ local function buildTool(key: string): Tool
 
 	if key == "Cangkul" then
 		tool.GripPos = Vector3.new(0, 0, 1.0)
-		local handle = newPart(tool, "Handle", Vector3.new(0.34, 0.34, 3.6), wood, Enum.Material.Wood)
-		local blade = newPart(tool, "Blade", Vector3.new(1.3, 0.3, 0.8), Color3.fromRGB(176, 184, 192), Enum.Material.Metal)
+		local handleCol = if lv >= 3 then Color3.fromRGB(118, 72, 42) elseif lv >= 2 then Color3.fromRGB(132, 88, 54) else wood
+		local bladeCol = if lv >= 3
+			then Color3.fromRGB(246, 202, 72) -- Emas Agronomi Lv.3!
+			elseif lv >= 2 then Color3.fromRGB(212, 224, 236) -- Baja Mengkilap Lv.2!
+			else Color3.fromRGB(146, 152, 160)
+		local handle = newPart(tool, "Handle", Vector3.new(0.34, 0.34, 3.6), handleCol, Enum.Material.Wood)
+		local blade = newPart(tool, "Blade", Vector3.new(1.36, 0.32, 0.84), bladeCol, Enum.Material.Metal)
+		if lv >= 2 then
+			blade.Reflectance = if lv >= 3 then 0.35 else 0.20
+		end
 		attach(handle, blade, CFrame.new(0, -0.3, -1.85) * CFrame.Angles(math.rad(-25), 0, 0))
+		if lv >= 3 then
+			local sp = Instance.new("Sparkles")
+			sp.SparkleColor = Color3.fromRGB(255, 226, 104)
+			sp.Parent = blade
+		end
 	elseif key == "Siram" then
-		local blue = Color3.fromRGB(88, 148, 202)
-		local handle = newPart(tool, "Handle", Vector3.new(1.1, 1.0, 1.4), blue, Enum.Material.Metal)
-		local spout = newPart(tool, "Spout", Vector3.new(0.28, 0.28, 1.5), blue, Enum.Material.Metal)
+		local bodyCol = if lv >= 3
+			then Color3.fromRGB(246, 202, 74) -- Penyiram Emas Embun Lv.3!
+			elseif lv >= 2 then Color3.fromRGB(204, 122, 74) -- Penyiram Tembaga Lv.2!
+			else Color3.fromRGB(88, 148, 202)
+		local roseCol = if lv >= 3 then Color3.fromRGB(255, 236, 148) elseif lv >= 2 then Color3.fromRGB(232, 168, 112) else Color3.fromRGB(160, 170, 180)
+		local handle = newPart(tool, "Handle", Vector3.new(1.1, 1.0, 1.4), bodyCol, Enum.Material.Metal)
+		if lv >= 2 then
+			handle.Reflectance = if lv >= 3 then 0.35 else 0.18
+		end
+		local spout = newPart(tool, "Spout", Vector3.new(0.28, 0.28, 1.5), bodyCol, Enum.Material.Metal)
 		attach(handle, spout, CFrame.new(0, 0.3, -1.3) * CFrame.Angles(math.rad(-25), 0, 0))
-		local rose = newPart(tool, "Rose", Vector3.new(0.7, 0.7, 0.2), Color3.fromRGB(160, 170, 180), Enum.Material.Metal)
+		local rose = newPart(tool, "Rose", Vector3.new(0.7, 0.7, 0.2), roseCol, Enum.Material.Metal)
 		attach(handle, rose, CFrame.new(0, 0.62, -1.95))
-		local arc = newPart(tool, "Arc", Vector3.new(0.18, 1.1, 0.18), Color3.fromRGB(70, 118, 168), Enum.Material.Metal)
+		local arc = newPart(tool, "Arc", Vector3.new(0.18, 1.1, 0.18), roseCol, Enum.Material.Metal)
 		attach(handle, arc, CFrame.new(0, 0.95, 0.45))
+		if lv >= 3 then
+			local sp = Instance.new("Sparkles")
+			sp.SparkleColor = Color3.fromRGB(162, 236, 255)
+			sp.Parent = handle
+		end
 	elseif key == "Bibit" then
 		local handle = newPart(tool, "Handle", Vector3.new(0.9, 1.3, 0.6), Color3.fromRGB(236, 222, 190), Enum.Material.Fabric)
 		local band = newPart(tool, "Band", Vector3.new(0.95, 0.25, 0.65), Color3.fromRGB(132, 90, 56), Enum.Material.Fabric)
@@ -104,7 +131,26 @@ local function equip(player: Player, key: string?)
 	if not key or hum.SeatPart ~= nil or hum.Health <= 0 then
 		return
 	end
-	hum:EquipTool(buildTool(key))
+	local levels = playerToolLevels[player.UserId]
+	local lv = 1
+	if levels then
+		if key == "Cangkul" then
+			lv = levels.Cangkul or 1
+		elseif key == "Siram" then
+			lv = levels.Penyiram or 1
+		end
+	end
+	hum:EquipTool(buildTool(key, lv))
+end
+
+function ToolVisualService.SetToolLevels(player: Player, levels: { Cangkul: number?, Penyiram: number? })
+	playerToolLevels[player.UserId] = {
+		Cangkul = levels.Cangkul or 1,
+		Penyiram = levels.Penyiram or 1,
+	}
+	if currentTool[player.UserId] then
+		equip(player, currentTool[player.UserId])
+	end
 end
 
 function ToolVisualService.SetTool(player: Player, key: string?)
@@ -446,6 +492,7 @@ function ToolVisualService.Init()
 	Players.PlayerAdded:Connect(hookPlayer)
 	Players.PlayerRemoving:Connect(function(player)
 		currentTool[player.UserId] = nil
+		playerToolLevels[player.UserId] = nil
 		glovedPlayers[player.UserId] = nil
 	end)
 end

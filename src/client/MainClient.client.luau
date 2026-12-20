@@ -85,8 +85,15 @@ end)
 local notifyRemote = remotes:WaitForChild("NotifyPlayer") :: RemoteEvent
 notifyRemote.OnClientEvent:Connect(function(payload)
 	UIController.ShowToast(payload)
-	if payload.Kind == "Danger" or payload.Kind == "Warning" then
+	local titleStr = tostring(if type(payload) == "table" then payload.Title else "")
+	if string.find(titleStr, "Naik ke Level", 1, true) then
+		AudioController.PlaySFX("LevelUp")
+	elseif string.find(titleStr, "Kompos", 1, true) or string.find(titleStr, "Pupuk Organik Gratis", 1, true) then
+		AudioController.PlaySFX("Compost")
+	elseif payload.Kind == "Danger" or payload.Kind == "Warning" then
 		AudioController.PlaySFX("Alert")
+	elseif payload.Kind == "Education" then
+		AudioController.PlaySFX("Education")
 	elseif payload.Kind == "Success" then
 		AudioController.PlaySFX("Success")
 	end
@@ -95,7 +102,7 @@ end)
 local weatherRemote = remotes:WaitForChild("WeatherChanged") :: RemoteEvent
 weatherRemote.OnClientEvent:Connect(function(info)
 	UIController.UpdateWeather(info)
-	WeatherVFXController.SetWeather(info.WeatherId)
+	WeatherVFXController.SetWeather(info.WeatherId, info.TimePhase)
 	AudioController.SetWeather(info.WeatherId)
 end)
 
@@ -103,6 +110,8 @@ local openShopRemote = remotes:WaitForChild("OpenShopUI") :: RemoteEvent
 openShopRemote.OnClientEvent:Connect(function(shopId)
 	if shopId == "DailyOrders" then
 		UIController.OpenDailyOrders()
+	elseif type(shopId) == "string" and string.sub(shopId, 1, 8) == "Fishing:" then
+		UIController.OpenFishingMinigame(string.sub(shopId, 9))
 	elseif type(shopId) == "string" then
 		UIController.OpenShop(shopId)
 	end

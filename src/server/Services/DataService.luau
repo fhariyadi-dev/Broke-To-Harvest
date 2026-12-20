@@ -42,6 +42,11 @@ local function createDefaultProfile()
 		Energy = 100,
 		MaxEnergy = 100,
 		Day = 1,
+		Level = 1,
+		XP = 0,
+		NextLevelXP = 100,
+		FarmerTitle = "Mahasiswa Peneliti",
+		DailyHotCrop = "Tomat",
 		HasWatchedIntro = false,
 		HasCompletedEnding = false,
 		HasGloves = false,
@@ -95,6 +100,7 @@ local function createDefaultProfile()
 			OrdersCompleted = 0,
 			ResearchChecks = 0,
 			CompostCollected = 0,
+			FishCaught = 0,
 			EndingReady = 0,
 		},
 	}
@@ -184,10 +190,59 @@ function DataService.LoadPlayer(player: Player)
 	profile.Journal.Weathers = profile.Journal.Weathers or { Cerah = true }
 	profile.Journal.ResearchNotes = profile.Journal.ResearchNotes or {}
 	profile.DailyOrder = profile.DailyOrder or { TemplateIndex = 1, DayAssigned = profile.Day or 1, Completed = false, TotalCompleted = 0 }
+	profile.Level = math.max(1, tonumber(profile.Level) or 1)
+	profile.XP = math.max(0, tonumber(profile.XP) or 0)
+	profile.NextLevelXP = 75 + profile.Level * 30
+	profile.FarmerTitle = DataService.GetFarmerTitle(profile.Level)
 
 	profiles[player.UserId] = profile
 	DataService.Sync(player)
 	return profile
+end
+
+function DataService.GetFarmerTitle(level: number): string
+	if level >= 10 then
+		return "Penjaga Desa Harmoni"
+	elseif level >= 7 then
+		return "Master Tani Lembah"
+	elseif level >= 5 then
+		return "Agronom Organik"
+	elseif level >= 3 then
+		return "Petani Muda"
+	end
+	return "Mahasiswa Peneliti"
+end
+
+function DataService.AddXP(player: Player, amount: number)
+	if amount <= 0 then
+		return
+	end
+	local profile = DataService.Get(player)
+	profile.Level = math.max(1, tonumber(profile.Level) or 1)
+	profile.XP = (tonumber(profile.XP) or 0) + math.floor(amount)
+	profile.NextLevelXP = 75 + profile.Level * 30
+
+	local leveledUp = false
+	local unlockedOrdersNow = false
+	while profile.XP >= profile.NextLevelXP do
+		profile.XP -= profile.NextLevelXP
+		profile.Level += 1
+		profile.NextLevelXP = 75 + profile.Level * 30
+		profile.Energy = math.min(profile.MaxEnergy, (profile.Energy or 100) + 20)
+		leveledUp = true
+		if profile.Level == 5 then
+			unlockedOrdersNow = true
+		end
+	end
+
+	profile.FarmerTitle = DataService.GetFarmerTitle(profile.Level)
+	if leveledUp then
+		local extraMsg = if unlockedOrdersNow
+			then " Gelar baru: " .. profile.FarmerTitle .. " & fitur 📦 Pesanan Harian Warga kini TERBUKA!"
+			else " Gelar: " .. profile.FarmerTitle .. " (+20 Energi dipulihkan)!"
+		DataService.Notify(player, "⭐ Naik ke Level " .. tostring(profile.Level) .. "!", extraMsg, "Success")
+	end
+	DataService.Sync(player)
 end
 
 function DataService.SavePlayer(player: Player)

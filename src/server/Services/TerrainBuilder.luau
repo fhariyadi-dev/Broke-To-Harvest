@@ -249,15 +249,15 @@ function TerrainBuilder.Build()
 		end
 	end
 
-	-- 5. SUNGAI AIR ASLI (Sungai Selatan & Sungai Barat — permukaan air tinggi di Y = -1.8 agar Kincir Air berputar di air!)
+	-- 5. SUNGAI AIR ASLI DIPERDALAM (Sungai Selatan & Sungai Barat — kedalaman 12.2 stud: dasar Y = -14.0 hingga permukaan Y = -1.8!)
 	local function carveRiver(cx: number, cz: number, sx: number, sz: number)
 		safe("River", function()
-			-- Gali saluran bersih
-			terrain:FillBlock(CFrame.new(cx, -3.5, cz), Vector3.new(sx, 11, sz), Enum.Material.Air)
-			-- Dasar sungai berpasir & batu kali
-			terrain:FillBlock(CFrame.new(cx, -8.5, cz), Vector3.new(sx + 4, 3, sz + 4), Enum.Material.Sand)
-			-- Air sungai jernih dari Y = -7.0 hingga Y = -1.8!
-			terrain:FillBlock(CFrame.new(cx, -4.4, cz), Vector3.new(sx, 5.2, sz), Enum.Material.Water)
+			-- Gali saluran sungai dalam (dari Y = +2 sampai Y = -14.5)
+			terrain:FillBlock(CFrame.new(cx, -6.5, cz), Vector3.new(sx, 17, sz), Enum.Material.Air)
+			-- Dasar sungai berpasir & batu kali di kedalaman Y = -15.5
+			terrain:FillBlock(CFrame.new(cx, -15.5, cz), Vector3.new(sx + 6, 3.5, sz + 6), Enum.Material.Sand)
+			-- Air sungai jernih & dalam dari Y = -14.0 hingga Y = -1.8 (12.2 stud!)
+			terrain:FillBlock(CFrame.new(cx, -7.9, cz), Vector3.new(sx, 12.2, sz), Enum.Material.Water)
 		end)
 	end
 
@@ -335,6 +335,9 @@ function TerrainBuilder.Build()
 	paintGroundNoGrass(54, 82, -20, 6, Enum.Material.Concrete)
 	paintGroundNoGrass(-88, -60, -46, -20, Enum.Material.Concrete)
 	paintGroundNoGrass(-116, -88, 20, 88, Enum.Material.Concrete)
+	-- Pelataran Kandang Ternak Besar (-126..-78, 82..122) memakai tanah/pasir rata BEBAS RUMPUT TEMBUS!
+	paintGroundNoGrass(-126, -78, 82, 122, Enum.Material.Ground)
+	paintGroundNoGrass(-119, -85, 89, 115, Enum.Material.Sand)
 	paintGroundNoGrass(-80, -18, 18, 92, Enum.Material.Ground)
 	paintGroundNoGrass(18, 82, 18, 54, Enum.Material.Ground)
 	paintGroundNoGrass(18, 82, 64, 108, Enum.Material.Ground)
@@ -360,10 +363,10 @@ function TerrainBuilder.Build()
 	paintGroundNoGrass(-178, -158, -24, 4, Enum.Material.Ground)
 	paintGroundNoGrass(-132, -112, -24, 4, Enum.Material.Ground)
 	safe("CarveUnderSouthBridge", function()
-		terrain:FillBlock(CFrame.new(brCenterX, -2.5, 390), Vector3.new(32, 8, 36), Enum.Material.Air)
-		terrain:FillBlock(CFrame.new(brCenterX, -4.4, 390), Vector3.new(32, 5.2, 36), Enum.Material.Water)
-		terrain:FillBlock(CFrame.new(-145, -2.5, -10), Vector3.new(30, 8, 26), Enum.Material.Air)
-		terrain:FillBlock(CFrame.new(-145, -4.4, -10), Vector3.new(30, 5.2, 26), Enum.Material.Water)
+		terrain:FillBlock(CFrame.new(brCenterX, -6.5, 390), Vector3.new(32, 16, 36), Enum.Material.Air)
+		terrain:FillBlock(CFrame.new(brCenterX, -7.9, 390), Vector3.new(32, 12.2, 36), Enum.Material.Water)
+		terrain:FillBlock(CFrame.new(-145, -6.5, -10), Vector3.new(30, 16, 26), Enum.Material.Air)
+		terrain:FillBlock(CFrame.new(-145, -7.9, -10), Vector3.new(30, 12.2, 26), Enum.Material.Water)
 	end)
 	task.wait()
 

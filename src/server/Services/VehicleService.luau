@@ -544,7 +544,7 @@ function VehicleService.SummonMotorForPlayer(player: Player)
 		if notify and notify:IsA("RemoteEvent") then
 			notify:FireClient(player, {
 				Title = "Sepeda Hanya di Pedesaan",
-				Body = "Sepeda desa hanya tersedia untuk berkeliling di kawasan Pedesaan Desa Harmoni.",
+				Message = "Sepeda desa hanya tersedia untuk berkeliling di kawasan Pedesaan Desa Harmoni.",
 				Kind = "Info",
 			})
 		end

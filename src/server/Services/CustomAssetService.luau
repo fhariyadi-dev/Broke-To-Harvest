@@ -134,6 +134,15 @@ local function classifyWorkspaceModel(name: string): string?
 	if string.find(low, "bench", 1, true) or string.find(low, "bangku", 1, true) then
 		return "BangkuTaman"
 	end
+	if string.find(low, "cow", 1, true) or string.find(low, "sapi", 1, true) or string.find(low, "bull", 1, true) or string.find(low, "cattle", 1, true) then
+		return "TernakSapi"
+	end
+	if string.find(low, "sheep", 1, true) or string.find(low, "goat", 1, true) or string.find(low, "domba", 1, true) or string.find(low, "kambing", 1, true) then
+		return "TernakDomba"
+	end
+	if string.find(low, "hen", 1, true) or string.find(low, "chick", 1, true) or string.find(low, "ayamkampung", 1, true) then
+		return "TernakAyam"
+	end
 	if string.find(low, "bridge", 1, true) or string.find(low, "jembatan", 1, true) then
 		return "Jembatan"
 	end
@@ -503,8 +512,8 @@ local function autoLoadOfficialForestTrees()
 	local folder = ensureFolder()
 	local needTrees = #collectFolderVariants(folder, "Pohon") == 0 or #collectFolderVariants(folder, "PohonCemara") == 0
 
-	-- Muat SEMUA paket resmi @Roblox secara PARALEL (masing-masing 1x saja, TIDAK dobel!) dengan batas waktu 4 detik agar startup super cepat & anti-hang!
-	local packIdsToLoad: { number } = { 6933438443, 6432306802, 6933790012, 6933556508 }
+	-- Muat SEMUA paket resmi @Roblox secara PARALEL (termasuk Synty Nature/Farm/Props/City + Animals jika tersedia!) dengan batas waktu 4 detik!
+	local packIdsToLoad: { number } = { 6933438443, 6432306802, 6933790012, 6933556508, 6933824614 }
 	local loadedPacks: { [number]: Instance } = {}
 	local pending = #packIdsToLoad
 
@@ -681,6 +690,38 @@ local function autoLoadOfficialForestTrees()
 					MaxHoriz = 11.0,
 					Match = { "bench" },
 					Reject = { "broken", "bus", "stop", "shelter", "building" },
+				},
+			},
+		},
+		{
+			PackId = 6933824614,
+			Rules = {
+				{
+					Slot = "TernakSapi",
+					Limit = 2,
+					MinY = 1.6,
+					MaxY = 10.0,
+					MaxHoriz = 12.0,
+					Match = { "cow", "bull", "calf", "cattle", "horse" },
+					Reject = { "skull", "statue", "sign", "head", "toy" },
+				},
+				{
+					Slot = "TernakDomba",
+					Limit = 2,
+					MinY = 1.0,
+					MaxY = 7.0,
+					MaxHoriz = 9.0,
+					Match = { "sheep", "goat", "lamb", "pig" },
+					Reject = { "skull", "statue", "sign", "head", "toy" },
+				},
+				{
+					Slot = "TernakAyam",
+					Limit = 2,
+					MinY = 0.6,
+					MaxY = 4.5,
+					MaxHoriz = 5.0,
+					Match = { "chicken", "hen", "rooster", "duck", "goose" },
+					Reject = { "coop", "sign", "statue", "egg" },
 				},
 			},
 		},

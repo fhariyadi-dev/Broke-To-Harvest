@@ -111,7 +111,9 @@ end
 -- Hubungkan interaksi Meja Penelitian Lapangan & 2 Stasiun Pengamatan Kebun Riset (masuk Jurnal Agronomi!)
 if prompts.ResearchDesk then
 	prompts.ResearchDesk.Triggered:Connect(function(player)
-		DataService.RecordResearchNote(player, "MejaCatatan")
+		if DataService.RecordResearchNote(player, "MejaCatatan") then
+			DataService.AddXP(player, 20)
+		end
 		DataService.Notify(
 			player,
 			"📓 Catatan Lapangan Selesai",
@@ -124,8 +126,18 @@ end
 for _, sampleInfo in ipairs(prompts.ResearchSamples or {}) do
 	sampleInfo.Prompt.Triggered:Connect(function(player)
 		local isNew = DataService.RecordResearchNote(player, sampleInfo.Id)
-		local tag = if isNew then " (Dicatat ke Jurnal [J]!)" else " (Sudah tercatat di Jurnal)"
+		if isNew then
+			DataService.AddXP(player, 25)
+		end
+		local tag = if isNew then " (+25 XP • Dicatat ke Jurnal [J]!)" else " (Sudah tercatat di Jurnal)"
 		DataService.Notify(player, "🔬 " .. sampleInfo.Title .. tag, sampleInfo.Note, "Education")
+	end)
+end
+
+-- Hubungkan 2 Dermaga Pancing Sungai (Mini-Game Memancing Santai!)
+for _, fSpot in ipairs(VillageDetailBuilder.GetFishingPrompts()) do
+	fSpot.Prompt.Triggered:Connect(function(player)
+		openShopRemote:FireClient(player, "Fishing:" .. fSpot.SpotName)
 	end)
 end
 
@@ -157,6 +169,7 @@ if compostPrompt then
 		local profile = DataService.Get(player)
 		DataService.AddCount(profile.Items, "PupukOrganik", 1)
 		profile.Stats.CompostCollected = (profile.Stats.CompostCollected or 0) + 1
+		DataService.AddXP(player, 15)
 		DataService.Sync(player)
 		DataService.Notify(
 			player,
@@ -333,6 +346,9 @@ local function bindPlayerCharacter(player: Player)
 		local profile = DataService.Get(player)
 		if profile and profile.HasGloves then
 			ToolVisualService.ApplyGloves(player)
+		end
+		if profile and profile.ToolLevels then
+			ToolVisualService.SetToolLevels(player, profile.ToolLevels)
 		end
 		-- Pastikan karakter tidak pernah nyasar di (0,0,0) saat spawn pertama kali
 		local hrp = char:FindFirstChild("HumanoidRootPart")

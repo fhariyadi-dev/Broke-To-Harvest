@@ -14,7 +14,8 @@ local AudioConfig = require(ReplicatedStorage.Configs.AudioConfig)
 local AudioController = {}
 
 local localPlayer = Players.LocalPlayer
-local isMuted = false
+local isMusicMuted = false
+local isSfxMuted = false
 local currentZoneTrack = ""
 
 local bgmSounds: { [string]: Sound } = {}
@@ -42,7 +43,7 @@ local function crossfadeTo(trackKey: string)
 
 	for key, snd in pairs(bgmSounds) do
 		local baseVol = (snd:GetAttribute("BaseVolume") :: number?) or 0.4
-		if key == trackKey and not isMuted then
+		if key == trackKey and not isMusicMuted then
 			if not snd.IsPlaying then
 				snd:Play()
 			end
@@ -89,7 +90,7 @@ function AudioController.SetWeather(weatherId: string)
 		return
 	end
 	local baseVol = (rainSound:GetAttribute("BaseVolume") :: number?) or 0.28
-	if weatherId == "Hujan" and not isMuted then
+	if weatherId == "Hujan" and not isMusicMuted then
 		if not rainSound.IsPlaying then
 			rainSound:Play()
 		end
@@ -104,21 +105,28 @@ function AudioController.PlayFestivalMusic()
 end
 
 function AudioController.PlaySFX(kind: string)
-	if isMuted then
+	if isSfxMuted then
 		return
 	end
+	-- Pilih bunyi & pitch berbeda sesuai interaksi agar game terasa lebih hidup!
 	local map = {
-		Click = AudioConfig.ClickSFX,
-		Success = AudioConfig.SuccessSFX,
-		Alert = AudioConfig.AlertSFX,
+		Click = { Id = AudioConfig.ClickSFX, Pitch = 1.0, Vol = 0.42 },
+		Success = { Id = AudioConfig.SuccessSFX, Pitch = 1.04, Vol = 0.50 },
+		LevelUp = { Id = AudioConfig.SuccessSFX, Pitch = 1.24, Vol = 0.58 },
+		FishCatch = { Id = AudioConfig.SuccessSFX, Pitch = 1.15, Vol = 0.52 },
+		Compost = { Id = AudioConfig.ClickSFX, Pitch = 0.88, Vol = 0.48 },
+		Education = { Id = AudioConfig.ClickSFX, Pitch = 1.18, Vol = 0.46 },
+		Alert = { Id = AudioConfig.AlertSFX, Pitch = 1.0, Vol = 0.48 },
 	}
-	local id = map[kind]
+	local spec = map[kind] or map.Click
+	local id = if spec then spec.Id else nil
 	if not id or id == "" then
 		return
 	end
 	local s = Instance.new("Sound")
 	s.SoundId = id
-	s.Volume = 0.5
+	s.Volume = spec.Vol or 0.48
+	s.PlaybackSpeed = spec.Pitch or 1.0
 	s.Parent = SoundService
 	s:Play()
 	s.Ended:Connect(function()
@@ -126,16 +134,36 @@ function AudioController.PlaySFX(kind: string)
 	end)
 end
 
-function AudioController.ToggleMute(): boolean
-	isMuted = not isMuted
+function AudioController.SetMusicMuted(muted: boolean): boolean
+	isMusicMuted = muted
 	for key, snd in pairs(bgmSounds) do
 		local baseVol = (snd:GetAttribute("BaseVolume") :: number?) or 0.4
-		snd.Volume = if (not isMuted and key == currentZoneTrack) then baseVol else 0
+		snd.Volume = if (not isMusicMuted and key == currentZoneTrack) then baseVol else 0
 	end
-	if rainSound and isMuted then
+	if rainSound and isMusicMuted then
 		rainSound.Volume = 0
 	end
-	return isMuted
+	return isMusicMuted
+end
+
+function AudioController.SetSfxMuted(muted: boolean): boolean
+	isSfxMuted = muted
+	return isSfxMuted
+end
+
+function AudioController.IsMusicMuted(): boolean
+	return isMusicMuted
+end
+
+function AudioController.IsSfxMuted(): boolean
+	return isSfxMuted
+end
+
+function AudioController.ToggleMute(): boolean
+	local nextState = not isMusicMuted
+	AudioController.SetMusicMuted(nextState)
+	AudioController.SetSfxMuted(nextState)
+	return nextState
 end
 
 return AudioController

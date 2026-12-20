@@ -267,7 +267,8 @@ local function setupGhibliLighting()
 	local sky = Instance.new("Sky")
 	sky.CelestialBodiesShown = true
 	sky.SunAngularSize = 18
-	sky.StarCount = 150
+	sky.MoonAngularSize = 15
+	sky.StarCount = 5000 -- Langit malam bertabur bintang melimpah!
 	sky.Parent = Lighting
 end
 
@@ -294,6 +295,7 @@ local TREE_BLOCKED_POINTS = {
 	{ 0, -10, 32 }, -- Alun-alun
 	{ -102, 36, 30 }, -- Greenhouse
 	{ -102, 74, 26 }, -- Lumbung
+	{ -102, 104, 30 }, -- Kandang Ternak Besar (bebas pohon!)
 	{ -124, 14, 22 }, -- Kincir Air
 	{ -60, -295, 24 }, -- Kincir Angin
 	{ 43, 2132, 30 }, -- Greenhouse Penelitian
@@ -6202,13 +6204,22 @@ function GhibliMapBuilder.Build()
 	orderPrompt.Parent = orderPanel
 	interactivePrompts.OrderBoard = orderPrompt
 
-	-- 12. KUNANG-KUNANG MALAM GHIBLI (Otomatis menyala hangat saat Senja & Malam di Kebun, Alun-alun, Sungai, & Gubuk!)
+	-- 12. KUNANG-KUNANG MALAM GHIBLI (Otomatis menyala hangat saat Senja & Malam di Desa, Sungai, & TENGAH HUTAN BELANTARA!)
 	local fireflyZones = {
-		{ Vector3.new(-48, 3.8, 56), Vector3.new(64, 4, 68) },
-		{ Vector3.new(50, 3.8, 62), Vector3.new(62, 4, 66) },
-		{ Vector3.new(0, 4.2, -10), Vector3.new(56, 4, 56) },
-		{ Vector3.new(-138, 3.2, 16), Vector3.new(28, 4, 88) },
-		{ TerrainBuilder.GetForestHutPos() + Vector3.new(0, 4.0, 0), Vector3.new(48, 4, 48) },
+		-- Desa & Kebun
+		{ Vector3.new(-48, 3.8, 56), Vector3.new(64, 4, 68), 8 },
+		{ Vector3.new(50, 3.8, 62), Vector3.new(62, 4, 66), 8 },
+		{ Vector3.new(0, 4.2, -10), Vector3.new(56, 4, 56), 8 },
+		{ Vector3.new(-138, 3.2, 16), Vector3.new(28, 4, 88), 9 },
+		-- Tengah Hutan Belantara Selatan (dari Jembatan -> Celah Pegunungan -> Gubuk Tua -> TANIRO!)
+		{ Vector3.new(TerrainBuilder.GetSouthRoadX(480), 4.5, 480), Vector3.new(110, 6, 95), 14 },
+		{ Vector3.new(TerrainBuilder.GetSouthRoadX(580), 4.5, 580), Vector3.new(115, 6, 95), 15 },
+		{ TerrainBuilder.GetForestHutPos() + Vector3.new(-10, 4.5, 0), Vector3.new(115, 6, 100), 16 },
+		{ Vector3.new(TerrainBuilder.GetSouthRoadX(760), 4.5, 760), Vector3.new(120, 6, 100), 16 },
+		{ Vector3.new(TerrainBuilder.GetSouthRoadX(880), 4.5, 880), Vector3.new(115, 6, 100), 16 },
+		-- Hutan Rimba Timur & Barat
+		{ Vector3.new(240, 4.5, -10), Vector3.new(100, 6, 90), 12 },
+		{ Vector3.new(-240, 4.5, -10), Vector3.new(100, 6, 90), 12 },
 	}
 	for fIdx, fz in ipairs(fireflyZones) do
 		local ffAnchor = makePart({
@@ -6222,25 +6233,25 @@ function GhibliMapBuilder.Build()
 		local ff = Instance.new("ParticleEmitter")
 		ff.Name = "KunangKunang"
 		ff.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 242, 128)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(184, 255, 118)),
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 246, 132)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(178, 255, 114)),
 		})
 		ff.LightEmission = 1
 		ff.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.05),
-			NumberSequenceKeypoint.new(0.4, 0.24),
-			NumberSequenceKeypoint.new(1, 0.04),
+			NumberSequenceKeypoint.new(0, 0.06),
+			NumberSequenceKeypoint.new(0.45, 0.30),
+			NumberSequenceKeypoint.new(1, 0.05),
 		})
 		ff.Transparency = NumberSequence.new({
 			NumberSequenceKeypoint.new(0, 1),
-			NumberSequenceKeypoint.new(0.3, 0.05),
-			NumberSequenceKeypoint.new(0.75, 0.15),
+			NumberSequenceKeypoint.new(0.25, 0.02),
+			NumberSequenceKeypoint.new(0.75, 0.10),
 			NumberSequenceKeypoint.new(1, 1),
 		})
-		ff.Lifetime = NumberRange.new(3.2, 5.8)
-		ff.Rate = 7
-		ff.Speed = NumberRange.new(0.4, 1.4)
-		ff.SpreadAngle = Vector2.new(180, 45)
+		ff.Lifetime = NumberRange.new(3.5, 6.2)
+		ff.Rate = fz[3] or 10
+		ff.Speed = NumberRange.new(0.5, 1.8)
+		ff.SpreadAngle = Vector2.new(180, 50)
 		ff.Enabled = false
 		ff.Parent = ffAnchor
 		table.insert(fireflyEmitters, ff)

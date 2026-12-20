@@ -10,8 +10,17 @@ local QuestConfig = require(ReplicatedStorage.Configs.QuestConfig)
 local QuizConfig = require(ReplicatedStorage.Configs.QuizConfig)
 local ShopConfig = require(ReplicatedStorage.Configs.ShopConfig)
 local TerrainBuilder = require(script.Parent:WaitForChild("TerrainBuilder"))
+local ToolVisualService = require(script.Parent:WaitForChild("ToolVisualService"))
 
 local ShopAndQuestService = {}
+
+local function getDailyHotCropForDay(dayNum: number): string
+	local order = CropConfig.Order
+	if not order or #order == 0 then
+		return "Tomat"
+	end
+	return order[((math.max(1, dayNum) - 1) % #order) + 1]
+end
 
 local DataServiceRef: any = nil
 local MapBuilderRef: any = nil
@@ -41,6 +50,7 @@ local function checkQuestProgress(player: Player)
 		-- Quest selesai!
 		DataServiceRef.AddMoney(player, quest.RewardMoney)
 		profile.ActiveQuestIndex = qIdx + 1
+		DataServiceRef.AddXP(player, 60)
 
 		DataServiceRef.Notify(
 			player,
@@ -152,6 +162,8 @@ function ShopAndQuestService.BuyItem(player: Player, itemId: string, qty: number
 		local targetTier = itemAny.Tier or 2
 		profile.Upgrades[upKey] = true
 		profile.ToolLevels[upKey] = math.max(profile.ToolLevels[upKey] or 1, targetTier)
+		ToolVisualService.SetToolLevels(player, profile.ToolLevels)
+		DataServiceRef.AddXP(player, 45)
 	else
 		DataServiceRef.AddCount(profile.Items, itemId, count)
 	end
@@ -194,6 +206,15 @@ end
 
 function ShopAndQuestService.ClaimDailyOrder(player: Player)
 	local profile = DataServiceRef.Get(player)
+	if (profile.Level or 1) < 5 then
+		DataServiceRef.Notify(
+			player,
+			"🔒 Pesanan Warga Terkunci (Butuh Lv. 5)",
+			"Capai Level 5 dulu dengan bertani, memancing, & menyelesaikan misi! Levelmu saat ini: Lv. " .. tostring(profile.Level or 1) .. ".",
+			"Warning"
+		)
+		return
+	end
 	local tpl = getDailyOrderTemplate(profile)
 	if not tpl then
 		return
@@ -259,30 +280,88 @@ function ShopAndQuestService.ClaimDailyOrder(player: Player)
 		"Success"
 	)
 	ShopAndQuestService.RecordMetric(player, "OrdersCompleted", 1)
+	DataServiceRef.AddXP(player, 65)
 	DataServiceRef.SavePlayer(player)
+end
+
+-- === MINI-GAME MEMANCING SANTAI DI SUNGAI ===
+local fishingCooldown: { [number]: number } = {}
+function ShopAndQuestService.CompleteFishing(player: Player, quality: string)
+	local now = os.clock()
+	if now - (fishingCooldown[player.UserId] or 0) < 2.2 then
+		return
+	end
+	fishingCooldown[player.UserId] = now
+
+	if quality == "Miss" then
+		DataServiceRef.Notify(player, "🎣 Ikan Terlepas!", "Tarik pancing tepat saat pelampung masuk zona hijau!", "Warning")
+		return
+	end
+
+	local profile = DataServiceRef.Get(player)
+	local fishName = "Ikan Nila Sungai"
+	local rewardG = 40
+	local rewardXP = 22
+	if quality == "Great" then
+		if math.random() < 0.45 then
+			fishName = "✨ Koi Emas Lembah (Langka!)"
+			rewardG = 115
+			rewardXP = 42
+		else
+			fishName = "Ikan Mas Besar"
+			rewardG = 72
+			rewardXP = 32
+		end
+	else
+		fishName = if math.random() < 0.5 then "Ikan Nila Segar" else "Ikan Mujair Desa"
+		rewardG = 44
+		rewardXP = 22
+	end
+
+	profile.Stats.FishCaught = (profile.Stats.FishCaught or 0) + 1
+	profile.Energy = math.min(profile.MaxEnergy, (profile.Energy or 100) + 8)
+	DataServiceRef.AddMoney(player, rewardG)
+	DataServiceRef.AddXP(player, rewardXP)
+	DataServiceRef.Notify(
+		player,
+		"🎣 Tangkapan: " .. fishName,
+		"Berhasil memancing " .. fishName .. "! Langsung dijual ke pemborong sungai +" .. tostring(rewardG) .. " G, +" .. tostring(rewardXP) .. " XP, & +8 Energi rileks.",
+		"Success"
+	)
 end
 
 function ShopAndQuestService.SellAllHarvests(player: Player)
 	local profile = DataServiceRef.Get(player)
+	local hotCropId = getDailyHotCropForDay(profile.Day or 1)
+	profile.DailyHotCrop = hotCropId
 	local totalEarned = 0
 	local totalSold = 0
 	local premiumSold = 0
+	local hotSold = 0
 
 	for cropId, count in pairs(profile.Harvests) do
 		local crop = CropConfig.Crops[cropId]
 		if crop and count > 0 then
-			totalEarned += crop.SellPrice * count
+			local unitPrice = if cropId == hotCropId then math.floor(crop.SellPrice * 1.35) else crop.SellPrice
+			totalEarned += unitPrice * count
 			totalSold += count
+			if cropId == hotCropId then
+				hotSold += count
+			end
 		end
 	end
 
 	for cropId, count in pairs(profile.PremiumHarvests or {}) do
 		local crop = CropConfig.Crops[cropId]
 		if crop and count > 0 then
-			local premiumPrice = math.floor(crop.SellPrice * 1.25)
+			local mult = if cropId == hotCropId then (1.25 * 1.35) else 1.25
+			local premiumPrice = math.floor(crop.SellPrice * mult)
 			totalEarned += premiumPrice * count
 			totalSold += count
 			premiumSold += count
+			if cropId == hotCropId then
+				hotSold += count
+			end
 		end
 	end
 
@@ -294,9 +373,14 @@ function ShopAndQuestService.SellAllHarvests(player: Player)
 	profile.Harvests = {}
 	profile.PremiumHarvests = {}
 	DataServiceRef.AddMoney(player, totalEarned)
-	local bonusNote = if premiumSold > 0
-		then " (termasuk " .. tostring(premiumSold) .. "x ⭐ Kualitas Unggul +25%!)"
-		else ""
+	local bonusParts: { string } = {}
+	if premiumSold > 0 then
+		table.insert(bonusParts, tostring(premiumSold) .. "x ⭐ Unggul +25%")
+	end
+	if hotSold > 0 then
+		table.insert(bonusParts, tostring(hotSold) .. "x 🔥 Primadona Pasar +35%")
+	end
+	local bonusNote = if #bonusParts > 0 then (" (" .. table.concat(bonusParts, ", ") .. ")") else ""
 	DataServiceRef.Notify(
 		player,
 		"Hasil Panen Terjual! 🪙",
@@ -304,6 +388,7 @@ function ShopAndQuestService.SellAllHarvests(player: Player)
 		"Success"
 	)
 	ShopAndQuestService.RecordMetric(player, "CropsSold", totalSold)
+	DataServiceRef.AddXP(player, math.min(60, totalSold * 8))
 end
 
 function ShopAndQuestService.UnlockArea(player: Player, areaId: string)
@@ -360,6 +445,8 @@ function ShopAndQuestService.Init(dataService: any, mapBuilder: any, weatherServ
 				ShopAndQuestService.SellAllHarvests(player)
 			elseif payload.Action == "ClaimDailyOrder" then
 				ShopAndQuestService.ClaimDailyOrder(player)
+			elseif payload.Action == "FinishFishing" and type(payload.Quality) == "string" then
+				ShopAndQuestService.CompleteFishing(player, payload.Quality)
 			end
 		end)
 	end

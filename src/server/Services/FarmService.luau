@@ -656,6 +656,7 @@ local function applyCure(player: Player, plotId: any, cureId: any)
 		if curedDiseaseId and DataServiceRef.RecordJournalDisease then
 			DataServiceRef.RecordJournalDisease(player, curedDiseaseId, true)
 		end
+		DataServiceRef.AddXP(player, 35)
 		DataServiceRef.Sync(player)
 		ToolVisualService.FX(plot.Soil.Position, "Cure", "Sembuh!")
 		DataServiceRef.Notify(
@@ -749,6 +750,7 @@ local function handlePlotInteraction(player: Player, plot: PlotState)
 		if DataServiceRef.RecordJournalCrop then
 			DataServiceRef.RecordJournalCrop(player, seedId, "Planted")
 		end
+		DataServiceRef.AddXP(player, 18)
 		DataServiceRef.Sync(player)
 
 		if QuestCallback then
@@ -826,6 +828,7 @@ local function handlePlotInteraction(player: Player, plot: PlotState)
 			end
 
 			if extraWatered > 0 then
+				DataServiceRef.AddXP(player, 12)
 				DataServiceRef.Notify(
 					player,
 					"Siram Ganda (Lv." .. tostring(waterLv) .. ") 💧",
@@ -833,6 +836,7 @@ local function handlePlotInteraction(player: Player, plot: PlotState)
 					"Success"
 				)
 			else
+				DataServiceRef.AddXP(player, 8)
 				DataServiceRef.Notify(player, "Tanaman Disiram 💧", "Tanah kini lembap dan tanaman mulai menyerap nutrisi.", "Info")
 			end
 			return
@@ -887,6 +891,7 @@ local function handlePlotInteraction(player: Player, plot: PlotState)
 		if DataServiceRef.RecordJournalCrop then
 			DataServiceRef.RecordJournalCrop(player, cropId, "Harvested")
 		end
+		DataServiceRef.AddXP(player, if isPremium then 45 else 32)
 		updatePlotPrompt(plot)
 		DataServiceRef.Sync(player)
 
@@ -1010,6 +1015,10 @@ function FarmService.Init(
 					ToolVisualService.SetTool(player, nil)
 				else
 					sel.Tool = payload.Tool
+					local prof = DataServiceRef.Get(player)
+					if prof and prof.ToolLevels then
+						ToolVisualService.SetToolLevels(player, prof.ToolLevels)
+					end
 					ToolVisualService.SetTool(player, payload.Tool)
 				end
 			end

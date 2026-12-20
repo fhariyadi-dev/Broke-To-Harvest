@@ -7,12 +7,18 @@
 --   * Peti sayur/buah realistis, tumpukan jerami, gerobak kebun, batu pijakan & batu sungai organik
 
 local RunService = game:GetService("RunService")
+local CustomAssetService = require(script.Parent:WaitForChild("CustomAssetService"))
 
 local VillageDetailBuilder = {}
 local compostPromptRef: ProximityPrompt? = nil
+local fishingPromptsRef: { { Prompt: ProximityPrompt, SpotName: string } } = {}
 
 function VillageDetailBuilder.GetCompostPrompt(): ProximityPrompt?
 	return compostPromptRef
+end
+
+function VillageDetailBuilder.GetFishingPrompts(): { { Prompt: ProximityPrompt, SpotName: string } }
+	return fishingPromptsRef
 end
 
 local function makePart(props: {
@@ -1008,49 +1014,90 @@ local function buildAnimatedRiverFish(parent: Instance)
 	end)
 end
 
--- 8. KANDANG TERNAK DESA HIDUP (Ayam Kampung, Sapi Perah, Kotak Kompos Organik Gratis) & KUPU-KUPU KEBUN!
+-- 8. KANDANG TERNAK DESA BESAR (36x26, 0% RUMPUT TEMBUS!) + HEWAN 3D REALISTIS (Custom 3D / Sculpt Organik) + KUPU-KUPU!
 local function buildLiveVillageLivestockAndButterflies(parent: Instance)
-	local penCenter = Vector3.new(-102, 0, 96)
+	local penCenter = Vector3.new(-102, 0, 102)
 	local penFolder = Instance.new("Folder")
 	penFolder.Name = "KandangTernakDesa"
 	penFolder.Parent = parent
 
-	-- Pagar kayu kandang ternak (22 x 16 stud) dengan pintu terbuka menghadap timur
-	local halfW, halfD = 11, 8
-	local fenceCol = Color3.fromRGB(142, 102, 64)
-	for _, sideZ in ipairs({ -halfD, halfD }) do
-		makePart({ Name = "PenRailTop", Size = Vector3.new(halfW * 2, 0.35, 0.32), Position = penCenter + Vector3.new(0, 2.4, sideZ), Color = fenceCol, Material = Enum.Material.Wood, Parent = penFolder })
-		makePart({ Name = "PenRailMid", Size = Vector3.new(halfW * 2, 0.32, 0.28), Position = penCenter + Vector3.new(0, 1.3, sideZ), Color = fenceCol, Material = Enum.Material.Wood, Parent = penFolder })
-	end
-	makePart({ Name = "PenRailWestTop", Size = Vector3.new(0.32, 0.35, halfD * 2), Position = penCenter + Vector3.new(-halfW, 2.4, 0), Color = fenceCol, Material = Enum.Material.Wood, Parent = penFolder })
-	makePart({ Name = "PenRailWestMid", Size = Vector3.new(0.28, 0.32, halfD * 2), Position = penCenter + Vector3.new(-halfW, 1.3, 0), Color = fenceCol, Material = Enum.Material.Wood, Parent = penFolder })
-	for _, zSeg in ipairs({ -5.5, 5.5 }) do
-		makePart({ Name = "PenRailEastTop", Size = Vector3.new(0.32, 0.35, 5.0), Position = penCenter + Vector3.new(halfW, 2.4, zSeg), Color = fenceCol, Material = Enum.Material.Wood, Parent = penFolder })
-		makePart({ Name = "PenRailEastMid", Size = Vector3.new(0.28, 0.32, 5.0), Position = penCenter + Vector3.new(halfW, 1.3, zSeg), Color = fenceCol, Material = Enum.Material.Wood, Parent = penFolder })
-	end
-	for px = -halfW, halfW, 5.5 do
-		for _, pz in ipairs({ -halfD, halfD }) do
-			makePart({ Name = "PenPost", Size = Vector3.new(0.5, 3.0, 0.5), Position = penCenter + Vector3.new(px, 1.5, pz), Color = Color3.fromRGB(116, 80, 48), Material = Enum.Material.Wood, Parent = penFolder })
+	-- Lantai tanah padat & taburan pasir/jerami bersih setinggi Y = 0.14 (menjamin 0% rumput menembus kandang!)
+	local halfW, halfD = 18, 13
+	makePart({
+		Name = "PenFloorBase",
+		Size = Vector3.new(halfW * 2 + 2.5, 0.36, halfD * 2 + 2.5),
+		Position = penCenter + Vector3.new(0, 0.08, 0),
+		Color = Color3.fromRGB(168, 138, 98),
+		Material = Enum.Material.Ground,
+		Parent = penFolder,
+	})
+	makePart({
+		Name = "PenStrawBedding",
+		Size = Vector3.new(11, 0.14, 9),
+		Position = penCenter + Vector3.new(-10.5, 0.28, -6.5),
+		Color = Color3.fromRGB(222, 194, 106),
+		Material = Enum.Material.Grass,
+		CanCollide = false,
+		Parent = penFolder,
+	})
+
+	-- Saung Teduh Kayu beratap miring di sudut barat-utara kandang untuk berteduh sapi & domba!
+	local shedCenter = penCenter + Vector3.new(-11, 0.25, -7.2)
+	for _, sx in ipairs({ -5.2, 5.2 }) do
+		for _, sz in ipairs({ -4.0, 4.0 }) do
+			makePart({ Name = "ShedPost", Size = Vector3.new(0.6, 6.2, 0.6), Position = shedCenter + Vector3.new(sx, 3.1, sz), Color = Color3.fromRGB(106, 72, 44), Material = Enum.Material.Wood, Parent = penFolder })
 		end
 	end
+	makePart({
+		Name = "ShedRoof",
+		Size = Vector3.new(12.6, 0.55, 10.4),
+		CFrame = CFrame.new(shedCenter + Vector3.new(0, 6.4, 0)) * CFrame.Angles(math.rad(10), 0, 0),
+		Color = Color3.fromRGB(142, 74, 48),
+		Material = Enum.Material.WoodPlanks,
+		Parent = penFolder,
+	})
 
-	-- Bak pakan jerami & palung air minum ternak
-	makePart({ Name = "HayTrough", Size = Vector3.new(4.4, 1.0, 1.8), Position = penCenter + Vector3.new(-7.5, 0.5, -5.2), Color = Color3.fromRGB(122, 86, 52), Material = Enum.Material.WoodPlanks, Parent = penFolder })
-	makePart({ Name = "HayPile", Size = Vector3.new(3.8, 0.75, 1.4), Position = penCenter + Vector3.new(-7.5, 1.15, -5.2), Color = Color3.fromRGB(224, 192, 92), Material = Enum.Material.Grass, CanCollide = false, Parent = penFolder })
+	-- Pagar kayu kandang besar kokoh (36 x 26 stud) dengan gerbang lebar menghadap timur
+	local fenceCol = Color3.fromRGB(138, 98, 60)
+	local postCol = Color3.fromRGB(104, 70, 42)
+	for _, sideZ in ipairs({ -halfD, halfD }) do
+		makePart({ Name = "PenRailTop", Size = Vector3.new(halfW * 2, 0.36, 0.34), Position = penCenter + Vector3.new(0, 2.85, sideZ), Color = fenceCol, Material = Enum.Material.Wood, Parent = penFolder })
+		makePart({ Name = "PenRailMid", Size = Vector3.new(halfW * 2, 0.34, 0.30), Position = penCenter + Vector3.new(0, 1.55, sideZ), Color = fenceCol, Material = Enum.Material.Wood, Parent = penFolder })
+	end
+	makePart({ Name = "PenRailWestTop", Size = Vector3.new(0.34, 0.36, halfD * 2), Position = penCenter + Vector3.new(-halfW, 2.85, 0), Color = fenceCol, Material = Enum.Material.Wood, Parent = penFolder })
+	makePart({ Name = "PenRailWestMid", Size = Vector3.new(0.30, 0.34, halfD * 2), Position = penCenter + Vector3.new(-halfW, 1.55, 0), Color = fenceCol, Material = Enum.Material.Wood, Parent = penFolder })
+	for _, zSeg in ipairs({ -8.2, 8.2 }) do
+		makePart({ Name = "PenRailEastTop", Size = Vector3.new(0.34, 0.36, 9.6), Position = penCenter + Vector3.new(halfW, 2.85, zSeg), Color = fenceCol, Material = Enum.Material.Wood, Parent = penFolder })
+		makePart({ Name = "PenRailEastMid", Size = Vector3.new(0.30, 0.34, 9.6), Position = penCenter + Vector3.new(halfW, 1.55, zSeg), Color = fenceCol, Material = Enum.Material.Wood, Parent = penFolder })
+	end
+	for px = -halfW, halfW, 6 do
+		for _, pz in ipairs({ -halfD, halfD }) do
+			makePart({ Name = "PenPost", Size = Vector3.new(0.58, 3.6, 0.58), Position = penCenter + Vector3.new(px, 1.8, pz), Color = postCol, Material = Enum.Material.Wood, Parent = penFolder })
+		end
+	end
+	for pz = -halfD + 6, halfD - 6, 6 do
+		makePart({ Name = "PenPostW", Size = Vector3.new(0.58, 3.6, 0.58), Position = penCenter + Vector3.new(-halfW, 1.8, pz), Color = postCol, Material = Enum.Material.Wood, Parent = penFolder })
+	end
 
-	-- Kotak Kompos Pupuk Organik Gratis di sisi timur kandang (bisa diambil pemain berkala!)
+	-- Palung pakan jerami + bak air minum biru jernih di dalam kandang
+	makePart({ Name = "HayTrough", Size = Vector3.new(5.6, 1.2, 2.2), Position = penCenter + Vector3.new(4, 0.8, -9.8), Color = Color3.fromRGB(118, 82, 48), Material = Enum.Material.WoodPlanks, Parent = penFolder })
+	makePart({ Name = "HayPile", Size = Vector3.new(5.0, 0.85, 1.7), Position = penCenter + Vector3.new(4, 1.55, -9.8), Color = Color3.fromRGB(228, 196, 94), Material = Enum.Material.Grass, CanCollide = false, Parent = penFolder })
+	makePart({ Name = "WaterTrough", Size = Vector3.new(4.8, 1.15, 2.0), Position = penCenter + Vector3.new(11, 0.78, -9.8), Color = Color3.fromRGB(122, 122, 118), Material = Enum.Material.Cobblestone, Parent = penFolder })
+	makePart({ Name = "WaterFill", Size = Vector3.new(4.2, 0.25, 1.5), Position = penCenter + Vector3.new(11, 1.32, -9.8), Color = Color3.fromRGB(84, 186, 224), Material = Enum.Material.Glass, Transparency = 0.25, CanCollide = false, Parent = penFolder })
+
+	-- Kotak Kompos Pupuk Organik Gratis di sisi timur kandang
 	local compostBox = makePart({
 		Name = "KotakKomposOrganik",
-		Size = Vector3.new(3.6, 2.1, 2.8),
-		Position = penCenter + Vector3.new(halfW + 2.8, 1.05, -4.5),
+		Size = Vector3.new(3.8, 2.2, 3.0),
+		Position = penCenter + Vector3.new(halfW + 3.2, 1.15, -6.5),
 		Color = Color3.fromRGB(118, 84, 52),
 		Material = Enum.Material.WoodPlanks,
 		Parent = penFolder,
 	})
 	makePart({
 		Name = "CompostSoilTop",
-		Size = Vector3.new(3.2, 0.45, 2.4),
-		Position = compostBox.Position + Vector3.new(0, 1.02, 0),
+		Size = Vector3.new(3.4, 0.45, 2.6),
+		Position = compostBox.Position + Vector3.new(0, 1.05, 0),
 		Color = Color3.fromRGB(78, 56, 36),
 		Material = Enum.Material.Mud,
 		CanCollide = false,
@@ -1080,46 +1127,109 @@ local function buildLiveVillageLivestockAndButterflies(parent: Instance)
 	cPrompt.Parent = compostBox
 	compostPromptRef = cPrompt
 
-	type AnimalEntry = { Model: Model, Center: Vector3, RadX: number, RadZ: number, Speed: number, Phase: number, Kind: string }
+	type AnimalEntry = { Model: Model, Center: Vector3, RadX: number, RadZ: number, Speed: number, Phase: number, Kind: string, BaseY: number }
 	local animals: { AnimalEntry } = {}
 
-	local function buildChicken(idx: number, bodyCol: Color3): Model
+	local function addOrganicSphere(m: Model, name: string, size: Vector3, cf: CFrame, col: Color3, mat: Enum.Material?): Part
+		local p = makePart({ Name = name, Size = size, CFrame = cf, Color = col, Material = mat or Enum.Material.SmoothPlastic, CanCollide = false, Parent = m })
+		local sm = Instance.new("SpecialMesh")
+		sm.MeshType = Enum.MeshType.Sphere
+		sm.Parent = p
+		return p
+	end
+
+	local function buildChicken(idx: number, bodyCol: Color3): (Model, number)
+		local custom = CustomAssetService.CloneSlot("TernakAyam", 2.0, true)
+		if custom then
+			custom.Name = "Ayam3D_" .. tostring(idx)
+			custom.Parent = penFolder
+			local _, bSize = custom:GetBoundingBox()
+			return custom, 0.26 + bSize.Y * 0.5
+		end
 		local m = Instance.new("Model")
 		m.Name = "AyamKampung_" .. tostring(idx)
 		m.Parent = penFolder
-		local body = makePart({ Name = "Body", Size = Vector3.new(1.05, 0.9, 1.35), Position = penCenter + Vector3.new(0, 0.85, 0), Color = bodyCol, Material = Enum.Material.SmoothPlastic, CanCollide = false, Parent = m })
-		local sm = Instance.new("SpecialMesh")
-		sm.MeshType = Enum.MeshType.Sphere
-		sm.Parent = body
+		local origin = penCenter + Vector3.new(0, 1.15, 0)
+		local body = addOrganicSphere(m, "Body", Vector3.new(1.15, 1.0, 1.55), CFrame.new(origin), bodyCol)
 		m.PrimaryPart = body
-		local head = makePart({ Name = "Head", Size = Vector3.new(0.62, 0.62, 0.65), Position = body.Position + Vector3.new(0, 0.55, -0.58), Color = bodyCol, Material = Enum.Material.SmoothPlastic, CanCollide = false, Parent = m })
-		local hsm = Instance.new("SpecialMesh")
-		hsm.MeshType = Enum.MeshType.Sphere
-		hsm.Parent = head
-		makePart({ Name = "Comb", Size = Vector3.new(0.16, 0.30, 0.38), Position = head.Position + Vector3.new(0, 0.34, 0), Color = Color3.fromRGB(218, 48, 42), CanCollide = false, Parent = m })
-		makePart({ Name = "Beak", Size = Vector3.new(0.20, 0.16, 0.32), Position = head.Position + Vector3.new(0, -0.05, -0.36), Color = Color3.fromRGB(242, 168, 42), CanCollide = false, Parent = m })
-		for _, sx in ipairs({ -0.22, 0.22 }) do
-			makePart({ Name = "Leg", Size = Vector3.new(0.12, 0.45, 0.12), Position = body.Position + Vector3.new(sx, -0.55, 0), Color = Color3.fromRGB(234, 158, 40), CanCollide = false, Parent = m })
+		addOrganicSphere(m, "Breast", Vector3.new(0.95, 0.85, 0.9), CFrame.new(origin + Vector3.new(0, 0.1, -0.45)), bodyCol)
+		addOrganicSphere(m, "Neck", Vector3.new(0.55, 0.65, 0.55), CFrame.new(origin + Vector3.new(0, 0.45, -0.62)) * CFrame.Angles(math.rad(-22), 0, 0), bodyCol)
+		local headPos = origin + Vector3.new(0, 0.82, -0.78)
+		addOrganicSphere(m, "Head", Vector3.new(0.62, 0.58, 0.66), CFrame.new(headPos), bodyCol)
+		addOrganicSphere(m, "Comb", Vector3.new(0.16, 0.34, 0.46), CFrame.new(headPos + Vector3.new(0, 0.32, 0.04)), Color3.fromRGB(218, 46, 40))
+		addOrganicSphere(m, "Wattle", Vector3.new(0.20, 0.24, 0.18), CFrame.new(headPos + Vector3.new(0, -0.22, -0.22)), Color3.fromRGB(214, 42, 38))
+		addOrganicSphere(m, "Beak", Vector3.new(0.20, 0.16, 0.38), CFrame.new(headPos + Vector3.new(0, -0.04, -0.42)), Color3.fromRGB(244, 168, 42))
+		for _, sx in ipairs({ -0.58, 0.58 }) do
+			addOrganicSphere(m, "Wing", Vector3.new(0.24, 0.65, 1.15), CFrame.new(origin + Vector3.new(sx, 0.05, 0.05)) * CFrame.Angles(0, 0, math.rad(sx * 16)), Color3.new(bodyCol.R * 0.9, bodyCol.G * 0.88, bodyCol.B * 0.85))
+			makePart({ Name = "Leg", Size = Vector3.new(0.11, 0.62, 0.11), Position = origin + Vector3.new(sx * 0.42, -0.58, 0), Color = Color3.fromRGB(234, 158, 40), CanCollide = false, Parent = m })
 		end
-		return m
+		addOrganicSphere(m, "TailFan", Vector3.new(0.45, 0.82, 0.62), CFrame.new(origin + Vector3.new(0, 0.38, 0.78)) * CFrame.Angles(math.rad(34), 0, 0), Color3.new(bodyCol.R * 0.75, bodyCol.G * 0.72, bodyCol.B * 0.68))
+		return m, 1.15
 	end
 
-	local function buildCow(idx: number, spotCol: Color3): Model
+	local function buildSheep(idx: number): (Model, number)
+		local custom = CustomAssetService.CloneSlot("TernakDomba", 3.3, true)
+		if custom then
+			custom.Name = "Domba3D_" .. tostring(idx)
+			custom.Parent = penFolder
+			local _, bSize = custom:GetBoundingBox()
+			return custom, 0.26 + bSize.Y * 0.5
+		end
+		local m = Instance.new("Model")
+		m.Name = "DombaDesa_" .. tostring(idx)
+		m.Parent = penFolder
+		local origin = penCenter + Vector3.new(0, 1.85, 0)
+		local woolCol = Color3.fromRGB(246, 242, 232)
+		local faceCol = Color3.fromRGB(68, 60, 54)
+		local body = addOrganicSphere(m, "WoolCore", Vector3.new(2.05, 1.85, 2.95), CFrame.new(origin), woolCol, Enum.Material.Fabric)
+		m.PrimaryPart = body
+		for _, off in ipairs({ Vector3.new(-0.65, 0.35, -0.6), Vector3.new(0.65, 0.32, 0.5), Vector3.new(0, 0.55, 0.1), Vector3.new(-0.55, 0.2, 0.75), Vector3.new(0.55, 0.25, -0.55) }) do
+			addOrganicSphere(m, "WoolPuff", Vector3.new(1.15, 1.05, 1.25), CFrame.new(origin + off), woolCol, Enum.Material.Fabric)
+		end
+		addOrganicSphere(m, "Head", Vector3.new(1.05, 1.0, 1.35), CFrame.new(origin + Vector3.new(0, 0.38, -1.78)) * CFrame.Angles(math.rad(-14), 0, 0), faceCol)
+		addOrganicSphere(m, "HeadWool", Vector3.new(0.85, 0.45, 0.75), CFrame.new(origin + Vector3.new(0, 0.85, -1.52)), woolCol, Enum.Material.Fabric)
+		for _, sx in ipairs({ -0.55, 0.55 }) do
+			addOrganicSphere(m, "Ear", Vector3.new(0.55, 0.24, 0.32), CFrame.new(origin + Vector3.new(sx, 0.55, -1.55)) * CFrame.Angles(0, 0, math.rad(sx * -32)), faceCol)
+			for _, sz in ipairs({ -0.92, 0.92 }) do
+				makePart({ Name = "Leg", Size = Vector3.new(0.32, 1.38, 0.32), Position = origin + Vector3.new(sx * 0.95, -0.98, sz), Color = faceCol, CanCollide = false, Parent = m })
+			end
+		end
+		return m, 1.85
+	end
+
+	local function buildCow(idx: number, spotCol: Color3): (Model, number)
+		local custom = CustomAssetService.CloneSlot("TernakSapi", 4.8, true)
+		if custom then
+			custom.Name = "Sapi3D_" .. tostring(idx)
+			custom.Parent = penFolder
+			local _, bSize = custom:GetBoundingBox()
+			return custom, 0.26 + bSize.Y * 0.5
+		end
 		local m = Instance.new("Model")
 		m.Name = "SapiDesa_" .. tostring(idx)
 		m.Parent = penFolder
-		local body = makePart({ Name = "Body", Size = Vector3.new(2.3, 2.1, 4.1), Position = penCenter + Vector3.new(0, 2.1, 0), Color = Color3.fromRGB(244, 240, 232), Material = Enum.Material.SmoothPlastic, CanCollide = false, Parent = m })
+		local origin = penCenter + Vector3.new(0, 2.55, 0)
+		local hideCol = Color3.fromRGB(244, 240, 232)
+		local body = addOrganicSphere(m, "Torso", Vector3.new(2.55, 2.35, 4.75), CFrame.new(origin), hideCol)
 		m.PrimaryPart = body
-		makePart({ Name = "SpotA", Size = Vector3.new(2.36, 1.1, 1.4), Position = body.Position + Vector3.new(0, 0.2, 0.4), Color = spotCol, CanCollide = false, Parent = m })
-		makePart({ Name = "Head", Size = Vector3.new(1.5, 1.45, 1.65), Position = body.Position + Vector3.new(0, 0.45, -2.55), Color = Color3.fromRGB(244, 240, 232), CanCollide = false, Parent = m })
-		makePart({ Name = "Snout", Size = Vector3.new(1.25, 0.72, 0.55), Position = body.Position + Vector3.new(0, 0.08, -3.45), Color = Color3.fromRGB(234, 178, 172), CanCollide = false, Parent = m })
-		for _, sx in ipairs({ -0.65, 0.65 }) do
-			makePart({ Name = "Horn", Size = Vector3.new(0.22, 0.55, 0.22), Position = body.Position + Vector3.new(sx, 1.32, -2.35), Color = Color3.fromRGB(218, 206, 174), CanCollide = false, Parent = m })
-			for _, sz in ipairs({ -1.35, 1.35 }) do
-				makePart({ Name = "Leg", Size = Vector3.new(0.48, 1.65, 0.48), Position = body.Position + Vector3.new(sx, -1.25, sz), Color = Color3.fromRGB(238, 232, 224), CanCollide = false, Parent = m })
+		addOrganicSphere(m, "Shoulder", Vector3.new(2.35, 2.25, 2.1), CFrame.new(origin + Vector3.new(0, 0.15, -1.35)), hideCol)
+		addOrganicSphere(m, "SpotA", Vector3.new(2.60, 1.45, 1.85), CFrame.new(origin + Vector3.new(0.05, 0.28, 0.35)), spotCol)
+		addOrganicSphere(m, "SpotB", Vector3.new(2.42, 1.25, 1.45), CFrame.new(origin + Vector3.new(-0.08, 0.12, -1.45)), spotCol)
+		addOrganicSphere(m, "Neck", Vector3.new(1.55, 1.65, 1.55), CFrame.new(origin + Vector3.new(0, 0.35, -2.35)) * CFrame.Angles(math.rad(-20), 0, 0), hideCol)
+		local headP = origin + Vector3.new(0, 0.65, -3.15)
+		addOrganicSphere(m, "Head", Vector3.new(1.45, 1.38, 1.85), CFrame.new(headP) * CFrame.Angles(math.rad(-16), 0, 0), hideCol)
+		addOrganicSphere(m, "Snout", Vector3.new(1.22, 0.78, 0.85), CFrame.new(headP + Vector3.new(0, -0.25, -0.82)), Color3.fromRGB(238, 182, 178))
+		addOrganicSphere(m, "Udder", Vector3.new(1.15, 0.65, 1.25), CFrame.new(origin + Vector3.new(0, -1.02, 0.95)), Color3.fromRGB(242, 192, 188))
+		addOrganicSphere(m, "Tail", Vector3.new(0.22, 1.65, 0.22), CFrame.new(origin + Vector3.new(0, -0.35, 2.38)) * CFrame.Angles(math.rad(14), 0, 0), hideCol)
+		for _, sx in ipairs({ -0.68, 0.68 }) do
+			addOrganicSphere(m, "Horn", Vector3.new(0.22, 0.72, 0.22), CFrame.new(headP + Vector3.new(sx * 0.88, 0.68, 0.15)) * CFrame.Angles(0, 0, math.rad(sx * -28)), Color3.fromRGB(224, 212, 178))
+			addOrganicSphere(m, "Ear", Vector3.new(0.68, 0.32, 0.36), CFrame.new(headP + Vector3.new(sx * 1.15, 0.22, 0.12)) * CFrame.Angles(0, 0, math.rad(sx * -18)), spotCol)
+			for _, sz in ipairs({ -1.48, 1.48 }) do
+				makePart({ Name = "Leg", Size = Vector3.new(0.46, 1.95, 0.46), Position = origin + Vector3.new(sx, -1.35, sz), Color = hideCol, CanCollide = false, Parent = m })
+				makePart({ Name = "Hoof", Size = Vector3.new(0.50, 0.34, 0.54), Position = origin + Vector3.new(sx, -2.28, sz), Color = Color3.fromRGB(54, 48, 44), CanCollide = false, Parent = m })
 			end
 		end
-		return m
+		return m, 2.55
 	end
 
 	local function buildButterfly(idx: number, wingCol: Color3): Model
@@ -1135,29 +1245,45 @@ local function buildLiveVillageLivestockAndButterflies(parent: Instance)
 
 	local chickenCols = { Color3.fromRGB(248, 242, 228), Color3.fromRGB(196, 118, 62), Color3.fromRGB(236, 212, 162), Color3.fromRGB(142, 86, 52), Color3.fromRGB(246, 238, 224) }
 	for i = 1, 5 do
-		local cModel = buildChicken(i, chickenCols[i])
+		local cModel, by = buildChicken(i, chickenCols[i])
 		table.insert(animals, {
 			Model = cModel,
-			Center = penCenter + Vector3.new(-2 + (i - 3) * 2.5, 0.85, 2.2 - (i % 2) * 3.0),
-			RadX = 3.2,
-			RadZ = 2.6,
-			Speed = 0.52 + i * 0.06,
+			Center = penCenter + Vector3.new(-6 + i * 3.2, by, 5.2 - (i % 2) * 3.8),
+			RadX = 4.6,
+			RadZ = 3.4,
+			Speed = 0.48 + i * 0.05,
 			Phase = i * 1.4,
 			Kind = "Chicken",
+			BaseY = by,
 		})
 	end
 
-	local cowSpots = { Color3.fromRGB(52, 48, 46), Color3.fromRGB(132, 82, 48) }
-	for i = 1, 2 do
-		local cowModel = buildCow(i, cowSpots[i])
+	for i = 1, 3 do
+		local shModel, by = buildSheep(i)
+		table.insert(animals, {
+			Model = shModel,
+			Center = penCenter + Vector3.new(-8 + i * 5.8, by, -1.5 + (i % 2) * 4.5),
+			RadX = 5.2,
+			RadZ = 3.8,
+			Speed = 0.28 + i * 0.04,
+			Phase = i * 2.1,
+			Kind = "Sheep",
+			BaseY = by,
+		})
+	end
+
+	local cowSpots = { Color3.fromRGB(48, 44, 42), Color3.fromRGB(132, 78, 44), Color3.fromRGB(58, 54, 52) }
+	for i = 1, 3 do
+		local cowModel, by = buildCow(i, cowSpots[i])
 		table.insert(animals, {
 			Model = cowModel,
-			Center = penCenter + Vector3.new(if i == 1 then -3.5 else 3.2, 2.1, if i == 1 then -1.2 else 1.5),
-			RadX = 3.8,
-			RadZ = 2.8,
-			Speed = 0.22 + i * 0.04,
-			Phase = i * 2.6,
+			Center = penCenter + Vector3.new(-9 + i * 6.5, by, 1.5 - (i % 2) * 5.5),
+			RadX = 5.6,
+			RadZ = 4.2,
+			Speed = 0.18 + i * 0.03,
+			Phase = i * 2.4,
 			Kind = "Cow",
+			BaseY = by,
 		})
 	end
 
@@ -1181,6 +1307,7 @@ local function buildLiveVillageLivestockAndButterflies(parent: Instance)
 			Speed = 0.88 + (i % 3) * 0.16,
 			Phase = i * 1.15,
 			Kind = "Butterfly",
+			BaseY = bSpec[1].Y,
 		})
 	end
 
@@ -1201,16 +1328,97 @@ local function buildLiveVillageLivestockAndButterflies(parent: Instance)
 				local nz = a.Center.Z + math.sin((u + 0.08) * (if a.Kind == "Butterfly" then 2 else 1)) * a.RadZ
 				local bobY = if a.Kind == "Butterfly"
 					then math.sin(now * 6.5 + a.Phase) * 0.55
-					elseif a.Kind == "Chicken" then math.abs(math.sin(now * 5.2 + a.Phase)) * 0.14
-					else math.sin(now * 2.2 + a.Phase) * 0.06
-				local pNow = Vector3.new(x, a.Center.Y + bobY, z)
-				local pNext = Vector3.new(nx, a.Center.Y + bobY, nz)
+					elseif a.Kind == "Chicken" then math.abs(math.sin(now * 5.2 + a.Phase)) * 0.12
+					else math.sin(now * 2.2 + a.Phase) * 0.05
+				local pNow = Vector3.new(x, a.BaseY + bobY, z)
+				local pNext = Vector3.new(nx, a.BaseY + bobY, nz)
 				if (pNext - pNow).Magnitude > 0.001 then
 					a.Model:PivotTo(CFrame.lookAt(pNow, pNext))
 				end
 			end
 		end
 	end)
+end
+
+-- 9. DERMAGA PANCING KAYU DI SUNGAI BARAT & SUNGAI SELATAN (Mini-game Memancing Santai!)
+local function buildFishingPiers(parent: Instance)
+	table.clear(fishingPromptsRef)
+	local pierSpecs = {
+		{ Name = "Dermaga Sungai Barat", Pos = Vector3.new(-129, 0, -44), Look = Vector3.new(-144, 0, -44) },
+		{ Name = "Dermaga Sungai Selatan", Pos = Vector3.new(46, 0, 369), Look = Vector3.new(46, 0, 390) },
+	}
+	for idx, spec in ipairs(pierSpecs) do
+		local m = Instance.new("Model")
+		m.Name = "DermagaPancing_" .. tostring(idx)
+		m.Parent = parent
+		local cf = CFrame.lookAt(spec.Pos, spec.Look)
+
+		-- Dek papan kayu menjorok 9 stud ke atas sungai dalam
+		local deck = makePart({
+			Name = "PierDeck",
+			Size = Vector3.new(6.8, 0.55, 10.5),
+			CFrame = cf * CFrame.new(0, 0.45, -4.4),
+			Color = Color3.fromRGB(142, 102, 64),
+			Material = Enum.Material.WoodPlanks,
+			Parent = m,
+		})
+		-- 4 tiang pancang tertanam jauh sampai dasar sungai dalam (-14.5 stud!)
+		for _, px in ipairs({ -3.0, 3.0 }) do
+			for _, pz in ipairs({ -1.2, -8.8 }) do
+				makePart({
+					Name = "PierPiling",
+					Size = Vector3.new(0.75, 17.5, 0.75),
+					CFrame = cf * CFrame.new(px, -6.2, pz),
+					Color = Color3.fromRGB(96, 66, 40),
+					Material = Enum.Material.Wood,
+					Parent = m,
+				})
+			end
+		end
+		-- Lentera dermaga & joran pancing bambu bersandar
+		makePart({
+			Name = "PierLantern",
+			Size = Vector3.new(0.7, 0.85, 0.7),
+			CFrame = cf * CFrame.new(3.0, 2.9, -8.8),
+			Color = Color3.fromRGB(255, 228, 146),
+			Material = Enum.Material.Neon,
+			CanCollide = false,
+			Parent = m,
+		})
+		makePart({
+			Name = "FishingRodProp",
+			Size = Vector3.new(0.14, 0.14, 6.4),
+			CFrame = cf * CFrame.new(-2.4, 2.3, -7.8) * CFrame.Angles(math.rad(-26), math.rad(14), 0),
+			Color = Color3.fromRGB(184, 148, 86),
+			Material = Enum.Material.Wood,
+			CanCollide = false,
+			Parent = m,
+		})
+
+		local bb = Instance.new("BillboardGui")
+		bb.Size = UDim2.fromOffset(180, 36)
+		bb.StudsOffset = Vector3.new(0, 3.4, 0)
+		bb.MaxDistance = 65
+		bb.Parent = deck
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.fromScale(1, 1)
+		lbl.BackgroundTransparency = 1
+		lbl.Font = Enum.Font.Fondamento
+		lbl.TextColor3 = Color3.fromRGB(224, 246, 255)
+		lbl.TextStrokeTransparency = 0.25
+		lbl.TextScaled = true
+		lbl.Text = "🎣 " .. spec.Name
+		lbl.Parent = bb
+
+		local pr = Instance.new("ProximityPrompt")
+		pr.ActionText = "Memancing di Sungai"
+		pr.ObjectText = spec.Name
+		pr.HoldDuration = 0
+		pr.MaxActivationDistance = 11
+		pr.RequiresLineOfSight = false
+		pr.Parent = deck
+		table.insert(fishingPromptsRef, { Prompt = pr, SpotName = spec.Name })
+	end
 end
 
 function VillageDetailBuilder.Build(root: Instance)
@@ -1232,6 +1440,7 @@ function VillageDetailBuilder.Build(root: Instance)
 	buildVillageFloraTufts(folder)
 	buildAnimatedRiverFish(folder)
 	buildLiveVillageLivestockAndButterflies(folder)
+	buildFishingPiers(folder)
 end
 
 return VillageDetailBuilder

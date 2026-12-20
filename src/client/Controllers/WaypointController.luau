@@ -29,7 +29,8 @@ local QUEST_TARGETS = {
 
 local currentQuestIndex = 1
 
-local gpsEnabled = true
+-- GPS NONAKTIF saat awal bermain (hanya muncul ketika diaktifkan user dari Menu Pintasan!)
+local gpsEnabled = false
 local hudHidden = false
 local activeTarget: { Name: string, Pos: Vector3 }? = QUEST_TARGETS[1]
 
@@ -108,7 +109,8 @@ end
 local function applyGPSVisibility()
 	local show3D = (activeTarget ~= nil) and gpsEnabled and (not hudHidden)
 	if compassFrame then
-		compassFrame.Visible = (activeTarget ~= nil) and (not hudHidden)
+		-- Sembunyikan kapsul kompas GPS bila GPS nonaktif (hanya tampil ketika user mengaktifkan dari Menu Pintasan!)
+		compassFrame.Visible = show3D
 	end
 	if beaconPart then
 		beaconPart.Transparency = if show3D then 0.76 else 1
@@ -120,6 +122,21 @@ local function applyGPSVisibility()
 	if beamObj then
 		beamObj.Enabled = show3D
 	end
+end
+
+function WaypointController.SetEnabled(enabled: boolean)
+	gpsEnabled = enabled
+	playerGui:SetAttribute("GPSEnabled", gpsEnabled)
+	applyGPSVisibility()
+end
+
+function WaypointController.ToggleGPS(): boolean
+	WaypointController.SetEnabled(not gpsEnabled)
+	return gpsEnabled
+end
+
+function WaypointController.IsEnabled(): boolean
+	return gpsEnabled
 end
 
 local function createCompassBar()
@@ -199,10 +216,7 @@ local function createCompassBar()
 	bc.Parent = toggleBtn
 
 	toggleBtn.MouseButton1Click:Connect(function()
-		gpsEnabled = not gpsEnabled
-		toggleBtn.Text = if gpsEnabled then "GPS" else "OFF"
-		toggleBtn.BackgroundColor3 = if gpsEnabled then Color3.fromRGB(58, 152, 108) else Color3.fromRGB(78, 86, 92)
-		applyGPSVisibility()
+		WaypointController.SetEnabled(false)
 	end)
 
 	compassFrame = bar
@@ -213,6 +227,14 @@ local function createCompassBar()
 		hudHidden = (playerGui:GetAttribute("HideAllHUD") == true)
 		applyGPSVisibility()
 	end)
+	playerGui:GetAttributeChangedSignal("GPSEnabled"):Connect(function()
+		local wanted = (playerGui:GetAttribute("GPSEnabled") == true)
+		if wanted ~= gpsEnabled then
+			gpsEnabled = wanted
+			applyGPSVisibility()
+		end
+	end)
+	playerGui:SetAttribute("GPSEnabled", gpsEnabled)
 	hudHidden = (playerGui:GetAttribute("HideAllHUD") == true)
 	applyGPSVisibility()
 end
