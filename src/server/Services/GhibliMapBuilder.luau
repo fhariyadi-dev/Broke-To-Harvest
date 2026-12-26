@@ -4047,12 +4047,11 @@ local function buildWindingForestAndMountainRoads(parent: Instance)
 	})
 	addCarvedSign(passArch, "Celah Pegunungan", "Menuju Sungai & Desa Harmoni")
 
-	-- Kabut Tepi Hutan TEBAL & REALISTIS (3 lapisan kabut bergulung di belakang titik bangun Z = 975..998!)
+	-- Kabut Tepi Hutan Natural (lapisan embun tipis luas menyapu tanah — dipadukan dengan kabut 3D Atmosphere di client!)
 	local forestMistPos = TerrainBuilder.GetForestMistPos()
 	local forestMistLayers = {
-		{ Pos = forestMistPos + Vector3.new(0, 5.5, 4), Size = Vector3.new(90, 14, 24), PSize = NumberSequence.new(12, 24), Rate = 36, MinT = 0.28 },
-		{ Pos = forestMistPos + Vector3.new(0, 11.0, 14), Size = Vector3.new(120, 22, 28), PSize = NumberSequence.new(18, 34), Rate = 34, MinT = 0.22 },
-		{ Pos = forestMistPos + Vector3.new(0, 3.0, -10), Size = Vector3.new(54, 6, 20), PSize = NumberSequence.new(8, 15), Rate = 26, MinT = 0.48 },
+		{ Pos = forestMistPos + Vector3.new(0, 2.2, 6), Size = Vector3.new(220, 4, 58), PSize = NumberSequence.new(16, 28), Rate = 14, MinT = 0.84 },
+		{ Pos = forestMistPos + Vector3.new(0, 5.0, 22), Size = Vector3.new(280, 8, 64), PSize = NumberSequence.new(22, 36), Rate = 12, MinT = 0.80 },
 	}
 	for fmIdx, fl in ipairs(forestMistLayers) do
 		local fAnchor = makePart({
@@ -4064,18 +4063,22 @@ local function buildWindingForestAndMountainRoads(parent: Instance)
 			Parent = folder,
 		})
 		local fFx = Instance.new("ParticleEmitter")
-		fFx.Color = ColorSequence.new(Color3.fromRGB(234, 244, 242))
+		fFx.Texture = "rbxassetid://243660364"
+		fFx.Color = ColorSequence.new(Color3.fromRGB(204, 218, 216))
+		fFx.LightInfluence = 1
+		fFx.LightEmission = 0
 		fFx.Size = fl.PSize
 		fFx.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.72),
-			NumberSequenceKeypoint.new(0.45, fl.MinT),
-			NumberSequenceKeypoint.new(0.8, fl.MinT + 0.16),
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.35, fl.MinT),
+			NumberSequenceKeypoint.new(0.75, fl.MinT + 0.06),
 			NumberSequenceKeypoint.new(1, 1),
 		})
-		fFx.Lifetime = NumberRange.new(3.5, 6.0)
+		fFx.Lifetime = NumberRange.new(6.0, 10.0)
 		fFx.Rate = fl.Rate
-		fFx.Speed = NumberRange.new(0.4, 1.4)
-		fFx.RotSpeed = NumberRange.new(-12, 12)
+		fFx.Speed = NumberRange.new(0.25, 0.75)
+		fFx.RotSpeed = NumberRange.new(-5, 5)
+		fFx.SpreadAngle = Vector2.new(18, 8)
 		fFx.Parent = fAnchor
 	end
 
@@ -4190,16 +4193,59 @@ local function buildResearchPrologueZone(parent: Instance)
 		buildLantern(zone, Vector3.new(sideX, 0, lz))
 	end
 
-	-- Batas Kabut Alami TEBAL & REALISTIS (4 lapisan kabut bergulung dari Z = 1855 menebal hingga dinding kabut putih Z = 1756!)
+	-- Kabut Lembah 3D Realistis: Tirai Kabut Bergradasi Lembut (Volumetric Beam Curtains, 0% gumpalan asap kotak!) + Embun Tanah + Lighting.Atmosphere Dinamis!
+	local fogCurtainSpecs = {
+		{ Z = 1895, Y = 11, HalfW = 165, Height = 26, MidT = 0.86 },
+		{ Z = 1852, Y = 14, HalfW = 175, Height = 32, MidT = 0.78 },
+		{ Z = 1814, Y = 17, HalfW = 185, Height = 40, MidT = 0.68 },
+		{ Z = 1782, Y = 22, HalfW = 195, Height = 52, MidT = 0.56 },
+		{ Z = 1752, Y = 28, HalfW = 210, Height = 64, MidT = 0.42 },
+	}
+	for cIdx, fc in ipairs(fogCurtainSpecs) do
+		local holder = makePart({
+			Name = "VolumetricFogCurtain_" .. tostring(cIdx),
+			Size = Vector3.new(2, 2, 2),
+			Position = Vector3.new(0, fc.Y, fc.Z),
+			Transparency = 1,
+			CanCollide = false,
+			Parent = zone,
+		})
+		local a0 = Instance.new("Attachment")
+		a0.Position = Vector3.new(-fc.HalfW, 0, 0)
+		a0.Parent = holder
+		local a1 = Instance.new("Attachment")
+		a1.Position = Vector3.new(fc.HalfW, 0, 0)
+		a1.Parent = holder
+
+		local curtain = Instance.new("Beam")
+		curtain.Name = "MistLayerBeam"
+		curtain.Attachment0 = a0
+		curtain.Attachment1 = a1
+		curtain.Width0 = fc.Height
+		curtain.Width1 = fc.Height
+		curtain.FaceCamera = false
+		curtain.LightInfluence = 0.85
+		curtain.LightEmission = 0.08
+		curtain.Segments = 8
+		curtain.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(196, 210, 214)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(214, 224, 228)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(196, 210, 214)),
+		})
+		curtain.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.22, fc.MidT + 0.08),
+			NumberSequenceKeypoint.new(0.5, fc.MidT),
+			NumberSequenceKeypoint.new(0.78, fc.MidT + 0.08),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		curtain.Parent = holder
+	end
+
+	-- Lapisan embun tipis rendah menyapu rumput & jalan secara alami
 	local mistLayers = {
-		-- 1. Kabut tipis menyapu permukaan tanah mulai 80 stud sebelum batas
-		{ Pos = Vector3.new(0, 2.8, 1855), Size = Vector3.new(46, 5, 36), PSize = NumberSequence.new(8, 15), Rate = 26, MinT = 0.54 },
-		-- 2. Kabut menengah menyelimuti pagar & jalan (Z = 1815)
-		{ Pos = Vector3.new(0, 4.8, 1815), Size = Vector3.new(72, 9, 34), PSize = NumberSequence.new(12, 22), Rate = 36, MinT = 0.36 },
-		-- 3. Dinding kabut tebal utama tepat di batas perpindahan alam (Z = 1776)
-		{ Pos = Vector3.new(0, 7.5, 1776), Size = Vector3.new(115, 16, 28), PSize = NumberSequence.new(16, 30), Rate = 46, MinT = 0.20 },
-		-- 4. Lapisan kabut tinggi bergulung di latar belakang (Z = 1754) menutupi cakrawala dengan sangat realistis!
-		{ Pos = Vector3.new(0, 14.5, 1754), Size = Vector3.new(150, 26, 28), PSize = NumberSequence.new(22, 38), Rate = 44, MinT = 0.16 },
+		{ Pos = Vector3.new(0, 1.8, 1855), Size = Vector3.new(220, 3.5, 86), PSize = NumberSequence.new(18, 28), Rate = 10, MinT = 0.88 },
+		{ Pos = Vector3.new(0, 3.2, 1785), Size = Vector3.new(280, 6.0, 92), PSize = NumberSequence.new(24, 36), Rate = 12, MinT = 0.84 },
 	}
 	for mIdx, ml in ipairs(mistLayers) do
 		local mAnchor = makePart({
@@ -4211,27 +4257,83 @@ local function buildResearchPrologueZone(parent: Instance)
 			Parent = zone,
 		})
 		local mEmit = Instance.new("ParticleEmitter")
+		mEmit.Texture = "rbxassetid://243660364"
 		mEmit.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(232, 242, 248)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(214, 228, 238)),
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(204, 218, 222)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(186, 202, 208)),
 		})
+		mEmit.LightInfluence = 1
+		mEmit.LightEmission = 0
 		mEmit.Size = ml.PSize
 		mEmit.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.78),
-			NumberSequenceKeypoint.new(0.4, ml.MinT),
-			NumberSequenceKeypoint.new(0.78, ml.MinT + 0.15),
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.35, ml.MinT),
+			NumberSequenceKeypoint.new(0.75, ml.MinT + 0.06),
 			NumberSequenceKeypoint.new(1, 1),
 		})
-		mEmit.Lifetime = NumberRange.new(3.4, 5.8)
+		mEmit.Lifetime = NumberRange.new(6.5, 11.0)
 		mEmit.Rate = ml.Rate
-		mEmit.Speed = NumberRange.new(0.4, 1.5)
-		mEmit.RotSpeed = NumberRange.new(-14, 14)
-		mEmit.SpreadAngle = Vector2.new(35, 15)
+		mEmit.Speed = NumberRange.new(0.25, 0.70)
+		mEmit.RotSpeed = NumberRange.new(-5, 5)
+		mEmit.SpreadAngle = Vector2.new(18, 8)
 		mEmit.Parent = mAnchor
 	end
 
-	-- Papan Jalan Pulang dekat pintu keluar Kebun Riset (Z = 2018 -> jarak ke kabut Z = 1775 jauh & dramatis!)
-	buildRoadSign(zone, Vector3.new(-17.5, 0, 2018), "Jalan Pulang", "Arah Keluar Kebun", Color3.fromRGB(86, 68, 52), Vector3.new(0, 0, 2052))
+	-- Papan Petunjuk Kayu Kecil Natural di tepi Jalan Pulang (menggantikan papan raksasa!)
+	do
+		local signPos = Vector3.new(-12.2, 0, 2018)
+		local sgy = TerrainBuilder.GetGroundY(signPos.X, signPos.Z)
+		local smallSign = Instance.new("Model")
+		smallSign.Name = "PapanKecilJalanPulang"
+		smallSign.Parent = zone
+
+		local signCF = CFrame.lookAt(Vector3.new(signPos.X, sgy, signPos.Z), Vector3.new(0, sgy, 2036))
+		-- 1 tiang kayu ramping setinggi dada karakter
+		makePart({
+			Name = "SmallSignPost",
+			Size = Vector3.new(0.34, 4.4, 0.34),
+			CFrame = signCF * CFrame.new(0, 2.0, 0),
+			Color = Color3.fromRGB(108, 76, 46),
+			Material = Enum.Material.Wood,
+			Parent = smallSign,
+		})
+		-- Tutup kayu kecil di ujung tiang
+		makePart({
+			Name = "SmallSignCap",
+			Size = Vector3.new(0.46, 0.16, 0.46),
+			CFrame = signCF * CFrame.new(0, 4.25, 0),
+			Color = Color3.fromRGB(92, 64, 38),
+			Material = Enum.Material.Wood,
+			Parent = smallSign,
+		})
+		-- Bilah papan kayu kecil proporsional (3.4 x 1.05 stud)
+		local board = makePart({
+			Name = "SmallSignBoard",
+			Size = Vector3.new(3.4, 1.05, 0.20),
+			CFrame = signCF * CFrame.new(0.45, 3.35, -0.18),
+			Color = Color3.fromRGB(134, 96, 58),
+			Material = Enum.Material.WoodPlanks,
+			Parent = smallSign,
+		})
+		for _, face in ipairs({ Enum.NormalId.Front, Enum.NormalId.Back }) do
+			local sg = Instance.new("SurfaceGui")
+			sg.Face = face
+			sg.CanvasSize = Vector2.new(340, 105)
+			sg.LightInfluence = 0.45
+			sg.Parent = board
+
+			local lbl = Instance.new("TextLabel")
+			lbl.Size = UDim2.fromScale(1, 1)
+			lbl.BackgroundTransparency = 1
+			lbl.Font = Enum.Font.Fondamento
+			lbl.TextSize = 42
+			lbl.TextColor3 = Color3.fromRGB(252, 242, 216)
+			lbl.TextStrokeColor3 = Color3.fromRGB(54, 36, 20)
+			lbl.TextStrokeTransparency = 0.25
+			lbl.Text = "Jalan Pulang →"
+			lbl.Parent = sg
+		end
+	end
 
 	-- 2. Halaman & Pagar Lahan Penelitian Kampus (Z = 2040..2164)
 	buildFenceSegment(zone, Vector3.new(-52, 0, 2040), Vector3.new(-11, 0, 2040))

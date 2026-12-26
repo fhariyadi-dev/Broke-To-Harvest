@@ -12,19 +12,20 @@ local WaypointController = {}
 local localPlayer = Players.LocalPlayer
 local playerGui = localPlayer:WaitForChild("PlayerGui")
 
--- Target koordinat per nomor Quest aktif (9 Misi termasuk Task Khusus Bersihkan Gubuk Tua!)
+-- Target koordinat per nomor Quest aktif (10 Misi mulai dari Riset Lapangan Fakultas!)
 local RESEARCH_EXIT_TARGET = { Name = "Jalan Pulang (Arah Utara)", Pos = Vector3.new(0, 4, 1778) }
 
 local QUEST_TARGETS = {
-	[1] = { Name = "TANIRO — Tepi Hutan Belantara", Pos = Vector3.new(-19, 4, 926) },
-	[2] = { Name = "Gubuk Tua — Bersihkan 5 Kotoran", Pos = Vector3.new(68, 4, 640) },
-	[3] = { Name = "Peti Kayu Gubuk — Sarung Tangan", Pos = Vector3.new(68, 4, 640) },
-	[4] = { Name = "Toko Bibit — Desa Harmoni", Pos = Vector3.new(-36, 4, -34) },
-	[5] = { Name = "Kebun Utama Desa", Pos = Vector3.new(-48, 4, 55) },
-	[6] = { Name = "Pasar Desa", Pos = Vector3.new(14, 4, -44) },
-	[7] = { Name = "Toko Obat Tanaman", Pos = Vector3.new(38, 4, -34) },
-	[8] = { Name = "Kebun Terbengkalai", Pos = Vector3.new(16, 4, 36) },
-	[9] = { Name = "Area Ekspansi", Pos = Vector3.new(16, 4, 86) },
+	[1] = { Name = "Kebun Riset — Periksa 3 Titik Riset", Pos = Vector3.new(0, 4, 2110) },
+	[2] = { Name = "TANIRO — Tepi Hutan Belantara", Pos = Vector3.new(-19, 4, 926) },
+	[3] = { Name = "Gubuk Tua — Bersihkan 5 Kotoran", Pos = Vector3.new(68, 4, 640) },
+	[4] = { Name = "Peti Kayu Gubuk — Sarung Tangan", Pos = Vector3.new(68, 4, 640) },
+	[5] = { Name = "Toko Bibit — Desa Harmoni", Pos = Vector3.new(-36, 4, -34) },
+	[6] = { Name = "Kebun Utama Desa", Pos = Vector3.new(-48, 4, 55) },
+	[7] = { Name = "Pasar Desa", Pos = Vector3.new(14, 4, -44) },
+	[8] = { Name = "Toko Obat Tanaman", Pos = Vector3.new(38, 4, -34) },
+	[9] = { Name = "Kebun Terbengkalai", Pos = Vector3.new(16, 4, 36) },
+	[10] = { Name = "Area Ekspansi", Pos = Vector3.new(16, 4, 86) },
 }
 
 local currentQuestIndex = 1
@@ -311,9 +312,9 @@ function WaypointController.Init()
 			end
 		end
 
-		-- Jika masih di Lahan Penelitian / Jalan Pulang (Z > 1730) saat Quest 1, arahkan GPS ke Jalan Pulang Berkabut (Utara) dulu!
+		-- Jika masih di Lahan Penelitian / Jalan Pulang (Z > 1730) saat Quest 2, arahkan GPS ke Jalan Pulang Berkabut (Utara)!
 		local resolvedTarget = activeTarget
-		if currentQuestIndex == 1 and hrp.Position.Z > 1730 then
+		if currentQuestIndex == 2 and hrp.Position.Z > 1730 then
 			resolvedTarget = RESEARCH_EXIT_TARGET
 		end
 

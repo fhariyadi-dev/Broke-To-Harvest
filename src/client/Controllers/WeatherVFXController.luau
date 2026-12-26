@@ -3,9 +3,13 @@
 -- Efek visual air hujan nyata (streak turun deras + cipratan tanah), langit berbintang malam,
 -- dan dukungan Mode Grafis Ringan untuk laptop berspesifikasi rendah!
 
+local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
+
+local WeatherConfig = require(ReplicatedStorage.Configs.WeatherConfig)
 
 local WeatherVFXController = {}
 
@@ -16,6 +20,8 @@ local splashPart: Part? = nil
 local splashEmitter: ParticleEmitter? = nil
 local starPart: Part? = nil
 local starEmitter: ParticleEmitter? = nil
+local mistBlurEffect: BlurEffect? = nil
+local currentFogAlpha = 0
 
 local currentWeather = "Cerah"
 local currentPhase = "Pagi"
@@ -158,29 +164,91 @@ local function ensureVFXAnchors()
 	starPart = st
 	starEmitter = stEmit
 
+	-- 4. Efek Blur Super Lembut saat memasuki inti kabut 3D (transisi pandangan realistis!)
+	local existingBlur = Lighting:FindFirstChild("MistDepthBlur")
+	if existingBlur and existingBlur:IsA("BlurEffect") then
+		mistBlurEffect = existingBlur
+	else
+		local b = Instance.new("BlurEffect")
+		b.Name = "MistDepthBlur"
+		b.Size = 0
+		b.Enabled = false
+		b.Parent = Lighting
+		mistBlurEffect = b
+	end
+
+	-- Helper menghitung intensitas Kabut 3D Realistis berdasarkan posisi pemain di Jalan Pulang Berkabut & Kabut Tepi Hutan!
+	local function computeReal3DFogAlpha(pos: Vector3): number
+		-- 1. Jalan Pulang Berkabut (Z = 2045 -> 1775: kabut lembah realistis menebal bertahap dari gerbang kebun hingga putih pekat!)
+		if pos.Z >= 1730 and pos.Z <= 2050 and math.abs(pos.X) <= 120 then
+			local zProgress = math.clamp((2045 - pos.Z) / 268, 0, 1)
+			return 0.14 + 0.86 * (zProgress * zProgress * (3 - 2 * zProgress))
+		end
+		-- 2. Tepi Kabut Hutan Belantara belakang TANIRO (Z = 925 -> 985)
+		if pos.Z >= 925 and pos.Z <= 1015 and math.abs(pos.X) <= 95 then
+			local fProgress = math.clamp((pos.Z - 932) / 48, 0, 1)
+			return fProgress * 0.65
+		end
+		return 0
+	end
+
 	local accum = 0
 	RunService.Heartbeat:Connect(function(dt)
 		accum += dt
 		if accum < 0.06 then
 			return
 		end
+		local stepDt = accum
 		accum = 0
 		local cam = Workspace.CurrentCamera
 		if not cam then
 			return
 		end
 		local pos = cam.CFrame.Position
+		local char = localPlayer.Character
+		local hrp = if char then char:FindFirstChild("HumanoidRootPart") else nil
+
 		if rainEmitter and rainEmitter.Enabled and rainPart then
 			rainPart.CFrame = CFrame.new(pos.X, pos.Y + 24, pos.Z)
 			if splashPart then
-				local char = localPlayer.Character
-				local hrp = if char then char:FindFirstChild("HumanoidRootPart") else nil
 				local baseY = if hrp and hrp:IsA("BasePart") then (hrp.Position.Y - 2.6) else math.max(0.2, pos.Y - 8)
 				splashPart.CFrame = CFrame.new(pos.X, baseY, pos.Z)
 			end
 		end
 		if starEmitter and starEmitter.Enabled and starPart then
 			starPart.CFrame = CFrame.new(pos.X, pos.Y + 165, pos.Z)
+		end
+
+		-- === KABUT ATMOSFER 3D REALISTIS (Lighting.Atmosphere Density + Haze + Depth Blur) ===
+		local targetAlpha = if hrp and hrp:IsA("BasePart") then computeReal3DFogAlpha(hrp.Position) else 0
+		if math.abs(targetAlpha - currentFogAlpha) > 0.002 or targetAlpha > 0.005 then
+			currentFogAlpha += (targetAlpha - currentFogAlpha) * math.clamp(stepDt * 3.8, 0, 1)
+			local atmo = Lighting:FindFirstChildOfClass("Atmosphere")
+			local wCfg = WeatherConfig.Weathers[currentWeather] or WeatherConfig.Weathers.Cerah
+			if atmo and wCfg then
+				local baseDensity = wCfg.AtmosphereDensity or 0.28
+				local baseOffset = wCfg.AtmosphereOffset or 0.25
+				local baseCol = if currentPhase == "Malam"
+					then Color3.fromRGB(72, 92, 138)
+					elseif currentPhase == "Senja" then Color3.fromRGB(246, 186, 146)
+					else wCfg.AtmosphereColor
+				local baseDecay = if currentPhase == "Malam" then Color3.fromRGB(48, 62, 98) else wCfg.AtmosphereDecay
+				local fogCol = if currentPhase == "Malam"
+					then Color3.fromRGB(132, 148, 174)
+					elseif currentPhase == "Senja" then Color3.fromRGB(218, 214, 206)
+					else Color3.fromRGB(214, 224, 226)
+
+				atmo.Density = baseDensity + (0.86 - baseDensity) * currentFogAlpha
+				atmo.Offset = baseOffset * (1 - currentFogAlpha)
+				atmo.Haze = 0.8 + 8.5 * currentFogAlpha
+				atmo.Color = baseCol:Lerp(fogCol, currentFogAlpha * 0.92)
+				atmo.Decay = baseDecay:Lerp(fogCol, currentFogAlpha * 0.85)
+			end
+			if mistBlurEffect then
+				local blurAmt = math.max(0, (currentFogAlpha - 0.62) / 0.38) * 10
+				mistBlurEffect.Size = blurAmt
+				mistBlurEffect.Enabled = blurAmt > 0.2
+			end
 		end
 	end)
 end

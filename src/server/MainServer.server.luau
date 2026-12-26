@@ -159,18 +159,19 @@ for areaId, prompt in pairs(prompts.Expansions) do
 	end)
 end
 
--- Hubungkan interaksi Meja Penelitian Lapangan & 2 Stasiun Pengamatan Kebun Riset (masuk Jurnal Agronomi!)
+-- Hubungkan interaksi Meja Penelitian Lapangan & 2 Stasiun Pengamatan Kebun Riset (Misi 1: Riset Lapangan 3/3!)
 if prompts.ResearchDesk then
 	prompts.ResearchDesk.Triggered:Connect(function(player)
-		if DataService.RecordResearchNote(player, "MejaCatatan") then
+		local isNew = DataService.RecordResearchNote(player, "MejaCatatan")
+		if isNew then
 			DataService.AddXP(player, 20)
+			ShopAndQuestService.RecordMetric(player, "ResearchChecks", 0)
 		end
-		DataService.Notify(
-			player,
-			"📓 Catatan Lapangan Selesai",
-			"Pengamatan petak uji tercatat di Jurnal Agronomi [J]. Melangkahlah ke arah utara menyusuri jalan pulang yang mulai diselimuti kabut sore.",
-			"Education"
-		)
+		local done = DataService.Get(player).Stats.ResearchChecks or 0
+		local nextHint = if done >= 3
+			then "Seluruh data riset lengkap (3/3)! Sekarang melangkahlah ke utara menyusuri Jalan Pulang berkabut."
+			else ("Data riset tercatat (" .. tostring(done) .. "/3). Periksa juga sampel Tanah Uji & Daun Layu di Kebun Riset!")
+		DataService.Notify(player, "📓 Meja Catatan Lapangan", nextHint, "Education")
 	end)
 end
 
@@ -179,9 +180,12 @@ for _, sampleInfo in ipairs(prompts.ResearchSamples or {}) do
 		local isNew = DataService.RecordResearchNote(player, sampleInfo.Id)
 		if isNew then
 			DataService.AddXP(player, 25)
+			ShopAndQuestService.RecordMetric(player, "ResearchChecks", 0)
 		end
-		local tag = if isNew then " (+25 XP • Dicatat ke Jurnal [J]!)" else " (Sudah tercatat di Jurnal)"
-		DataService.Notify(player, "🔬 " .. sampleInfo.Title .. tag, sampleInfo.Note, "Education")
+		local done = DataService.Get(player).Stats.ResearchChecks or 0
+		local tag = if isNew then (" (" .. tostring(done) .. "/3 • +25 XP!)") else " (Sudah tercatat)"
+		local readyNote = if done >= 3 then " • Riset tuntas! Silakan menuju Jalan Pulang di utara." else ""
+		DataService.Notify(player, "🔬 " .. sampleInfo.Title .. tag, sampleInfo.Note .. readyNote, "Education")
 	end)
 end
 
@@ -208,7 +212,13 @@ fishingStateRemote.OnServerEvent:Connect(function(player, payload)
 		releaseFisher(player)
 	elseif payload.Action == "Finish" and type(payload.Quality) == "string" then
 		releaseFisher(player)
-		ShopAndQuestService.CompleteFishing(player, payload.Quality)
+		local caughtFish = ShopAndQuestService.CompleteFishing(player, payload.Quality)
+		if caughtFish then
+			fishingStateRemote:FireClient(player, {
+				Action = "Caught",
+				Fish = caughtFish,
+			})
+		end
 	end
 end)
 
@@ -436,6 +446,21 @@ task.spawn(function()
 			if hrp and hrp:IsA("BasePart") then
 				local p = hrp.Position
 				if p.Z <= 1783 and p.Z >= 1740 and math.abs(p.X) <= 44 then
+					local profCheck = DataService.Get(plr)
+					local researchDone = (profCheck and profCheck.Stats and profCheck.Stats.ResearchChecks) or 0
+					if researchDone < 3 then
+						realmCooldown[plr.UserId] = now - 3.0
+						DataService.Notify(
+							plr,
+							"📋 Selesaikan Riset Lapangan Dulu (" .. tostring(researchDone) .. "/3)",
+							"Periksa dulu Meja Catatan, Tanah Uji, & Daun Layu di Kebun Riset Fakultas sebelum berjalan pulang!",
+							"Warning"
+						)
+						if char and char.PrimaryPart then
+							char:PivotTo(CFrame.lookAt(Vector3.new(p.X, p.Y, 1806), Vector3.new(0, p.Y, 2080)))
+						end
+						continue
+					end
 					realmCooldown[plr.UserId] = now
 					realmTransitionRemote:FireClient(plr, {
 						Title = "Hujan & Kabut Sore",

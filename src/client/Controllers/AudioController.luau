@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
 
 local AudioConfig = require(ReplicatedStorage.Configs.AudioConfig)
 
@@ -20,6 +21,7 @@ local currentZoneTrack = ""
 local currentWeatherId = "Cerah"
 
 local bgmSounds: { [string]: Sound } = {}
+local spatialSounds: { Sound } = {}
 local rainSound: Sound? = nil
 
 local function createLoopSound(name: string, soundId: string, baseVol: number): Sound?
@@ -82,6 +84,64 @@ function AudioController.Init()
 		bgmSounds.Festival = festSnd
 	end
 	rainSound = createLoopSound("RainAmbience", AudioConfig.RainAmbience, 0.30)
+
+	-- === AUDIO ALAM 3D SPASIAL (Gemericik Sungai, Kincir Air, Air Mancur, & Semilir Hutan!) ===
+	local oldSpatial = Workspace:FindFirstChild("DesaHarmoniSpatialAudio")
+	if oldSpatial then
+		oldSpatial:Destroy()
+	end
+	local spatialFolder = Instance.new("Folder")
+	spatialFolder.Name = "DesaHarmoniSpatialAudio"
+	spatialFolder.Parent = Workspace
+	table.clear(spatialSounds)
+
+	local spatialSpecs = {
+		{ Name = "KincirAirSungai", Pos = Vector3.new(-137.5, 1.5, 14), Id = AudioConfig.RiverAmbience, Vol = 0.58, Pitch = 0.72, MinD = 14, MaxD = 92, LowGain = 4, HighGain = -4 },
+		{ Name = "SungaiBaratDermaga", Pos = Vector3.new(-140, 0.5, -44), Id = AudioConfig.RiverAmbience, Vol = 0.45, Pitch = 0.78, MinD = 12, MaxD = 78, LowGain = 3, HighGain = -5 },
+		{ Name = "SungaiSelatanDermaga", Pos = Vector3.new(46, 0.5, 386), Id = AudioConfig.RiverAmbience, Vol = 0.46, Pitch = 0.76, MinD = 12, MaxD = 80, LowGain = 3, HighGain = -5 },
+		{ Name = "AirMancurAlunAlun", Pos = Vector3.new(0, 3.0, -10), Id = AudioConfig.FountainAmbience, Vol = 0.44, Pitch = 1.24, MinD = 10, MaxD = 56, LowGain = -4, HighGain = 3 },
+		{ Name = "AnginHutanTaniro", Pos = Vector3.new(12, 8.0, 880), Id = AudioConfig.ForestAmbience, Vol = 0.30, Pitch = 0.52, MinD = 22, MaxD = 135, LowGain = 2, HighGain = -12 },
+		{ Name = "AnginHutanGubuk", Pos = Vector3.new(32, 8.0, 640), Id = AudioConfig.ForestAmbience, Vol = 0.28, Pitch = 0.50, MinD = 22, MaxD = 130, LowGain = 2, HighGain = -12 },
+		{ Name = "AnginBukitKincir", Pos = Vector3.new(-85, 16.0, -210), Id = AudioConfig.ForestAmbience, Vol = 0.32, Pitch = 0.56, MinD = 20, MaxD = 120, LowGain = 1, HighGain = -10 },
+	}
+	for _, sp in ipairs(spatialSpecs) do
+		if sp.Id and sp.Id ~= "" then
+			local emitterPart = Instance.new("Part")
+			emitterPart.Name = sp.Name
+			emitterPart.Anchored = true
+			emitterPart.CanCollide = false
+			emitterPart.CanQuery = false
+			emitterPart.CanTouch = false
+			emitterPart.CastShadow = false
+			emitterPart.Transparency = 1
+			emitterPart.Size = Vector3.new(1, 1, 1)
+			emitterPart.Position = sp.Pos
+			emitterPart.Parent = spatialFolder
+
+			local snd = Instance.new("Sound")
+			snd.Name = sp.Name .. "_3D"
+			snd.SoundId = sp.Id
+			snd.Looped = true
+			snd.Volume = sp.Vol
+			snd.PlaybackSpeed = sp.Pitch
+			snd.RollOffMode = Enum.RollOffMode.InverseTapered
+			snd.RollOffMinDistance = sp.MinD
+			snd.RollOffMaxDistance = sp.MaxD
+			snd:SetAttribute("BaseVolume", sp.Vol)
+			snd.Parent = emitterPart
+
+			local eq = Instance.new("EqualizerSoundEffect")
+			eq.LowGain = sp.LowGain
+			eq.MidGain = 0
+			eq.HighGain = sp.HighGain
+			eq.Parent = snd
+
+			pcall(function()
+				snd:Play()
+			end)
+			table.insert(spatialSounds, snd)
+		end
+	end
 
 	-- Crossfade BGM otomatis mengikuti zona karakter (Kebun Riset <-> Desa Harmoni <-> Festival)
 	crossfadeTo(detectPlayerZoneTrack())
@@ -186,6 +246,12 @@ function AudioController.SetMusicMuted(muted: boolean): boolean
 				end)
 			end
 			rainSound.Volume = rVol
+		end
+	end
+	for _, s3d in ipairs(spatialSounds) do
+		if s3d and s3d.Parent then
+			local bVol = (s3d:GetAttribute("BaseVolume") :: number?) or 0.35
+			s3d.Volume = if isMusicMuted then 0 else bVol
 		end
 	end
 	return isMusicMuted

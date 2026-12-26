@@ -10,8 +10,11 @@ local AudioConfig = {
 	GhibliVillageBGM = "rbxassetid://1848354536", -- APM Music: Relaxed Scene (Musik akustik hangat ala pedesaan Ghibli)
 	FestivalEndingBGM = "rbxassetid://1837879082",-- APM Music: Paradise Falls (Musik ceria & megah untuk Festival Panen Raya)
 
-	-- Ambience Cuaca & Lingkungan
-	RainAmbience = "rbxassetid://9112854440",     -- Roblox Official SFX: Rain On Leaves 2 (Suara rintik hujan lembut di dedaunan)
+	-- Ambience Cuaca & Lingkungan 3D Spasial (makin dekat makin jelas, makin jauh makin pelan!)
+	RainAmbience = "rbxassetid://9112854440",     -- Roblox Official SFX: Rain On Leaves 2 (Rintik hujan lembut)
+	RiverAmbience = "rbxassetid://9112854440",    -- Gemericik aliran sungai & kincir air (ditala pitch + EQ 3D spasial)
+	FountainAmbience = "rbxassetid://9112854440", -- Percikan air mancur Alun-alun (cerah & jernih)
+	ForestAmbience = "rbxassetid://9112854440",   -- Semilir angin dedaunan Hutan Belantara & Bukit Kincir
 
 	-- SFX Interaksi Singkat
 	ClickSFX = "rbxassetid://9119713951",         -- Roblox Official SFX: Switch 2 (Klik tombol & interaksi halus)

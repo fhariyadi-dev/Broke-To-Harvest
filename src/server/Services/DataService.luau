@@ -86,6 +86,7 @@ local function createDefaultProfile()
 		},
 		Harvests = {},
 		PremiumHarvests = {},
+		Fish = {}, -- Koleksi ikan hasil pancingan (termasuk IKAN SECRET!) tersimpan di Backpack!
 		UnlockedAreas = {
 			KebunUtama = true,
 			KebunTerbengkalai = false,
@@ -105,6 +106,7 @@ local function createDefaultProfile()
 			ResearchChecks = 0,
 			CompostCollected = 0,
 			FishCaught = 0,
+			SecretFishCaught = 0,
 			AnimalsPetted = 0,
 			EndingReady = 0,
 		},
@@ -201,7 +203,9 @@ function DataService.LoadPlayer(player: Player)
 	profile.NextLevelXP = 75 + profile.Level * 30
 	profile.FarmerTitle = DataService.GetFarmerTitle(profile.Level)
 	profile.Achievements = profile.Achievements or {}
+	profile.Fish = profile.Fish or {}
 	profile.Stats.AnimalsPetted = profile.Stats.AnimalsPetted or 0
+	profile.Stats.SecretFishCaught = profile.Stats.SecretFishCaught or 0
 
 	profiles[player.UserId] = profile
 	DataService.Sync(player)
