@@ -2,6 +2,8 @@
 -- ReplicatedStorage/Configs/ShopConfig.luau
 -- Daftar item untuk Toko Bibit, Toko Peralatan, Toko Pestisida, Pasar Desa, dan Ekspansi Lahan.
 
+local CropConfig = require(script.Parent:WaitForChild("CropConfig"))
+
 local ShopConfig = {}
 
 ShopConfig.Items = {
@@ -158,14 +160,17 @@ ShopConfig.Expansions = {
 }
 
 -- Daftar Pesanan Harian Warga Desa (Daily Orders — bonus koin & pupuk organik!)
-ShopConfig.DailyOrderTemplates = {
+-- RewardMoney TIDAK ditulis manual: dihitung di bawah dari harga jual tanaman di CropConfig,
+-- supaya pesanan selalu lebih untung daripada menjual barang yang sama di Pasar Desa.
+local DAILY_ORDER_BONUS = 1.25 -- 1.25 = 25% di atas harga pasar biasa
+
+local dailyOrderTemplates: { any } = {
 	{
 		Id = "Order_WarungSari",
 		Requester = "Bu Sari (Toko Bibit)",
 		Title = "Pesanan Sambal & Sayur Segar",
 		Note = "Warga memesan tomat dan cabai sehat bebas hama untuk dapur desa hari ini.",
 		Requirements = { Tomat = 2, Cabai = 1 },
-		RewardMoney = 160,
 		BonusPupuk = 1,
 	},
 	{
@@ -174,7 +179,6 @@ ShopConfig.DailyOrderTemplates = {
 		Title = "Jamuan Musyawarah Balai Desa",
 		Note = "Balai desa membutuhkan jagung manis dan kubis renyah dari kebun terbaikmu.",
 		Requirements = { Jagung = 2, Kubis = 1 },
-		RewardMoney = 210,
 		BonusPupuk = 1,
 	},
 	{
@@ -183,7 +187,6 @@ ShopConfig.DailyOrderTemplates = {
 		Title = "Pasokan Beras Lumbung Pangan",
 		Note = "Cadangan gabah desa perlu ditambah dari hasil panen padi berkualitas.",
 		Requirements = { Padi = 2, Tomat = 1 },
-		RewardMoney = 230,
 		BonusPupuk = 2,
 	},
 	{
@@ -192,7 +195,6 @@ ShopConfig.DailyOrderTemplates = {
 		Title = "Manisan Stroberi & Tomat Segar",
 		Note = "Minuman buah segar desa sedang laris manis! Butuh stroberi dan tomat matang.",
 		Requirements = { Stroberi = 2, Tomat = 1 },
-		RewardMoney = 290,
 		BonusPupuk = 2,
 	},
 	{
@@ -201,7 +203,6 @@ ShopConfig.DailyOrderTemplates = {
 		Title = "Keranjang Sayur Pasar Harian",
 		Note = "Pasar pagi mencari cabai rawit dan kubis segar hasil budidaya organik.",
 		Requirements = { Cabai = 2, Kubis = 2 },
-		RewardMoney = 245,
 		BonusPupuk = 1,
 	},
 	{
@@ -210,9 +211,23 @@ ShopConfig.DailyOrderTemplates = {
 		Title = "Bekal Panen Gotong Royong",
 		Note = "Para petani sedang gotong royong irigasi — butuh pasokan padi dan jagung segar.",
 		Requirements = { Padi = 2, Jagung = 2 },
-		RewardMoney = 270,
 		BonusPupuk = 2,
 	},
 }
+
+for _, order in ipairs(dailyOrderTemplates) do
+	local marketValue = 0
+	for cropId, qty in pairs(order.Requirements) do
+		local crop = (CropConfig.Crops :: any)[cropId]
+		if crop then
+			marketValue += crop.SellPrice * qty
+		else
+			warn("[ShopConfig] Pesanan " .. order.Id .. " meminta tanaman yang tidak ada: " .. tostring(cropId))
+		end
+	end
+	order.RewardMoney = math.ceil(marketValue * DAILY_ORDER_BONUS / 10) * 10 -- dibulatkan ke 10 G
+end
+
+ShopConfig.DailyOrderTemplates = dailyOrderTemplates
 
 return ShopConfig

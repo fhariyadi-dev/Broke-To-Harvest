@@ -62,7 +62,10 @@ local CutsceneController = require(Controllers:WaitForChild("CutsceneController"
 local WeatherVFXController = require(Controllers:WaitForChild("WeatherVFXController"))
 local WaypointController = require(Controllers:WaitForChild("WaypointController"))
 local AudioController = require(Controllers:WaitForChild("AudioController"))
+local FishingRig = require(Controllers:WaitForChild("FishingRig"))
 local FishingController = require(Controllers:WaitForChild("FishingController"))
+local AnimalController = require(Controllers:WaitForChild("AnimalController"))
+local ModelController = require(Controllers:WaitForChild("ModelController"))
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 
@@ -75,6 +78,8 @@ WeatherVFXController.Init()
 WaypointController.Init()
 AudioController.Init()
 FishingController.Init(remotes)
+ModelController.Init()
+AnimalController.Init()
 
 local introTriggered = false
 
@@ -134,42 +139,9 @@ farmActionRemote.OnClientEvent:Connect(function(payload)
 	if not char then
 		return
 	end
-	local shoulder: Motor6D? = nil
-	for _, d in ipairs(char:GetDescendants()) do
-		if d:IsA("Motor6D") and (d.Name == "RightShoulder" or d.Name == "Right Shoulder") then
-			shoulder = d
-			break
-		end
-	end
-	if not shoulder then
-		return
-	end
-
 	farmActionBusy = true
-	local origC0 = shoulder.C0
-	local upAngle = if kind == "Water" then CFrame.Angles(math.rad(68), math.rad(-14), 0) else CFrame.Angles(math.rad(96), 0, math.rad(-10))
-	local downAngle = if kind == "Water" then CFrame.Angles(math.rad(42), math.rad(12), math.rad(16)) else CFrame.Angles(math.rad(-22), 0, math.rad(6))
-
-	task.spawn(function()
-		local twUp = TweenService:Create(shoulder, TweenInfo.new(0.11, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-			C0 = origC0 * upAngle,
-		})
-		twUp:Play()
-		twUp.Completed:Wait()
-		if shoulder and shoulder.Parent then
-			local twDown = TweenService:Create(shoulder, TweenInfo.new(0.13, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-				C0 = origC0 * downAngle,
-			})
-			twDown:Play()
-			twDown.Completed:Wait()
-		end
-		if shoulder and shoulder.Parent then
-			local twBack = TweenService:Create(shoulder, TweenInfo.new(0.14, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {
-				C0 = origC0,
-			})
-			twBack:Play()
-			twBack.Completed:Wait()
-		end
+	FishingRig.SwingArm(char, kind)
+	task.delay(0.4, function()
 		farmActionBusy = false
 	end)
 end)

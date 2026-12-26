@@ -22,10 +22,10 @@ local QUEST_TARGETS = {
 	[2] = { Name = "TANIRO — Tepi Hutan Belantara", Pos = Vector3.new(-19, 4, 926) },
 	[3] = { Name = "Gubuk Tua — Bersihkan 5 Kotoran", Pos = Vector3.new(68, 4, 640) },
 	[4] = { Name = "Peti Kayu Gubuk — Sarung Tangan", Pos = Vector3.new(68, 4, 640) },
-	[5] = { Name = "Toko Bibit — Desa Harmoni", Pos = Vector3.new(-36, 4, -34) },
+	[5] = { Name = "Toko Bibit — Desa Harmoni", Pos = Vector3.new(-66, 4, -42) },
 	[6] = { Name = "Kebun Utama Desa", Pos = Vector3.new(-48, 4, 55) },
-	[7] = { Name = "Pasar Desa", Pos = Vector3.new(14, 4, -44) },
-	[8] = { Name = "Toko Obat Tanaman", Pos = Vector3.new(38, 4, -34) },
+	[7] = { Name = "Pasar Desa", Pos = Vector3.new(26, 4, -47) },
+	[8] = { Name = "Toko Obat Tanaman", Pos = Vector3.new(66, 4, -42) },
 	[9] = { Name = "Kebun Terbengkalai", Pos = Vector3.new(16, 4, 36) },
 	[10] = { Name = "Area Ekspansi", Pos = Vector3.new(16, 4, 86) },
 }

@@ -342,7 +342,6 @@ function ShopAndQuestService.CompleteFishing(player: Player, quality: string): a
 		profile.Stats.SecretFishCaught = (profile.Stats.SecretFishCaught or 0) + 1
 	end
 	local isNewSpecies, isNewRecord = DataServiceRef.RecordJournalFish(player, fish.Id, weightKg)
-	profile.Energy = math.min(profile.MaxEnergy, (profile.Energy or 100) + 8)
 	DataServiceRef.AddXP(player, fish.XP)
 	DataServiceRef.Sync(player)
 
@@ -569,8 +568,6 @@ function ShopAndQuestService.Init(dataService: any, mapBuilder: any, weatherServ
 				ShopAndQuestService.SellAllFish(player, payload.IncludeSecret == true)
 			elseif payload.Action == "ClaimDailyOrder" then
 				ShopAndQuestService.ClaimDailyOrder(player)
-			elseif payload.Action == "FinishFishing" and type(payload.Quality) == "string" then
-				ShopAndQuestService.CompleteFishing(player, payload.Quality)
 			elseif payload.Action == "DiscardItem" and type(payload.Bucket) == "string" and type(payload.Id) == "string" then
 				local allowedBuckets: { [string]: boolean } = {
 					Fish = true,

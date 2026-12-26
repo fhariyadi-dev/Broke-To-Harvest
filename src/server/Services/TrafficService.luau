@@ -1,7 +1,7 @@
 --!strict
 -- ServerScriptService/Services/TrafficService.luau
 -- Aktivitas kehidupan Warga Lokal Desa Harmoni:
---   * 5 warga desa Humanoid R15 ASLI yang berjalan santai mengelilingi jalan paping semen desa & Alun-alun.
+--   * 8 warga desa Humanoid R15 ASLI yang berjalan santai mengelilingi jalan paping semen desa & Alun-alun.
 --   * Dilengkapi ProximityPrompt ("Ajak Bicara"): saat pemain mengajak bicara, warga otomatis BERHENTI
 --     berjalan, menoleh menghadap pemain selama berdialog, lalu kembali melanjutkan langkah setelah dialog selesai!
 
@@ -249,7 +249,7 @@ function TrafficService.Init(remotes: Folder?)
 	folder.Name = "VillageWalkers"
 	folder.Parent = Workspace
 
-	-- 5 Warga Lokal Desa Harmoni berjalan santai di jalanan paping semen desa & semua bisa diajak berdialog!
+	-- 8 Warga Lokal Desa Harmoni berjalan santai di jalanan paping semen desa & semua bisa diajak berdialog!
 	local villagerConfigs: { WalkerConfig } = {
 		{
 			Name = "Kang Asep",
@@ -319,6 +319,48 @@ function TrafficService.Init(remotes: Folder?)
 			Lines = {
 				"Air mancur batu tiga tingkat di Alun-alun sekarang jadi tempat favorit warga buat duduk santai sore-sore!",
 				"Kabarnya kalau kamu berhasil membuka seluruh lahan ekspansi dan panen besar, desa kita bakal menggelar Festival Panen meriah!",
+			},
+		},
+		{
+			Name = "Pak Karto",
+			Role = "Petani Padi",
+			Start = Vector3.new(-70, 0.48, -138),
+			End = Vector3.new(70, 0.48, -138),
+			Speed = 6.4,
+			Shirt = Color3.fromRGB(150, 132, 92),
+			Pants = Color3.fromRGB(66, 58, 48),
+			HatColor = Color3.fromRGB(208, 182, 120),
+			Lines = {
+				"Gang paling utara ini baru, lho. Rumahnya bertambah, tetangga jadi makin ramai.",
+				"Padi itu tidak harus terendam terus. Airnya diselingi kering sebentar, akarnya malah lebih kuat.",
+			},
+		},
+		{
+			Name = "Mbak Wulan",
+			Role = "Pedagang Sayur",
+			Start = Vector3.new(-72, 0.48, -28),
+			End = Vector3.new(72, 0.48, -28),
+			Speed = 7.0,
+			Shirt = Color3.fromRGB(196, 120, 150),
+			Pants = Color3.fromRGB(72, 64, 86),
+			HatColor = nil,
+			Lines = {
+				"Sayurku dipetik subuh tadi, masih segar! Jual ke pasar jangan menunggu layu, ya.",
+				"Dari ujung toko bibit sampai toko obat sekarang jalannya lega sekali.",
+			},
+		},
+		{
+			Name = "Kang Dadang",
+			Role = "Pengantar Kompos",
+			Start = Vector3.new(-78, 0.48, 98),
+			End = Vector3.new(-4, 0.48, 98),
+			Speed = 6.8,
+			Shirt = Color3.fromRGB(108, 128, 88),
+			Pants = Color3.fromRGB(62, 56, 48),
+			HatColor = Color3.fromRGB(190, 162, 104),
+			Lines = {
+				"Tiap hari aku angkut kompos dari kandang ke ladang. Tanah yang diberi kompos jadi gembur.",
+				"Kalau tanahmu keras, beri kompos dulu sebelum menanam.",
 			},
 		},
 	}

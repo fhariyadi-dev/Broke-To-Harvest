@@ -107,7 +107,7 @@ local function getCropAdviceForWeather(wId: string): string
 	if wId == "Hujan" then
 		return "Rekomendasi: Tanam Padi & Stroberi! Hujan menyiram otomatis, tapi siapkan Fungisida untuk cegah jamur."
 	elseif wId == "Berangin" then
-		return "Rekomendasi: Tanam Stroberi & Jagung! Angin sejuk mempercepat pertumbuhan & menekan hama."
+		return "Rekomendasi: Tanam Kubis, Stroberi, & Jagung! Angin sejuk mempercepat pertumbuhan & menekan hama."
 	end
 	return "Rekomendasi: Tanam Tomat, Cabai, & Jagung! Sinar matahari cerah optimal untuk fotosintesis."
 end

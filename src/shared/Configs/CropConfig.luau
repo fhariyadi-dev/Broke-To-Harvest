@@ -4,7 +4,7 @@
 
 local CropConfig = {}
 
-CropConfig.Order = { "Tomat", "Cabai", "Jagung", "Padi", "Stroberi" }
+CropConfig.Order = { "Tomat", "Cabai", "Kubis", "Jagung", "Padi", "Stroberi" }
 
 CropConfig.Crops = {
 	Tomat = {
@@ -47,6 +47,27 @@ CropConfig.Crops = {
 			"3. Siram secukupnya. Waspadai kelembapan tinggi saat hujan karena memicu Jamur Daun.",
 			"4. Jika terserang Jamur Daun, segera semprot Fungisida Organik.",
 			"5. Panen saat buah cabai memerah cerah untuk harga jual maksimal di Pasar Desa.",
+		},
+	},
+	Kubis = {
+		Id = "Kubis",
+		DisplayName = "Kubis Organik",
+		SeasonLabel = "Berangin / Hujan",
+		SeedPrice = 95,
+		SellPrice = 275,
+		GrowTimeSeconds = 60,
+		PreferredWeather = { Berangin = true, Hujan = true },
+		EnergyCost = 8,
+		FruitColor = Color3.fromRGB(158, 208, 122),
+		LeafColor = Color3.fromRGB(86, 152, 78),
+		PossibleDiseases = { "UlatBuah", "JamurDaun" },
+		Summary = "Sayuran daun berkrop padat yang menyukai udara sejuk dan sering dipesan warga desa.",
+		EducationSteps = {
+			"1. Gemburkan tanah dengan Cangkul; akar kubis dangkal dan butuh tanah yang gembur.",
+			"2. Tanam bibit kubis saat udara sejuk (Berangin atau Hujan ringan).",
+			"3. Beri Pupuk Organik agar daun lebar dan krop (kepala kubis) terbentuk padat.",
+			"4. Siram rutin. Waspadai ulat pemakan daun (Pestisida Nabati) & bercak jamur daun (Fungisida).",
+			"5. Panen saat krop sudah membulat, padat, dan berwarna hijau muda.",
 		},
 	},
 	Jagung = {

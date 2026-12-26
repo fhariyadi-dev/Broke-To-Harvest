@@ -23,6 +23,7 @@ local splashEmitter: ParticleEmitter? = nil
 local starPart: Part? = nil
 local starEmitter: ParticleEmitter? = nil
 local mistBlurEffect: BlurEffect? = nil
+local mistEmitter: ParticleEmitter? = nil
 local currentFogAlpha = 0
 
 local currentWeather = "Cerah"
@@ -166,6 +167,45 @@ local function ensureVFXAnchors()
 	starPart = st
 	starEmitter = stEmit
 
+	-- Kabut hanyut di sekitar pemain: gumpalan besar, sangat tipis, dan bergerak pelan mengikuti angin
+	local mistPart = Instance.new("Part")
+	mistPart.Name = "ClientMistAnchor"
+	mistPart.Size = Vector3.new(150, 10, 150)
+	mistPart.Anchored = true
+	mistPart.CanCollide = false
+	mistPart.CanQuery = false
+	mistPart.CanTouch = false
+	mistPart.CastShadow = false
+	mistPart.Transparency = 1
+	mistPart.Parent = Workspace
+	local mist = Instance.new("ParticleEmitter")
+	mist.Name = "KabutHanyutPemain"
+	mist.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	mist.Shape = Enum.ParticleEmitterShape.Box
+	mist.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+	mist.Color = ColorSequence.new(Color3.fromRGB(212, 218, 218))
+	mist.LightInfluence = 1
+	mist.LightEmission = 0
+	mist.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 11),
+		NumberSequenceKeypoint.new(1, 24),
+	})
+	mist.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.35, 0.93),
+		NumberSequenceKeypoint.new(0.7, 0.945),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	mist.Lifetime = NumberRange.new(9, 15)
+	mist.Speed = NumberRange.new(0.3, 1.1)
+	mist.SpreadAngle = Vector2.new(180, 180)
+	mist.Acceleration = Vector3.new(0.12, 0.01, 0.05)
+	mist.Rotation = NumberRange.new(0, 360)
+	mist.RotSpeed = NumberRange.new(-5, 5)
+	mist.Enabled = false
+	mist.Parent = mistPart
+	mistEmitter = mist
+
 	-- 4. Efek Blur Super Lembut saat memasuki inti kabut 3D (transisi pandangan realistis!)
 	local existingBlur = Lighting:FindFirstChild("MistDepthBlur")
 	if existingBlur and existingBlur:IsA("BlurEffect") then
@@ -182,14 +222,15 @@ local function ensureVFXAnchors()
 	-- Helper menghitung intensitas Kabut 3D Realistis berdasarkan posisi pemain di Jalan Pulang Berkabut & Kabut Tepi Hutan!
 	local function computeReal3DFogAlpha(pos: Vector3): number
 		-- 1. Jalan Pulang Berkabut (Z = 2045 -> 1775: kabut lembah realistis menebal bertahap dari gerbang kebun hingga putih pekat!)
-		if pos.Z >= 1730 and pos.Z <= 2050 and math.abs(pos.X) <= 120 then
-			local zProgress = math.clamp((2045 - pos.Z) / 268, 0, 1)
-			return 0.14 + 0.86 * (zProgress * zProgress * (3 - 2 * zProgress))
+		if pos.Z >= 1730 and pos.Z <= 2360 and math.abs(pos.X) <= 215 then
+			-- Embun tipis di kebun riset, lalu menebal perlahan sepanjang jalan pulang (tanpa batas yang terlihat)
+			local zProgress = math.clamp((2100 - pos.Z) / 320, 0, 1)
+			return 0.10 + 0.90 * (zProgress * zProgress * (3 - 2 * zProgress))
 		end
 		-- 2. Tepi Kabut Hutan Belantara belakang TANIRO (Z = 925 -> 985)
-		if pos.Z >= 925 and pos.Z <= 1015 and math.abs(pos.X) <= 95 then
-			local fProgress = math.clamp((pos.Z - 932) / 48, 0, 1)
-			return fProgress * 0.65
+		if pos.Z >= 840 and pos.Z <= 1015 and math.abs(pos.X) <= 160 then
+			local fProgress = math.clamp((pos.Z - 850) / 115, 0, 1)
+			return fProgress * fProgress * (3 - 2 * fProgress) * 0.62
 		end
 		return 0
 	end
@@ -372,7 +413,7 @@ local function ensureVFXAnchors()
 		-- === KABUT ATMOSFER 3D REALISTIS (Lighting.Atmosphere Density + Haze + Depth Blur) ===
 		local targetAlpha = if hrp and hrp:IsA("BasePart") then computeReal3DFogAlpha(hrp.Position) else 0
 		if math.abs(targetAlpha - currentFogAlpha) > 0.002 or targetAlpha > 0.005 then
-			currentFogAlpha += (targetAlpha - currentFogAlpha) * math.clamp(stepDt * 3.8, 0, 1)
+			currentFogAlpha += (targetAlpha - currentFogAlpha) * math.clamp(stepDt * 1.4, 0, 1)
 			local atmo = Lighting:FindFirstChildOfClass("Atmosphere")
 			local wCfg = WeatherConfig.Weathers[currentWeather] or WeatherConfig.Weathers.Cerah
 			if atmo and wCfg then
@@ -383,19 +424,34 @@ local function ensureVFXAnchors()
 					elseif currentPhase == "Senja" then Color3.fromRGB(246, 186, 146)
 					else wCfg.AtmosphereColor
 				local baseDecay = if currentPhase == "Malam" then Color3.fromRGB(48, 62, 98) else wCfg.AtmosphereDecay
+				-- Kabut asli berwarna abu netral mengikuti cahaya sekitar, bukan biru atau putih menyala
 				local fogCol = if currentPhase == "Malam"
-					then Color3.fromRGB(132, 148, 174)
-					elseif currentPhase == "Senja" then Color3.fromRGB(218, 214, 206)
-					else Color3.fromRGB(214, 224, 226)
+					then Color3.fromRGB(84, 94, 110)
+					elseif currentPhase == "Senja" then Color3.fromRGB(206, 194, 180)
+					else Color3.fromRGB(202, 207, 206)
+				local a = currentFogAlpha
+				local tint = math.clamp(a * 1.6, 0, 1)
 
-				atmo.Density = baseDensity + (0.86 - baseDensity) * currentFogAlpha
-				atmo.Offset = baseOffset * (1 - currentFogAlpha)
-				atmo.Haze = 0.8 + 8.5 * currentFogAlpha
-				atmo.Color = baseCol:Lerp(fogCol, currentFogAlpha * 0.92)
-				atmo.Decay = baseDecay:Lerp(fogCol, currentFogAlpha * 0.85)
+				-- Jarak pandang memendek mulus: tipis dulu, baru rapat menjelang ujung jalan
+				atmo.Density = baseDensity + (0.74 - baseDensity) * (a ^ 1.25)
+				atmo.Offset = baseOffset * (1 - tint)
+				atmo.Haze = 0.8 + 1.9 * a
+				atmo.Glare = 0.14 * (1 - tint)
+				atmo.Color = baseCol:Lerp(fogCol, tint)
+				atmo.Decay = baseDecay:Lerp(fogCol, tint)
+			end
+			-- Gumpalan kabut yang hanyut melewati pemain
+			if mistEmitter then
+				mistEmitter.Enabled = currentFogAlpha > 0.06 and not lowGraphicsMode
+				mistEmitter.Rate = 2 + 15 * currentFogAlpha
+				local floorY = if hrp and hrp:IsA("BasePart") then hrp.Position.Y - 3 else pos.Y - 6
+				local mistPart = mistEmitter.Parent
+				if mistPart and mistPart:IsA("BasePart") then
+					mistPart.CFrame = CFrame.new(pos.X, floorY + 5, pos.Z)
+				end
 			end
 			if mistBlurEffect then
-				local blurAmt = math.max(0, (currentFogAlpha - 0.62) / 0.38) * 10
+				local blurAmt = math.max(0, (currentFogAlpha - 0.7) / 0.3) * 3
 				mistBlurEffect.Size = blurAmt
 				mistBlurEffect.Enabled = blurAmt > 0.2
 			end

@@ -570,7 +570,7 @@ function UIController.OpenAgronomyJournal()
 			c.SellPrice,
 			planted,
 			harvested,
-			c.Description
+			c.Summary
 		)
 		lbl.Parent = card
 	end
@@ -2036,7 +2036,7 @@ function UIController.OpenCollectionIndex(initialTab: string?)
 	local fishDisc = 0
 	for _, fid in ipairs(FishConfig.Order) do
 		local entry = fishJournal[fid]
-		if entry and (entry.Count or 0) > 0 then
+		if entry and (entry.Caught or 0) > 0 then
 			fishDisc += 1
 		end
 	end
@@ -2103,9 +2103,9 @@ function UIController.OpenCollectionIndex(initialTab: string?)
 	mText.TextWrapped = true
 	mText.TextXAlignment = Enum.TextXAlignment.Left
 	mText.TextColor3 = Color3.fromRGB(66, 56, 42)
-	local mFish5 = if milestones.Fish5 then "✓ 5/9 Ikan (+150G)" else "○ 5/9 Ikan (+150G)"
+	local mFish5 = if milestones.FishHalf then "✓ 5/9 Ikan (+150G)" else "○ 5/9 Ikan (+150G)"
 	local mFish9 = if milestones.FishAll then "✓ 9/9 Ikan (+450G)" else "○ 9/9 Ikan (+450G)"
-	local mCrop6 = if milestones.CropsAll then "✓ 6/6 Tanaman (+300G)" else "○ 6/6 Tanaman (+300G)"
+	local mCrop6 = if milestones.CropAll then "✓ 6/6 Tanaman (+300G)" else "○ 6/6 Tanaman (+300G)"
 	mText.Text = "🏅 Hadiah Bonus Ensiklopedia (Otomatis Cair!):\n" .. mFish5 .. "   •   " .. mFish9 .. "   •   " .. mCrop6
 	mText.Parent = mileBox
 
@@ -2114,7 +2114,7 @@ function UIController.OpenCollectionIndex(initialTab: string?)
 			local f = FishConfig.Fish[fishId]
 			if f then
 				local rec = fishJournal[fishId]
-				local discovered = (rec ~= nil) and ((rec.Count or 0) > 0)
+				local discovered = (rec ~= nil) and ((rec.Caught or 0) > 0)
 				local isSecret = (f.Rarity == "SECRET")
 				local rCol = if isSecret then Color3.fromRGB(168, 66, 228) else (FishConfig.RarityColors[f.Rarity] or Color3.fromRGB(78, 148, 188))
 
@@ -2182,7 +2182,7 @@ function UIController.OpenCollectionIndex(initialTab: string?)
 					infoLbl.Text = string.format(
 						"Rekor Berat: %.2f kg • Ditangkap: %dx • Jual: %d G\n%s",
 						rec.BestWeight or 0,
-						rec.Count or 0,
+						rec.Caught or 0,
 						f.SellPrice,
 						f.Description
 					)
@@ -2765,7 +2765,10 @@ function UIController.OpenNPCDialog(payload: { Name: string, Role: string, Lines
 	local pop = Instance.new("UIScale")
 	pop.Scale = 0.92
 	pop.Parent = box
-	TweenService:Create(pop, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
+	-- Perkecil kotak dialog di layar HP yang lebih sempit dari 664 px
+	local cam = Workspace.CurrentCamera
+	local fitScale = if cam then math.min(1, (cam.ViewportSize.X - 24) / 664) else 1
+	TweenService:Create(pop, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = fitScale }):Play()
 
 	-- Medali lambang karakter di kiri kotak dialog
 	local avatarCrest = Instance.new("Frame")
@@ -3368,7 +3371,10 @@ function UIController.PlayRealmTransition(payload: any)
 		hairline.Parent = gui
 
 		local quoteLbl = Instance.new("TextLabel")
-		quoteLbl.Size = UDim2.fromOffset(640, 54)
+		quoteLbl.Size = UDim2.new(1, -40, 0, 54)
+		local quoteLimit = Instance.new("UISizeConstraint")
+		quoteLimit.MaxSize = Vector2.new(640, 54)
+		quoteLimit.Parent = quoteLbl
 		quoteLbl.Position = UDim2.new(0.5, 0, 0.59, 0)
 		quoteLbl.AnchorPoint = Vector2.new(0.5, 0.5)
 		quoteLbl.BackgroundTransparency = 1
@@ -5426,7 +5432,7 @@ function UIController.Init(remotes: Folder)
 
 		-- 7. Jalan Pulang & Area Kebun Riset Kampus (Z = 1745..2175)
 		addFlat(CFrame.new(0, -2.1, 1960), Vector3.new(18, 0.5, 420), Color3.fromRGB(164, 138, 98))
-		addFlat(CFrame.new(0, -2.2, 2115), Vector3.new(118, 0.5, 110), Color3.fromRGB(98, 148, 82))
+		addFlat(CFrame.new(6, -2.2, 2164), Vector3.new(256, 0.5, 248), Color3.fromRGB(98, 148, 82))
 
 		-- 8. CLONE 3D BANGUNAN, ATAP, JEMBATAN, PETAK KEBUN, & POHON NYATA DARI WORKSPACE!
 		local clonedCount = 0
@@ -5477,7 +5483,7 @@ function UIController.Init(remotes: Folder)
 		{ Icon = "🌱", Label = "Kebun", Pos = Vector3.new(-48, 0, 54), Col = Color3.fromRGB(96, 188, 108) },
 		{ Icon = "🏠", Label = "R. Kaca", Pos = Vector3.new(-102, 0, 36), Col = Color3.fromRGB(134, 206, 228) },
 		{ Icon = "🐄", Label = "Ternak", Pos = Vector3.new(-102, 0, 102), Col = Color3.fromRGB(218, 174, 86) },
-		{ Icon = "🛒", Label = "Toko", Pos = Vector3.new(54, 0, -28), Col = Color3.fromRGB(224, 146, 74) },
+		{ Icon = "🛒", Label = "Toko", Pos = Vector3.new(46, 0, -34), Col = Color3.fromRGB(224, 146, 74) },
 		{ Icon = "🎣", Label = "Pancing", Pos = Vector3.new(-132, 0, -44), Col = Color3.fromRGB(78, 168, 218) },
 		{ Icon = "🌬️", Label = "Kincir", Pos = Vector3.new(-85, 0, -210), Col = Color3.fromRGB(224, 210, 172) },
 		{ Icon = "🏡", Label = "Gubuk", Pos = Vector3.new(68, 0, 640), Col = Color3.fromRGB(218, 118, 86) },
@@ -5491,10 +5497,10 @@ function UIController.Init(remotes: Folder)
 		[2] = Vector3.new(-19, 4, 926),
 		[3] = Vector3.new(68, 4, 640),
 		[4] = Vector3.new(68, 4, 640),
-		[5] = Vector3.new(-36, 4, -34),
+		[5] = Vector3.new(-66, 4, -42),
 		[6] = Vector3.new(-48, 4, 55),
-		[7] = Vector3.new(14, 4, -44),
-		[8] = Vector3.new(38, 4, -34),
+		[7] = Vector3.new(26, 4, -47),
+		[8] = Vector3.new(66, 4, -42),
 		[9] = Vector3.new(16, 4, 36),
 		[10] = Vector3.new(16, 4, 86),
 	}

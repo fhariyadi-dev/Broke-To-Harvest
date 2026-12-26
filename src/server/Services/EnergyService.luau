@@ -160,7 +160,7 @@ function EnergyService.RestAtHome(player: Player)
 	if profile.DailyOrder then
 		profile.DailyOrder.DayAssigned = 0
 	end
-	DataServiceRef.SavePlayer(player)
+	task.spawn(DataServiceRef.SavePlayer, player) -- jangan menahan layar tidur bila DataStore lambat
 	if RemotesRef then
 		local sleepRemote = RemotesRef:FindFirstChild("PlaySleep")
 		if sleepRemote and sleepRemote:IsA("RemoteEvent") then

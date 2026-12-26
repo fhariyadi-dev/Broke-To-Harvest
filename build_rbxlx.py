@@ -252,7 +252,7 @@ def build() -> int:
       <Item class="StringValue" referent="{next_ref()}">
         <Properties>
           <string name="Name">BACA_SAYA</string>
-          <string name="Value">Taruh Model 3D (Blender / Roblox Toolbox) di folder ini dengan nama: Pohon, PohonCemara, TANIRO, Tanaman_Tomat, Tanaman_Cabai, Tanaman_Jagung, Tanaman_Padi, Tanaman_Stroberi, Hama, atau RumahWarga.</string>
+          <string name="Value">Taruh Model 3D (Blender / Roblox Toolbox) di folder ini dengan nama: Pohon, PohonCemara, TANIRO, Tanaman_Tomat, Tanaman_Cabai, Tanaman_Jagung, Tanaman_Kubis, Tanaman_Padi, Tanaman_Stroberi, Hama, atau RumahWarga.</string>
         </Properties>
       </Item>{preserved_custom_assets_xml}
     </Item>

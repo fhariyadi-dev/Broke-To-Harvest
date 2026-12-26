@@ -174,41 +174,34 @@ local POOLS = {
 	SECRET = { "NagaKoiKristal", "IkanDewaHarmoni" },
 }
 
+-- Peluang tangkapan. Sisanya otomatis menjadi ikan "Umum".
+-- Patokan keseimbangan: nilai rata-rata 1 tangkapan harus di bawah untung 1 tanaman termurah (Tomat = 100 G),
+-- supaya memancing menjadi selingan & koleksi, sedangkan bertani tetap sumber koin utama.
+-- Rata-rata "Great" saat ini: Lv.1 ~71 G, Lv.2 ~82 G, Lv.3 ~97 G.
+local CATCH_ODDS = {
+	Great = { SECRET = 0.015, Epik = 0.07, Langka = 0.26 },
+	Good = { SECRET = 0.006, Epik = 0.03, Langka = 0.18 },
+}
+-- Bonus per level joran (Lv.1 Bambu, Lv.2 Karbon, Lv.3 Emas)
+local ROD_SECRET_MULT = { 1.0, 1.6, 2.5 }
+local ROD_EPIC_BONUS = { 0, 0.03, 0.06 }
+
 function FishConfig.RollCatch(quality: string, rodLevel: number?): FishSpec
 	local lv = math.clamp(math.floor(tonumber(rodLevel) or 1), 1, 3)
-	local secretMult = if lv >= 3 then 2.5 elseif lv == 2 then 1.6 else 1.0
-	local epicBoost = if lv >= 3 then 0.16 elseif lv == 2 then 0.08 else 0.0
+	local odds = if quality == "Great" then CATCH_ODDS.Great else CATCH_ODDS.Good
+
+	local pSecret = odds.SECRET * ROD_SECRET_MULT[lv]
+	local pEpic = pSecret + odds.Epik + ROD_EPIC_BONUS[lv]
+	local pLangka = pEpic + odds.Langka
 
 	local roll = math.random()
 	local chosenRarity = "Umum"
-	if quality == "Great" then
-		-- Tarikan Sempurna / Zona Emas: peluang IKAN SECRET dasar 12% -> naik hingga 30% dengan Joran Emas Lv.3!
-		local pSecret = math.min(0.32, 0.12 * secretMult)
-		local pEpic = math.min(0.68, pSecret + 0.28 + epicBoost)
-		local pLangka = math.min(0.92, pEpic + 0.32)
-		if roll < pSecret then
-			chosenRarity = "SECRET"
-		elseif roll < pEpic then
-			chosenRarity = "Epik"
-		elseif roll < pLangka then
-			chosenRarity = "Langka"
-		else
-			chosenRarity = "Umum"
-		end
-	else
-		-- Tarikan Bagus: peluang IKAN SECRET dasar 5% -> naik hingga 12.5% dengan Joran Emas Lv.3!
-		local pSecret = math.min(0.15, 0.05 * secretMult)
-		local pEpic = math.min(0.42, pSecret + 0.15 + epicBoost * 0.7)
-		local pLangka = math.min(0.78, pEpic + 0.34)
-		if roll < pSecret then
-			chosenRarity = "SECRET"
-		elseif roll < pEpic then
-			chosenRarity = "Epik"
-		elseif roll < pLangka then
-			chosenRarity = "Langka"
-		else
-			chosenRarity = "Umum"
-		end
+	if roll < pSecret then
+		chosenRarity = "SECRET"
+	elseif roll < pEpic then
+		chosenRarity = "Epik"
+	elseif roll < pLangka then
+		chosenRarity = "Langka"
 	end
 	local list = POOLS[chosenRarity] or POOLS.Umum
 	local id = list[math.random(1, #list)]

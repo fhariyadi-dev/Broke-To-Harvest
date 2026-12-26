@@ -329,6 +329,43 @@ local function renderPlantVisual(plot: PlotState)
 					makeOrganicMeshPart(vis, "BerryCalyx", Vector3.new(0.38, 0.10, 0.38), CFrame.new(sPos + Vector3.new(0, 0.24, 0)), leafDark, Enum.Material.LeafyGrass)
 				end
 			end
+		elseif cropId == "Kubis" then
+			-- KUBIS ORGANIK 3D: Roset daun lebar menengadah, daun tengah menangkup, & krop bulat yang memadat saat matang!
+			local s = 0.42 + stage * 0.16
+			for l = 1, 7 do
+				local ang = yaw0 + math.rad((l / 7) * 360)
+				makeOrganicMeshPart(
+					vis,
+					"CabbageOuterLeaf",
+					Vector3.new(1.10 * s, 0.14, 1.40 * s),
+					CFrame.new(pBase + Vector3.new(0, 0.34 * s + 0.12, 0)) * CFrame.Angles(0, ang, 0) * CFrame.Angles(math.rad(20 - droopBias), 0, 0) * CFrame.new(0, 0, -0.74 * s),
+					if l % 2 == 0 then leafColor else leafDark,
+					Enum.Material.LeafyGrass
+				)
+			end
+			if stage >= 3 then
+				for l = 1, 6 do
+					local ang = yaw0 + math.rad((l / 6) * 360 + 28)
+					makeOrganicMeshPart(
+						vis,
+						"CabbageMidLeaf",
+						Vector3.new(0.92 * s, 0.12, 1.06 * s),
+						CFrame.new(pBase + Vector3.new(0, 0.40 * s + 0.12, 0)) * CFrame.Angles(0, ang, 0) * CFrame.Angles(math.rad(52 - droopBias), 0, 0) * CFrame.new(0, 0, -0.60 * s),
+						leafLight,
+						Enum.Material.LeafyGrass
+					)
+				end
+			end
+			if stage >= 4 then
+				makeOrganicMeshPart(
+					vis,
+					"CabbageHead",
+					Vector3.new(1.16 * s, 1.02 * s, 1.16 * s),
+					CFrame.new(pBase + Vector3.new(0, 0.68 * s + 0.12, 0)),
+					if diseaseCfg then leafLight else crop.FruitColor,
+					Enum.Material.LeafyGrass
+				)
+			end
 		elseif cropId == "Cabai" then
 			-- CABAI RAWIT 3D: Semak berkayu bercabang, daun rimbun organik, & buah cabai mengkilap melengkung menggantung!
 			local bushH = 0.9 + stage * 0.5
@@ -951,6 +988,107 @@ function FarmService.AdvanceDay(): number
 		updatePlotPrompt(plot)
 	end
 	return grown
+end
+
+-- === SIMPAN & PULIHKAN ISI LADANG (tanaman tidak lagi hilang saat pemain keluar) ===
+-- Petak hanya boleh disnapshot setelah dipulihkan untuk pemain itu. Tanpa syarat ini, ladang yang
+-- belum sempat dipulihkan akan terbaca kosong dan menimpa simpanan lama.
+local MIN_RESTORED_SICK_HEALTH = 60 -- beri waktu berjalan ke kebun; pemain selalu muncul di Kebun Riset
+local restoredFor: { [number]: boolean } = {}
+
+local function resetPlot(plot: PlotState)
+	clearPlantVisual(plot)
+	plot.State = "Kosong"
+	plot.CropId = nil
+	plot.OwnerUserId = nil
+	plot.Watered = false
+	plot.Fertilized = false
+	plot.Progress = 0
+	plot.VisualStage = 0
+	plot.DiseaseId = nil
+	plot.Health = 100
+	updatePlotPrompt(plot)
+end
+
+-- Mengembalikan nil bila petak pemain ini belum dipulihkan (artinya: jangan ubah simpanan lama)
+function FarmService.SnapshotPlots(player: Player): { [string]: any }?
+	if not restoredFor[player.UserId] then
+		return nil
+	end
+	local snapshot: { [string]: any } = {}
+	for plotId, plot in pairs(plotsById) do
+		if plot.OwnerUserId == player.UserId and plot.State ~= "Kosong" then
+			snapshot[plotId] = {
+				State = plot.State,
+				CropId = plot.CropId,
+				Watered = plot.Watered,
+				Fertilized = plot.Fertilized,
+				Progress = plot.Progress,
+				Health = plot.Health,
+				DiseaseId = plot.DiseaseId,
+			}
+		end
+	end
+	return snapshot
+end
+
+function FarmService.RestorePlots(player: Player, saved: any): number
+	if restoredFor[player.UserId] then
+		return 0
+	end
+	restoredFor[player.UserId] = true
+	if type(saved) ~= "table" then
+		return 0
+	end
+
+	local profile = DataServiceRef.Get(player)
+	local restored = 0
+	for plotId, data in pairs(saved) do
+		local plot = plotsById[plotId]
+		if not plot or type(data) ~= "table" or plot.State ~= "Kosong" or not profile.UnlockedAreas[plot.AreaId] then
+			continue
+		end
+		local hasCrop = type(data.CropId) == "string" and CropConfig.Crops[data.CropId] ~= nil
+		if data.State ~= "Dicangkul" and not hasCrop then
+			continue -- tanaman sudah tidak ada di CropConfig
+		end
+
+		plot.OwnerUserId = player.UserId
+		plot.Watered = data.Watered == true
+		if data.State == "Dicangkul" then
+			plot.State = "Dicangkul"
+		else
+			local progress = math.clamp(tonumber(data.Progress) or 0.05, 0.05, 1)
+			plot.CropId = data.CropId
+			plot.Fertilized = data.Fertilized == true
+			plot.Progress = progress
+			plot.Health = math.clamp(tonumber(data.Health) or 100, 1, 100)
+			if data.State == "Terserang" and type(data.DiseaseId) == "string" and DiseaseConfig.Diseases[data.DiseaseId] then
+				plot.State = "Terserang"
+				plot.DiseaseId = data.DiseaseId
+				plot.Health = math.max(MIN_RESTORED_SICK_HEALTH, plot.Health)
+			elseif progress >= 1 then
+				plot.State = "SiapPanen"
+			else
+				plot.State = "Tumbuh"
+			end
+			plot.VisualStage = if progress >= 1 then 4 elseif progress >= 0.66 then 3 elseif progress >= 0.33 then 2 else 1
+			renderPlantVisual(plot)
+		end
+		updatePlotPrompt(plot)
+		restored += 1
+	end
+	return restored
+end
+
+-- Kosongkan petak milik pemain yang keluar agar tidak tertinggal untuk pemilik server berikutnya
+function FarmService.ReleasePlots(player: Player)
+	restoredFor[player.UserId] = nil
+	for _, plot in pairs(plotsById) do
+		if plot.OwnerUserId == player.UserId then
+			resetPlot(plot)
+		end
+	end
 end
 
 function FarmService.Init(

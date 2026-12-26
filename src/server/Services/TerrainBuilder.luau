@@ -13,7 +13,7 @@ local TerrainBuilder = {}
 
 local MAP_HALF_X = 1500
 local MAP_Z_MIN = -1320
-local MAP_Z_MAX = 2320
+local MAP_Z_MAX = 2480
 
 local function safe(label: string, fn: () -> ())
 	local ok, err = pcall(fn)
@@ -342,12 +342,10 @@ function TerrainBuilder.Build()
 	carveUnderRoad(-94, -82, 10, 102, Enum.Material.Concrete)
 
 	-- B. Halaman Bangunan Desa memakai alas batu/semen bersih (BUKAN tanah luas!) & tanah subur HANYA tepat di dalam pagar 3 kebun!
-	paintGroundNoGrass(-56, 56, -56, -22, Enum.Material.Concrete)
-	paintGroundNoGrass(54, 82, -20, 6, Enum.Material.Concrete)
-	paintGroundNoGrass(-88, -60, -46, -20, Enum.Material.Concrete)
+	paintGroundNoGrass(-122, 122, -58, -22, Enum.Material.Concrete)
 	paintGroundNoGrass(-116, -88, 20, 88, Enum.Material.Concrete)
 	-- Pelataran Kandang Ternak Besar (-126..-78, 82..122) memakai tanah/pasir rata BEBAS RUMPUT TEMBUS!
-	paintGroundNoGrass(-126, -78, 82, 122, Enum.Material.Ground)
+	paintGroundNoGrass(-128, -76, 78, 128, Enum.Material.Ground)
 	paintGroundNoGrass(-119, -85, 89, 115, Enum.Material.Sand)
 	paintGroundNoGrass(-80, -18, 18, 92, Enum.Material.Ground)
 	paintGroundNoGrass(18, 82, 18, 54, Enum.Material.Ground)
@@ -415,12 +413,22 @@ function TerrainBuilder.Build()
 	end)
 	paintGroundNoGrass(hutPos.X - 18, hutPos.X + 11, hutPos.Z - 11, hutPos.Z + 12, Enum.Material.Mud)
 
-	-- F. ZONA NASKAH PERTAMA (TERPISAH JAUH DI SELATAN Z = 1745..2175 DI BALIK PEGUNUNGAN — JALAN PULANG KE KABUT DIPERPANJANG ~265 STUD!):
+	-- F. ZONA NASKAH PERTAMA (TERPISAH JAUH DI SELATAN Z = 1745..2288 DI BALIK PEGUNUNGAN — JALAN PULANG KE KABUT DIPERPANJANG ~265 STUD!):
 	safe("ClearResearchValley", function()
-		terrain:FillBlock(CFrame.new(0, 26, 1965), Vector3.new(250, 56, 460), Enum.Material.Air)
+		terrain:FillBlock(CFrame.new(0, 26, 2045), Vector3.new(400, 56, 620), Enum.Material.Air)
 	end)
 	carveUnderRoad(-14, 14, 1750, 2040, Enum.Material.Mud)
-	paintGroundNoGrass(-60, 68, 2038, 2174, Enum.Material.Ground)
+	-- Halaman kebun riset: tanah garapan per blok, dipisah jalur rumput alami & jalan setapak
+	paintGroundNoGrass(-12, 12, 2036, 2284, Enum.Material.Mud)
+	paintGroundNoGrass(-116, -20, 2044, 2084, Enum.Material.Ground)
+	paintGroundNoGrass(-116, -20, 2088, 2120, Enum.Material.Ground)
+	paintGroundNoGrass(20, 128, 2044, 2084, Enum.Material.Ground)
+	paintGroundNoGrass(20, 128, 2092, 2160, Enum.Material.Ground)
+	paintGroundNoGrass(20, 128, 2164, 2204, Enum.Material.Ground)
+	paintGroundNoGrass(-96, -12, 2124, 2160, Enum.Material.Ground)
+	paintGroundNoGrass(-120, -16, 2164, 2212, Enum.Material.Ground)
+	paintGroundNoGrass(-120, 132, 2212, 2220, Enum.Material.Mud)
+	paintGroundNoGrass(-24, 24, 2086, 2146, Enum.Material.Ground)
 
 	-- Hapus awan volumetrik agar performa tetap lancar bersama Terrain.Decoration
 	safe("Clouds", function()

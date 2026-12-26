@@ -135,7 +135,8 @@ task.spawn(function()
 	end
 
 	local charStart = os.clock()
-	while (not localPlayer.Character or not localPlayer.Character:FindFirstChild("HumanoidRootPart")) and (os.clock() - charStart) < 5.0 do
+	-- Tunggu karakter DAN posisinya (gubuk / Kebun Riset) siap, supaya tidak terlihat berpindah tempat
+	while (not localPlayer.Character or not localPlayer.Character:FindFirstChild("HumanoidRootPart") or not localPlayer:GetAttribute("SpawnReady")) and (os.clock() - charStart) < 12.0 do
 		task.wait(0.08)
 	end
 

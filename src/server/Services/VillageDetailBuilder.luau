@@ -6,6 +6,7 @@
 --   * Pos Ronda dengan kentongan bambu, Sumur timba batu kali, Orang-orangan sawah, Saung sawah
 --   * Peti sayur/buah realistis, tumpukan jerami, gerobak kebun, batu pijakan & batu sungai organik
 
+local CollectionService = game:GetService("CollectionService")
 local Debris = game:GetService("Debris")
 local RunService = game:GetService("RunService")
 local CustomAssetService = require(script.Parent:WaitForChild("CustomAssetService"))
@@ -1012,228 +1013,37 @@ local function buildVillageFloraTufts(parent: Instance)
 	end
 end
 
--- 9. Kawanan Ikan 3D Hidup (Koi Kohaku, Ikan Mas Kuning, & Nila Biru-Perak) Berenang di Sungai & Air Mancur!
-type SwimmingFishEntry = {
-	Model: Model,
-	Center: Vector3,
-	RadX: number,
-	RadZ: number,
-	Speed: number,
-	Phase: number,
-	Figure8: boolean,
-	Direction: number,
-}
-
-local function createFishModel(parent: Instance, idx: number, scale: number, mainCol: Color3, spotCol: Color3?): Model
-	local fish = Instance.new("Model")
-	fish.Name = "RiverFish3D_" .. tostring(idx)
-	fish.Parent = parent
-
-	local function addFishMesh(name: string, sz: Vector3, localCF: CFrame, col: Color3): Part
-		local p = makePart({
-			Name = name,
-			Size = sz,
-			CFrame = localCF,
-			Color = col,
-			Material = Enum.Material.SmoothPlastic,
-			CanCollide = false,
-			Parent = fish,
-		})
-		local sm = Instance.new("SpecialMesh")
-		sm.MeshType = Enum.MeshType.Sphere
-		sm.Parent = p
-		return p
-	end
-
-	local body = addFishMesh(
-		"FishBody",
-		Vector3.new(0.72 * scale, 0.86 * scale, 2.45 * scale),
-		CFrame.new(0, 0, 0),
-		mainCol
-	)
-	fish.PrimaryPart = body
-
-	if spotCol then
-		addFishMesh(
-			"KoiSpotA",
-			Vector3.new(0.68 * scale, 0.44 * scale, 0.95 * scale),
-			CFrame.new(0, 0.25 * scale, -0.22 * scale),
-			spotCol
-		)
-		addFishMesh(
-			"KoiSpotB",
-			Vector3.new(0.58 * scale, 0.36 * scale, 0.68 * scale),
-			CFrame.new(0.06 * scale, 0.22 * scale, 0.52 * scale),
-			spotCol
-		)
-	end
-
-	-- Sirip punggung, sepasang sirip samping, sirip ekor bercabang V, & mata ikan
-	local finCol = if spotCol then spotCol else mainCol:Lerp(Color3.fromRGB(255, 245, 220), 0.35)
-	addFishMesh(
-		"DorsalFin",
-		Vector3.new(0.12 * scale, 0.58 * scale, 0.92 * scale),
-		CFrame.new(0, 0.48 * scale, 0.10 * scale) * CFrame.Angles(math.rad(-22), 0, 0),
-		finCol
-	)
-	for _, sideSign in ipairs({ -1, 1 }) do
-		addFishMesh(
-			"PectoralFin",
-			Vector3.new(0.56 * scale, 0.10 * scale, 0.46 * scale),
-			CFrame.new(sideSign * 0.42 * scale, -0.14 * scale, -0.32 * scale) * CFrame.Angles(0, math.rad(sideSign * -28), math.rad(sideSign * -18)),
-			finCol
-		)
-		addFishMesh(
-			"FishEye",
-			Vector3.new(0.14 * scale, 0.14 * scale, 0.14 * scale),
-			CFrame.new(sideSign * 0.26 * scale, 0.12 * scale, -0.88 * scale),
-			Color3.fromRGB(22, 24, 28)
-		)
-	end
-	addFishMesh(
-		"TailFinTop",
-		Vector3.new(0.12 * scale, 0.68 * scale, 0.88 * scale),
-		CFrame.new(0, 0.22 * scale, 1.38 * scale) * CFrame.Angles(math.rad(26), 0, 0),
-		finCol
-	)
-	addFishMesh(
-		"TailFinBottom",
-		Vector3.new(0.12 * scale, 0.62 * scale, 0.82 * scale),
-		CFrame.new(0, -0.20 * scale, 1.36 * scale) * CFrame.Angles(math.rad(-26), 0, 0),
-		finCol
-	)
-
-	return fish
-end
-
-local function buildAnimatedRiverFish(parent: Instance)
-	local fishFolder = Instance.new("Folder")
-	fishFolder.Name = "KawananIkanSungai3D"
-	fishFolder.Parent = parent
-
-	local palettes: { { Main: Color3, Spot: Color3? } } = {
-		{ Main = Color3.fromRGB(246, 96, 36), Spot = Color3.fromRGB(252, 248, 238) }, -- Koi Kohaku Oranye-Putih
-		{ Main = Color3.fromRGB(252, 202, 46), Spot = nil }, -- Koi Emas Yamabuki
-		{ Main = Color3.fromRGB(248, 244, 236), Spot = Color3.fromRGB(228, 62, 44) }, -- Koi Putih-Merah
-		{ Main = Color3.fromRGB(238, 138, 42), Spot = nil }, -- Ikan Mas Kuning Senja
-		{ Main = Color3.fromRGB(76, 178, 206), Spot = Color3.fromRGB(218, 242, 248) }, -- Ikan Nila Biru-Perak
-	}
-
-	local schoolSpecs: { { any } } = {}
-
-	-- 1. Kawanan Ikan MELIMPAH di sepanjang SUNGAI SELATAN (Z = 390, dari X = -340 s.d. +340, 32 ekor ikan berenang aktif!)
-	for fx = -320, 320, 20 do
-		local depthY = -2.45 - ((math.abs(fx) % 5) * 0.16)
-		local zJitter = ((fx * 7) % 9) - 4
-		local sc = 0.96 + ((math.abs(fx) % 4) * 0.10)
-		table.insert(schoolSpecs, {
-			Vector3.new(fx, depthY, 390 + zJitter * 0.6),
-			15 + (math.abs(fx) % 7),
-			7.8 + (math.abs(fx) % 3),
-			0.46 + ((math.abs(fx) % 5) * 0.05),
-			(fx % 40) == 0,
-			sc,
-		})
-	end
-
-	-- 2. Kawanan Ikan MELIMPAH di sepanjang SUNGAI BARAT (X = -144, dari Z = -280 s.d. +340, 32 ekor ikan berenang aktif!)
-	for fz = -280, 340, 20 do
-		local depthY = -2.45 - ((math.abs(fz) % 5) * 0.16)
-		local xJitter = ((fz * 5) % 7) - 3
-		local sc = 0.96 + ((math.abs(fz) % 4) * 0.10)
-		table.insert(schoolSpecs, {
-			Vector3.new(-144 + xJitter * 0.6, depthY, fz),
-			6.4 + (math.abs(fz) % 3) * 0.5,
-			15 + (math.abs(fz) % 6),
-			0.48 + ((math.abs(fz) % 5) * 0.05),
-			(fz % 40) == 0,
-			sc,
-		})
-	end
-
-	-- 3. 6 Ikan Koi Mungil Berenang Melingkar di Kolam Biru Air Mancur Alun-Alun (Y = 2.65, pusat 0, -10)!
-	for k = 1, 6 do
-		table.insert(schoolSpecs, {
-			Vector3.new(0, 2.65 + (k % 3) * 0.04, -10),
-			3.1 + (k % 4) * 0.45,
-			3.1 + (k % 4) * 0.45,
-			0.74 + (k % 3) * 0.10,
-			false,
-			0.54 + (k % 3) * 0.04,
-		})
-	end
-
-	local activeFish: { SwimmingFishEntry } = {}
-	for idx, spec in ipairs(schoolSpecs) do
-		local pal = palettes[((idx - 1) % #palettes) + 1]
-		local fishModel = createFishModel(fishFolder, idx, spec[6], pal.Main, pal.Spot)
-		table.insert(activeFish, {
-			Model = fishModel,
-			Center = spec[1],
-			RadX = spec[2],
-			RadZ = spec[3],
-			Speed = spec[4],
-			Phase = idx * 1.37,
-			Figure8 = spec[5],
-			Direction = if idx % 2 == 0 then 1 else -1,
-		})
-	end
-
-	local function evalFishPos(entry: SwimmingFishEntry, t: number): Vector3
-		local u = t * entry.Speed * entry.Direction + entry.Phase
-		local ox = math.cos(u) * entry.RadX
-		local oz = if entry.Figure8 then (math.sin(u * 2) * entry.RadZ * 0.65) else (math.sin(u) * entry.RadZ)
-		local oy = math.sin(u * 1.7 + entry.Phase) * 0.12
-		return entry.Center + Vector3.new(ox, oy, oz)
-	end
-
-	local accum = 0
-	RunService.Heartbeat:Connect(function(dt)
-		accum += dt
-		if accum < 0.05 then
-			return
-		end
-		accum = 0
-		local now = os.clock()
-		for _, entry in ipairs(activeFish) do
-			if entry.Model.Parent then
-				local pNow = evalFishPos(entry, now)
-				local pNext = evalFishPos(entry, now + 0.08)
-				if (pNext - pNow).Magnitude > 0.001 then
-					local wiggleYaw = math.sin(now * 8.5 + entry.Phase) * 0.14
-					entry.Model:PivotTo(CFrame.lookAt(pNow, pNext) * CFrame.Angles(0, wiggleYaw, 0))
-				end
-			end
-		end
-	end)
-end
-
+-- 9. Ikan sungai & kupu-kupu kini dibuat dan digerakkan di sisi pemain (lihat AnimalController), bukan di server.
 -- 8. KANDANG TERNAK DESA BESAR (36x26, 0% RUMPUT TEMBUS!) + HEWAN 3D REALISTIS (Custom 3D / Sculpt Organik) + KUPU-KUPU!
-local function buildLiveVillageLivestockAndButterflies(parent: Instance)
+
+local function buildLiveVillageLivestock(parent: Instance)
 	local penCenter = Vector3.new(-102, 0, 102)
 	local penFolder = Instance.new("Folder")
 	penFolder.Name = "KandangTernakDesa"
 	penFolder.Parent = parent
 
-	-- Lantai tanah padat & taburan pasir/jerami bersih setinggi Y = 0.14 (menjamin 0% rumput menembus kandang!)
+	-- Lantai tanah padat & taburan pasir/jerami bersih setinggi Y = 0.6 (menjamin 0% rumput menembus kandang!)
 	local halfW, halfD = 18, 13
-	makePart({
+	local penFloor = makePart({
 		Name = "PenFloorBase",
-		Size = Vector3.new(halfW * 2 + 2.5, 0.36, halfD * 2 + 2.5),
-		Position = penCenter + Vector3.new(0, 0.08, 0),
+		Size = Vector3.new(halfW * 2 + 2.5, 1.7, halfD * 2 + 2.5),
+		Position = penCenter + Vector3.new(0, -0.25, 0), -- permukaan di Y = 0.6, di atas tanah & rumput
 		Color = Color3.fromRGB(168, 138, 98),
 		Material = Enum.Material.Ground,
 		Parent = penFolder,
 	})
-	makePart({
+	CollectionService:AddTag(penFloor, "LantaiKandang")
+	local strawBed = makePart({
 		Name = "PenStrawBedding",
 		Size = Vector3.new(11, 0.14, 9),
-		Position = penCenter + Vector3.new(-10.5, 0.28, -6.5),
+		Position = penCenter + Vector3.new(-10.5, 0.58, -6.5),
 		Color = Color3.fromRGB(222, 194, 106),
 		Material = Enum.Material.Grass,
 		CanCollide = false,
 		Parent = penFolder,
 	})
+
+	CollectionService:AddTag(strawBed, "LantaiKandang")
 
 	-- Saung Teduh Kayu beratap miring di sudut barat-utara kandang untuk berteduh sapi & domba!
 	local shedCenter = penCenter + Vector3.new(-11, 0.25, -7.2)
@@ -1321,311 +1131,35 @@ local function buildLiveVillageLivestockAndButterflies(parent: Instance)
 	cPrompt.Parent = compostBox
 	compostPromptRef = cPrompt
 
-	type RigLimb = { Part: BasePart, PivotOff: Vector3, LocalOff: CFrame, Phase: number }
-	type RigGroupPart = { Part: BasePart, LocalOff: CFrame }
+	-- === TERNAK ===
+	-- Server hanya menentukan ke mana hewan berjalan & apa yang dilakukannya. Bentuk 3D dan animasinya
+	-- dibuat di layar pemain oleh AnimalController, sehingga gerakannya mulus dan jaringan tetap ringan.
 	type AnimalEntry = {
 		Model: Model,
 		Kind: string,
-		BaseY: number,
+		Custom: boolean, -- true bila memakai model buatan sendiri dari ServerStorage/CustomAssets
+		CenterY: number,
 		Pos: Vector3,
 		Target: Vector3,
 		Yaw: number,
+		Speed: number,
 		State: string, -- "Walk" | "Graze" | "Idle"
 		StateTimer: number,
-		WalkSpeed: number,
-		Phase: number,
-		BodyParts: { RigGroupPart },
-		Legs: { RigLimb },
-		HeadPivot: Vector3,
-		HeadParts: { RigGroupPart },
-		TailPivot: Vector3?,
-		TailParts: { RigGroupPart },
-		Wings: { RigLimb },
+		Pace: number, -- 1 = jalan santai, di atas itu berlari kecil
 	}
+	local KINDS: { [string]: any } = {
+		Cow = { Slot = "TernakSapi", Height = 4.8, CenterY = 2.4, Anchor = Vector3.new(2, 3.4, 5.4), WalkSpeed = 2.1, TurnRate = 0.75, Radius = 2.9, RangeX = 12.8, RangeZ = 8.6, GrazeTime = 7 },
+		Sheep = { Slot = "TernakDomba", Height = 3.3, CenterY = 1.5, Anchor = Vector3.new(1.4, 2, 3), WalkSpeed = 2.2, TurnRate = 1.3, Radius = 1.75, RangeX = 14.6, RangeZ = 10.4, GrazeTime = 6 },
+		Chicken = { Slot = "TernakAyam", Height = 2.0, CenterY = 0.85, Anchor = Vector3.new(0.8, 1.4, 1.2), WalkSpeed = 2.3, TurnRate = 3.6, Radius = 0.7, RangeX = 15.8, RangeZ = 11.4, GrazeTime = 6 },
+	}
+	-- Rintangan di dalam kandang (posisi relatif terhadap tengah kandang, jari-jari)
+	local OBSTACLES = {
+		{ X = 2.6, Z = -9.8, R = 1.7 }, { X = 5.4, Z = -9.8, R = 1.7 }, -- palung pakan
+		{ X = 9.8, Z = -9.8, R = 1.6 }, { X = 12.2, Z = -9.8, R = 1.6 }, -- bak air
+		{ X = -16.2, Z = -11.2, R = 0.5 }, { X = -5.8, Z = -11.2, R = 0.5 }, { X = -16.2, Z = -3.2, R = 0.5 }, { X = -5.8, Z = -3.2, R = 0.5 }, -- tiang saung
+	}
+	local PEN_FLOOR_Y = 0.6
 	local animals: { AnimalEntry } = {}
-
-	local function addOrganicSphere(m: Model, name: string, size: Vector3, cf: CFrame, col: Color3, mat: Enum.Material?): Part
-		local p = makePart({ Name = name, Size = size, CFrame = cf, Color = col, Material = mat or Enum.Material.SmoothPlastic, CanCollide = false, Parent = m })
-		local sm = Instance.new("SpecialMesh")
-		sm.MeshType = Enum.MeshType.Sphere
-		sm.Parent = p
-		return p
-	end
-
-	local function addLimbCyl(m: Model, name: string, len: number, diam: number, cf: CFrame, col: Color3, mat: Enum.Material?): Part
-		return makePart({
-			Name = name,
-			Size = Vector3.new(len, diam, diam),
-			CFrame = cf * CFrame.Angles(0, 0, math.rad(90)),
-			Color = col,
-			Material = mat or Enum.Material.SmoothPlastic,
-			Shape = Enum.PartType.Cylinder,
-			CanCollide = false,
-			Parent = m,
-		})
-	end
-
-	-- Bangun Ayam Kampung 3D Berartikulasi (Kaki melangkah, Kepala mematuk, Sayap mengepak!)
-	local function buildChicken(idx: number, bodyCol: Color3): AnimalEntry
-		local startPos = penCenter + Vector3.new(-7 + idx * 3.0, 1.18, 4.8 - (idx % 2) * 3.8)
-		local custom = CustomAssetService.CloneSlot("TernakAyam", 2.0, true)
-		if custom then
-			custom.Name = "Ayam3D_" .. tostring(idx)
-			custom.Parent = penFolder
-			local _, bSize = custom:GetBoundingBox()
-			local by = 0.28 + bSize.Y * 0.5
-			return {
-				Model = custom, Kind = "Chicken", BaseY = by, Pos = Vector3.new(startPos.X, by, startPos.Z),
-				Target = Vector3.new(startPos.X, by, startPos.Z), Yaw = idx * 1.1, State = "Walk", StateTimer = 2.0,
-				WalkSpeed = 3.2, Phase = idx * 1.4, BodyParts = {}, Legs = {}, HeadPivot = Vector3.zero, HeadParts = {}, TailParts = {}, Wings = {},
-			}
-		end
-
-		local m = Instance.new("Model")
-		m.Name = "AyamKampung_" .. tostring(idx)
-		m.Parent = penFolder
-		local bodyParts: { RigGroupPart } = {}
-		local legs: { RigLimb } = {}
-		local headParts: { RigGroupPart } = {}
-		local tailParts: { RigGroupPart } = {}
-		local wings: { RigLimb } = {}
-
-		local baseCF = CFrame.new(startPos)
-		local headPivot = Vector3.new(0, 0.34, -0.52)
-		local tailPivot = Vector3.new(0, 0.20, 0.68)
-		local wingCol = Color3.new(bodyCol.R * 0.88, bodyCol.G * 0.85, bodyCol.B * 0.82)
-		local tailCol = Color3.new(bodyCol.R * 0.68, bodyCol.G * 0.65, bodyCol.B * 0.62)
-
-		local function addBody(p: BasePart, off: CFrame)
-			table.insert(bodyParts, { Part = p, LocalOff = off })
-		end
-		local function addHead(p: BasePart, off: CFrame)
-			table.insert(headParts, { Part = p, LocalOff = off })
-		end
-		local function addTail(p: BasePart, off: CFrame)
-			table.insert(tailParts, { Part = p, LocalOff = off })
-		end
-
-		local body = addOrganicSphere(m, "Body", Vector3.new(1.12, 0.96, 1.52), baseCF, bodyCol)
-		m.PrimaryPart = body
-		addBody(body, CFrame.new(0, 0, 0))
-		addBody(addOrganicSphere(m, "Breast", Vector3.new(0.94, 0.86, 0.88), baseCF, bodyCol), CFrame.new(0, 0.08, -0.44))
-		addBody(addOrganicSphere(m, "Rump", Vector3.new(0.84, 0.72, 0.76), baseCF, wingCol), CFrame.new(0, 0.12, 0.48))
-
-		-- Kepala & Leher berartikulasi (bisa menunduk mematuk tanah!)
-		addHead(addOrganicSphere(m, "Neck", Vector3.new(0.50, 0.62, 0.50), baseCF, bodyCol), CFrame.new(0, 0.18, -0.10) * CFrame.Angles(math.rad(-18), 0, 0))
-		addHead(addOrganicSphere(m, "Head", Vector3.new(0.56, 0.54, 0.62), baseCF, bodyCol), CFrame.new(0, 0.50, -0.24))
-		addHead(addOrganicSphere(m, "Comb1", Vector3.new(0.12, 0.30, 0.24), baseCF, Color3.fromRGB(218, 42, 38)), CFrame.new(0, 0.78, -0.20))
-		addHead(addOrganicSphere(m, "Comb2", Vector3.new(0.11, 0.24, 0.22), baseCF, Color3.fromRGB(204, 36, 32)), CFrame.new(0, 0.76, -0.04))
-		addHead(addOrganicSphere(m, "Wattle", Vector3.new(0.18, 0.22, 0.16), baseCF, Color3.fromRGB(214, 38, 34)), CFrame.new(0, 0.30, -0.44))
-		addHead(addOrganicSphere(m, "Beak", Vector3.new(0.18, 0.14, 0.38), baseCF, Color3.fromRGB(242, 166, 38)), CFrame.new(0, 0.45, -0.60) * CFrame.Angles(math.rad(10), 0, 0))
-		for _, ex in ipairs({ -0.22, 0.22 }) do
-			addHead(addOrganicSphere(m, "Eye", Vector3.new(0.10, 0.11, 0.10), baseCF, Color3.fromRGB(18, 16, 14)), CFrame.new(ex, 0.54, -0.44))
-		end
-
-		-- Ekor kipas 3 helai bulu
-		for _, tAng in ipairs({ -18, 0, 18 }) do
-			addTail(addOrganicSphere(m, "TailFeather", Vector3.new(0.20, 0.78, 0.34), baseCF, tailCol), CFrame.Angles(math.rad(34), math.rad(tAng), 0) * CFrame.new(0, 0.34, 0.14))
-		end
-
-		-- 2 Sayap berartikulasi + 2 Kaki melangkah
-		for sIdx, sx in ipairs({ -1, 1 }) do
-			local wPart = addOrganicSphere(m, "Wing", Vector3.new(0.22, 0.62, 1.12), baseCF, wingCol)
-			table.insert(wings, { Part = wPart, PivotOff = Vector3.new(sx * 0.48, 0.14, 0.04), LocalOff = CFrame.new(sx * 0.10, -0.10, 0), Phase = sx })
-			local lPart = addLimbCyl(m, "Leg", 0.64, 0.12, baseCF, Color3.fromRGB(234, 156, 38))
-			table.insert(legs, { Part = lPart, PivotOff = Vector3.new(sx * 0.24, -0.34, 0.02), LocalOff = CFrame.new(0, -0.30, 0), Phase = if sIdx == 1 then 0 else math.pi })
-		end
-
-		return {
-			Model = m, Kind = "Chicken", BaseY = 1.02, Pos = Vector3.new(startPos.X, 1.02, startPos.Z),
-			Target = Vector3.new(startPos.X, 1.02, startPos.Z), Yaw = idx * 1.2, State = "Walk", StateTimer = 2.5 + idx * 0.4,
-			WalkSpeed = 3.1, Phase = idx * 1.4, BodyParts = bodyParts, Legs = legs,
-			HeadPivot = headPivot, HeadParts = headParts, TailPivot = tailPivot, TailParts = tailParts, Wings = wings,
-		}
-	end
-
-	-- Bangun Domba Wol 3D Berartikulasi (Wol lembut berlapis, Kaki melangkah, Kepala merumput, Ekor goyang!)
-	local function buildSheep(idx: number): AnimalEntry
-		local startPos = penCenter + Vector3.new(-8 + idx * 5.6, 1.82, -1.8 + (idx % 2) * 4.2)
-		local custom = CustomAssetService.CloneSlot("TernakDomba", 3.3, true)
-		if custom then
-			custom.Name = "Domba3D_" .. tostring(idx)
-			custom.Parent = penFolder
-			local _, bSize = custom:GetBoundingBox()
-			local by = 0.28 + bSize.Y * 0.5
-			return {
-				Model = custom, Kind = "Sheep", BaseY = by, Pos = Vector3.new(startPos.X, by, startPos.Z),
-				Target = Vector3.new(startPos.X, by, startPos.Z), Yaw = idx * 1.8, State = "Walk", StateTimer = 3.0,
-				WalkSpeed = 2.4, Phase = idx * 2.1, BodyParts = {}, Legs = {}, HeadPivot = Vector3.zero, HeadParts = {}, TailParts = {}, Wings = {},
-			}
-		end
-
-		local m = Instance.new("Model")
-		m.Name = "DombaDesa_" .. tostring(idx)
-		m.Parent = penFolder
-		local bodyParts: { RigGroupPart } = {}
-		local legs: { RigLimb } = {}
-		local headParts: { RigGroupPart } = {}
-		local tailParts: { RigGroupPart } = {}
-
-		local baseCF = CFrame.new(startPos)
-		local woolCol = if idx == 2 then Color3.fromRGB(236, 228, 212) else Color3.fromRGB(248, 245, 238)
-		local woolShade = Color3.fromRGB(230, 224, 210)
-		local faceCol = Color3.fromRGB(58, 52, 48)
-		local headPivot = Vector3.new(0, 0.34, -1.25)
-		local tailPivot = Vector3.new(0, 0.12, 1.42)
-
-		local function addBody(p: BasePart, off: CFrame)
-			table.insert(bodyParts, { Part = p, LocalOff = off })
-		end
-		local function addHead(p: BasePart, off: CFrame)
-			table.insert(headParts, { Part = p, LocalOff = off })
-		end
-
-		local body = addOrganicSphere(m, "WoolCore", Vector3.new(1.98, 1.78, 2.86), baseCF, woolCol, Enum.Material.Fabric)
-		m.PrimaryPart = body
-		addBody(body, CFrame.new(0, 0, 0))
-		local puffSpecs = {
-			{ Vector3.new(-0.62, 0.36, -0.62), Vector3.new(1.18, 1.06, 1.24), woolCol },
-			{ Vector3.new(0.62, 0.34, -0.58), Vector3.new(1.16, 1.04, 1.22), woolShade },
-			{ Vector3.new(0, 0.56, 0.05), Vector3.new(1.32, 1.02, 1.48), woolCol },
-			{ Vector3.new(-0.64, 0.24, 0.64), Vector3.new(1.18, 1.08, 1.26), woolShade },
-			{ Vector3.new(0.64, 0.26, 0.62), Vector3.new(1.18, 1.08, 1.26), woolCol },
-			{ Vector3.new(0, 0.14, -1.08), Vector3.new(1.38, 1.24, 1.05), woolCol },
-		}
-		for _, pf in ipairs(puffSpecs) do
-			addBody(addOrganicSphere(m, "WoolPuff", pf[2], baseCF, pf[3], Enum.Material.Fabric), CFrame.new(pf[1]))
-		end
-
-		-- Kepala Domba berartikulasi (moncong halus, jambul wol, mata, & telinga)
-		addHead(addOrganicSphere(m, "Head", Vector3.new(0.92, 0.92, 1.28), baseCF, faceCol), CFrame.new(0, 0.06, -0.46) * CFrame.Angles(math.rad(-14), 0, 0))
-		addHead(addOrganicSphere(m, "Muzzle", Vector3.new(0.64, 0.52, 0.56), baseCF, Color3.fromRGB(78, 70, 66)), CFrame.new(0, -0.10, -0.96))
-		addHead(addOrganicSphere(m, "HeadWool", Vector3.new(0.86, 0.48, 0.78), baseCF, woolCol, Enum.Material.Fabric), CFrame.new(0, 0.52, -0.28))
-		for _, sx in ipairs({ -1, 1 }) do
-			addHead(addOrganicSphere(m, "Ear", Vector3.new(0.56, 0.24, 0.30), baseCF, faceCol), CFrame.new(sx * 0.52, 0.24, -0.32) * CFrame.Angles(0, 0, math.rad(sx * -28)))
-			addHead(addOrganicSphere(m, "Eye", Vector3.new(0.14, 0.16, 0.14), baseCF, Color3.fromRGB(244, 240, 224)), CFrame.new(sx * 0.38, 0.18, -0.78))
-			addHead(addOrganicSphere(m, "Pupil", Vector3.new(0.08, 0.10, 0.08), baseCF, Color3.fromRGB(16, 14, 14)), CFrame.new(sx * 0.42, 0.18, -0.84))
-		end
-
-		-- Ekor wol kecil
-		table.insert(tailParts, { Part = addOrganicSphere(m, "WoolTail", Vector3.new(0.46, 0.56, 0.42), baseCF, woolCol, Enum.Material.Fabric), LocalOff = CFrame.new(0, -0.18, 0.14) })
-
-		-- 4 Kaki silinder berartikulasi (gait diagonal alami!)
-		local legDefs = {
-			{ X = -0.52, Z = -0.86, Ph = 0 },
-			{ X = 0.52, Z = -0.86, Ph = math.pi },
-			{ X = -0.52, Z = 0.86, Ph = math.pi },
-			{ X = 0.52, Z = 0.86, Ph = 0 },
-		}
-		for _, ld in ipairs(legDefs) do
-			local legP = addLimbCyl(m, "Leg", 1.38, 0.30, baseCF, faceCol)
-			table.insert(legs, { Part = legP, PivotOff = Vector3.new(ld.X, -0.42, ld.Z), LocalOff = CFrame.new(0, -0.62, 0), Phase = ld.Ph })
-		end
-
-		return {
-			Model = m, Kind = "Sheep", BaseY = 1.68, Pos = Vector3.new(startPos.X, 1.68, startPos.Z),
-			Target = Vector3.new(startPos.X, 1.68, startPos.Z), Yaw = idx * 2.1, State = "Graze", StateTimer = 3.2 + idx * 0.8,
-			WalkSpeed = 2.3, Phase = idx * 2.1, BodyParts = bodyParts, Legs = legs,
-			HeadPivot = headPivot, HeadParts = headParts, TailPivot = tailPivot, TailParts = tailParts, Wings = {},
-		}
-	end
-
-	-- Bangun Sapi Perah 3D Berartikulasi (Tubuh organik berbelang, Tanduk, Mata, Moncong, 4 Kaki melangkah, Kepala merumput & Ekor kibas!)
-	local function buildCow(idx: number, spotCol: Color3): AnimalEntry
-		local startPos = penCenter + Vector3.new(-9 + idx * 6.4, 2.52, 1.2 - (idx % 2) * 5.2)
-		local custom = CustomAssetService.CloneSlot("TernakSapi", 4.8, true)
-		if custom then
-			custom.Name = "Sapi3D_" .. tostring(idx)
-			custom.Parent = penFolder
-			local _, bSize = custom:GetBoundingBox()
-			local by = 0.28 + bSize.Y * 0.5
-			return {
-				Model = custom, Kind = "Cow", BaseY = by, Pos = Vector3.new(startPos.X, by, startPos.Z),
-				Target = Vector3.new(startPos.X, by, startPos.Z), Yaw = idx * 2.4, State = "Walk", StateTimer = 3.5,
-				WalkSpeed = 1.9, Phase = idx * 2.4, BodyParts = {}, Legs = {}, HeadPivot = Vector3.zero, HeadParts = {}, TailParts = {}, Wings = {},
-			}
-		end
-
-		local m = Instance.new("Model")
-		m.Name = "SapiDesa_" .. tostring(idx)
-		m.Parent = penFolder
-		local bodyParts: { RigGroupPart } = {}
-		local legs: { RigLimb } = {}
-		local headParts: { RigGroupPart } = {}
-		local tailParts: { RigGroupPart } = {}
-
-		local baseCF = CFrame.new(startPos)
-		local hideCol = Color3.fromRGB(246, 242, 234)
-		local headPivot = Vector3.new(0, 0.38, -2.05)
-		local tailPivot = Vector3.new(0, 0.32, 2.28)
-
-		local function addBody(p: BasePart, off: CFrame)
-			table.insert(bodyParts, { Part = p, LocalOff = off })
-		end
-		local function addHead(p: BasePart, off: CFrame)
-			table.insert(headParts, { Part = p, LocalOff = off })
-		end
-
-		local body = addOrganicSphere(m, "Torso", Vector3.new(2.45, 2.28, 4.65), baseCF, hideCol)
-		m.PrimaryPart = body
-		addBody(body, CFrame.new(0, 0, 0))
-		addBody(addOrganicSphere(m, "Shoulder", Vector3.new(2.26, 2.22, 2.15), baseCF, hideCol), CFrame.new(0, 0.14, -1.25))
-		addBody(addOrganicSphere(m, "Hip", Vector3.new(2.22, 2.15, 1.95), baseCF, hideCol), CFrame.new(0, 0.12, 1.38))
-		addBody(addOrganicSphere(m, "SpotA", Vector3.new(2.50, 1.48, 1.88), baseCF, spotCol), CFrame.new(0.04, 0.30, 0.32))
-		addBody(addOrganicSphere(m, "SpotB", Vector3.new(2.34, 1.25, 1.42), baseCF, spotCol), CFrame.new(-0.06, 0.16, -1.35))
-		addBody(addOrganicSphere(m, "Udder", Vector3.new(1.12, 0.62, 1.22), baseCF, Color3.fromRGB(242, 192, 188)), CFrame.new(0, -1.00, 0.92))
-
-		-- Leher + Kepala Sapi berartikulasi (moncong merah muda, lubang hidung, mata, tanduk melengkung, & telinga!)
-		addHead(addOrganicSphere(m, "Neck", Vector3.new(1.48, 1.56, 1.52), baseCF, hideCol), CFrame.new(0, 0.04, -0.35) * CFrame.Angles(math.rad(-18), 0, 0))
-		addHead(addOrganicSphere(m, "Head", Vector3.new(1.36, 1.32, 1.78), baseCF, hideCol), CFrame.new(0, 0.24, -1.05) * CFrame.Angles(math.rad(-14), 0, 0))
-		addHead(addOrganicSphere(m, "ForeheadSpot", Vector3.new(0.86, 0.62, 0.72), baseCF, spotCol), CFrame.new(0.14, 0.66, -0.95))
-		addHead(addOrganicSphere(m, "Snout", Vector3.new(1.16, 0.76, 0.82), baseCF, Color3.fromRGB(238, 182, 178)), CFrame.new(0, -0.08, -1.86))
-		for _, sx in ipairs({ -1, 1 }) do
-			addHead(addOrganicSphere(m, "Nostril", Vector3.new(0.18, 0.14, 0.14), baseCF, Color3.fromRGB(132, 84, 82)), CFrame.new(sx * 0.26, -0.02, -2.22))
-			addHead(addOrganicSphere(m, "Eye", Vector3.new(0.18, 0.20, 0.18), baseCF, Color3.fromRGB(24, 20, 18)), CFrame.new(sx * 0.58, 0.42, -1.36))
-			addHead(addOrganicSphere(m, "Horn", Vector3.new(0.22, 0.78, 0.22), baseCF, Color3.fromRGB(224, 212, 174)), CFrame.new(sx * 0.62, 0.96, -0.82) * CFrame.Angles(math.rad(14), 0, math.rad(sx * -34)))
-			addHead(addOrganicSphere(m, "Ear", Vector3.new(0.68, 0.30, 0.34), baseCF, spotCol), CFrame.new(sx * 0.82, 0.52, -0.86) * CFrame.Angles(0, 0, math.rad(sx * -22)))
-		end
-
-		-- Ekor panjang berumbai yang bisa mengibas lalat!
-		table.insert(tailParts, { Part = addLimbCyl(m, "TailStem", 1.55, 0.16, baseCF, hideCol), LocalOff = CFrame.new(0, -0.74, 0.12) * CFrame.Angles(math.rad(10), 0, 0) })
-		table.insert(tailParts, { Part = addOrganicSphere(m, "TailTuft", Vector3.new(0.32, 0.56, 0.32), baseCF, spotCol), LocalOff = CFrame.new(0, -1.52, 0.24) })
-
-		-- 4 Kaki silinder + kuku gelap berartikulasi!
-		local legDefs = {
-			{ X = -0.68, Z = -1.42, Ph = 0 },
-			{ X = 0.68, Z = -1.42, Ph = math.pi },
-			{ X = -0.68, Z = 1.42, Ph = math.pi },
-			{ X = 0.68, Z = 1.42, Ph = 0 },
-		}
-		for _, ld in ipairs(legDefs) do
-			local legP = addLimbCyl(m, "Leg", 1.98, 0.44, baseCF, hideCol)
-			table.insert(legs, { Part = legP, PivotOff = Vector3.new(ld.X, -0.58, ld.Z), LocalOff = CFrame.new(0, -0.92, 0), Phase = ld.Ph })
-			local hoofP = addLimbCyl(m, "Hoof", 0.34, 0.48, baseCF, Color3.fromRGB(48, 44, 40))
-			table.insert(legs, { Part = hoofP, PivotOff = Vector3.new(ld.X, -0.58, ld.Z), LocalOff = CFrame.new(0, -1.90, 0), Phase = ld.Ph })
-		end
-
-		return {
-			Model = m, Kind = "Cow", BaseY = 2.66, Pos = Vector3.new(startPos.X, 2.66, startPos.Z),
-			Target = Vector3.new(startPos.X, 2.66, startPos.Z), Yaw = idx * 2.4, State = "Walk", StateTimer = 4.0 + idx * 0.7,
-			WalkSpeed = 1.85, Phase = idx * 2.4, BodyParts = bodyParts, Legs = legs,
-			HeadPivot = headPivot, HeadParts = headParts, TailPivot = tailPivot, TailParts = tailParts, Wings = {},
-		}
-	end
-
-	local function buildButterfly(idx: number, wingCol: Color3, spot: Vector3): AnimalEntry
-		local m = Instance.new("Model")
-		m.Name = "KupuKupu_" .. tostring(idx)
-		m.Parent = penFolder
-		local body = makePart({ Name = "Core", Size = Vector3.new(0.12, 0.12, 0.48), Position = spot, Color = Color3.fromRGB(48, 42, 38), CanCollide = false, Parent = m })
-		m.PrimaryPart = body
-		makePart({ Name = "WingL", Size = Vector3.new(0.62, 0.06, 0.52), CFrame = CFrame.new(spot + Vector3.new(-0.34, 0.08, 0)) * CFrame.Angles(0, 0, math.rad(-22)), Color = wingCol, Material = Enum.Material.Neon, CanCollide = false, Parent = m })
-		makePart({ Name = "WingR", Size = Vector3.new(0.62, 0.06, 0.52), CFrame = CFrame.new(spot + Vector3.new(0.34, 0.08, 0)) * CFrame.Angles(0, 0, math.rad(22)), Color = wingCol, Material = Enum.Material.Neon, CanCollide = false, Parent = m })
-		return {
-			Model = m, Kind = "Butterfly", BaseY = spot.Y, Pos = spot, Target = spot, Yaw = 0, State = "Walk", StateTimer = 99,
-			WalkSpeed = 0.88 + (idx % 3) * 0.16, Phase = idx * 1.15, BodyParts = {}, Legs = {}, HeadPivot = Vector3.zero, HeadParts = {}, TailParts = {}, Wings = {},
-		}
-	end
 
 	table.clear(animalPromptsRef)
 	local function attachAnimalPrompt(model: Model, id: string, displayName: string, kind: string, fact: string)
@@ -1651,184 +1185,198 @@ local function buildLiveVillageLivestockAndButterflies(parent: Instance)
 		})
 	end
 
-	local function pickRandomPenTarget(baseY: number): Vector3
-		local rx = (math.random() * 2 - 1) * 14.5
-		local rz = (math.random() * 2 - 1) * 10.5
-		return Vector3.new(penCenter.X + rx, baseY, penCenter.Z + rz)
+	local function pickTarget(kind: string): Vector3
+		local k = KINDS[kind]
+		for _ = 1, 12 do
+			local x, z = (math.random() * 2 - 1) * k.RangeX, (math.random() * 2 - 1) * k.RangeZ
+			local free = true
+			for _, o in ipairs(OBSTACLES) do
+				if math.sqrt((x - o.X) ^ 2 + (z - o.Z) ^ 2) < o.R + k.Radius then
+					free = false
+					break
+				end
+			end
+			if free then
+				return Vector3.new(penCenter.X + x, 0, penCenter.Z + z)
+			end
+		end
+		return Vector3.new(penCenter.X, 0, penCenter.Z)
 	end
 
-	local chickenCols = { Color3.fromRGB(248, 242, 228), Color3.fromRGB(196, 118, 62), Color3.fromRGB(236, 212, 162), Color3.fromRGB(142, 86, 52), Color3.fromRGB(246, 238, 224) }
+	local function placeAnimal(a: AnimalEntry)
+		local cf = CFrame.new(a.Pos.X, PEN_FLOOR_Y + a.CenterY, a.Pos.Z) * CFrame.Angles(0, a.Yaw, 0)
+		if a.Custom then
+			a.Model:PivotTo(cf)
+		elseif a.Model.PrimaryPart then
+			a.Model.PrimaryPart.CFrame = cf
+		end
+	end
+
+	local function buildAnimal(kind: string, idx: number, variant: number, start: Vector3): AnimalEntry
+		local k = KINDS[kind]
+		local model = CustomAssetService.CloneSlot(k.Slot, k.Height, true)
+		local custom = model ~= nil
+		local centerY = k.CenterY
+		local m: Model
+		if model then
+			m = model
+			local _, size = m:GetBoundingBox()
+			centerY = size.Y * 0.5
+		else
+			m = Instance.new("Model")
+			-- Jangkar tak terlihat: tempat tombol sapa & balon emote; mesh aslinya ditempel oleh client
+			m.PrimaryPart = makePart({
+				Name = "Anchor",
+				Size = k.Anchor,
+				Position = penCenter + start + Vector3.new(0, k.CenterY, 0),
+				Color = Color3.new(1, 1, 1),
+				Transparency = 1,
+				CanCollide = false,
+				Parent = m,
+			})
+			m:SetAttribute("Species", kind)
+			m:SetAttribute("Variant", variant)
+			m:SetAttribute("Seed", idx + (if kind == "Cow" then 20 elseif kind == "Sheep" then 10 else 0))
+			m:SetAttribute("GroundOffset", k.CenterY)
+			m:SetAttribute("Mode", "Walk")
+			m:SetAttribute("PetCount", 0)
+		end
+		m.Name = kind .. "_" .. tostring(idx)
+		local entry: AnimalEntry = {
+			Model = m, Kind = kind, Custom = custom, CenterY = centerY,
+			Pos = Vector3.new(penCenter.X + start.X, 0, penCenter.Z + start.Z), Target = pickTarget(kind),
+			Yaw = idx * 1.7, Speed = 0, State = "Walk", StateTimer = 6 + idx, Pace = 1,
+		}
+		placeAnimal(entry)
+		m.Parent = penFolder
+		if not custom then
+			CollectionService:AddTag(m, "HewanTernak")
+		end
+		liveAnimalsById[kind .. "_" .. tostring(idx)] = entry
+		table.insert(animals, entry)
+		return entry
+	end
+
 	for i = 1, 5 do
-		local entry = buildChicken(i, chickenCols[i])
-		local aid = "Chicken_" .. tostring(i)
-		entry.Target = pickRandomPenTarget(entry.BaseY)
-		liveAnimalsById[aid] = entry
+		local entry = buildAnimal("Chicken", i, i, Vector3.new(-7 + i * 3.0, 0, 6.4 - (i % 2) * 3.2))
 		if i <= 3 then
 			attachAnimalPrompt(
 				entry.Model,
-				aid,
+				"Chicken_" .. tostring(i),
 				"🐓 Ayam Kampung #" .. tostring(i),
 				"Chicken",
 				"Kotoran ayam kaya Nitrogen (N) yang sangat baik untuk mempercepat pertumbuhan daun sayuran!"
 			)
 		end
-		table.insert(animals, entry)
 	end
-
 	for i = 1, 3 do
-		local entry = buildSheep(i)
-		local aid = "Sheep_" .. tostring(i)
-		entry.Target = pickRandomPenTarget(entry.BaseY)
-		liveAnimalsById[aid] = entry
+		local entry = buildAnimal("Sheep", i, 1, Vector3.new(-14 + i * 6.4, 0, 9.4))
 		attachAnimalPrompt(
 			entry.Model,
-			aid,
+			"Sheep_" .. tostring(i),
 			"🐑 Domba Wol #" .. tostring(i),
 			"Sheep",
 			"Pupuk kandang domba mengandung Kalium (K) tinggi yang membuat buah tomat, cabai, dan stroberi lebih manis!"
 		)
-		table.insert(animals, entry)
 	end
-
-	local cowSpots = { Color3.fromRGB(48, 44, 42), Color3.fromRGB(132, 78, 44), Color3.fromRGB(58, 54, 52) }
 	for i = 1, 3 do
-		local entry = buildCow(i, cowSpots[i])
-		local aid = "Cow_" .. tostring(i)
-		entry.Target = pickRandomPenTarget(entry.BaseY)
-		liveAnimalsById[aid] = entry
+		local entry = buildAnimal("Cow", i, i, Vector3.new(-14 + i * 6.6, 0, -1.6))
 		attachAnimalPrompt(
 			entry.Model,
-			aid,
+			"Cow_" .. tostring(i),
 			"🐄 Sapi Perah #" .. tostring(i),
 			"Cow",
 			"Sistem integrasi ternak-tanaman memanfaatkan kompos sapi untuk memperbaiki struktur tanah & mengurangi pupuk kimia!"
 		)
-		table.insert(animals, entry)
 	end
 
-	local butterflySpots = {
-		{ Vector3.new(-46, 3.6, 54), Color3.fromRGB(252, 206, 78) },
-		{ Vector3.new(-58, 4.0, 42), Color3.fromRGB(122, 218, 252) },
-		{ Vector3.new(44, 3.8, 36), Color3.fromRGB(252, 148, 178) },
-		{ Vector3.new(54, 3.5, 76), Color3.fromRGB(255, 226, 118) },
-		{ Vector3.new(12, 4.2, -10), Color3.fromRGB(168, 236, 142) },
-		{ Vector3.new(-14, 3.9, -14), Color3.fromRGB(252, 184, 96) },
-		{ Vector3.new(-92, 3.8, 86), Color3.fromRGB(244, 166, 248) },
-		{ Vector3.new(112, 3.7, 12), Color3.fromRGB(255, 212, 92) },
-	}
-	for i, bSpec in ipairs(butterflySpots) do
-		table.insert(animals, buildButterfly(i, bSpec[2], bSpec[1]))
-	end
-
-	-- Animasi Hidup Alami (Berjalan dengan ayunan kaki diagonal, Merumput menundukkan kepala, Mengibaskan ekor & sayap!)
-	local animAccum = 0
-	RunService.Heartbeat:Connect(function(dt)
-		animAccum += dt
-		if animAccum < 0.045 then
-			return
+	local function setState(a: AnimalEntry, state: string, seconds: number)
+		a.State = state
+		a.StateTimer = seconds
+		if not a.Custom then
+			a.Model:SetAttribute("Mode", state)
 		end
-		local stepDt = animAccum
-		animAccum = 0
-		local now = os.clock()
+	end
 
-		for _, a in ipairs(animals) do
-			if not a.Model.Parent then
-				continue
-			end
-			if a.Kind == "Butterfly" then
-				local u = now * a.WalkSpeed + a.Phase
-				local x = a.Target.X + math.cos(u) * 5.5
-				local z = a.Target.Z + math.sin(u * 2) * 4.8
-				local nx = a.Target.X + math.cos(u + 0.08) * 5.5
-				local nz = a.Target.Z + math.sin((u + 0.08) * 2) * 4.8
-				local yNow = a.BaseY + math.sin(now * 6.5 + a.Phase) * 0.55
-				local pNow = Vector3.new(x, yNow, z)
-				local pNext = Vector3.new(nx, yNow, nz)
-				if (pNext - pNow).Magnitude > 0.001 then
-					a.Model:PivotTo(CFrame.lookAt(pNow, pNext))
-				end
-				continue
-			end
-
-			-- State Machine Alami: Walk -> Graze (merumput!) -> Idle -> Walk ke titik baru dalam kandang
-			a.StateTimer -= stepDt
-			local isMoving = false
-			if a.State == "Walk" then
-				local diff = Vector3.new(a.Target.X - a.Pos.X, 0, a.Target.Z - a.Pos.Z)
-				local dist = diff.Magnitude
-				if dist < 1.1 or a.StateTimer <= 0 then
-					a.State = if math.random() < 0.68 then "Graze" else "Idle"
-					a.StateTimer = 3.2 + math.random() * 3.8
+	local function stepAnimal(a: AnimalEntry, dt: number)
+		local k = KINDS[a.Kind]
+		a.StateTimer -= dt
+		local wanted = 0
+		if a.State == "Walk" then
+			local dx, dz = a.Target.X - a.Pos.X, a.Target.Z - a.Pos.Z
+			local dist = math.sqrt(dx * dx + dz * dz)
+			if dist < 0.9 or a.StateTimer <= 0 then
+				if math.random() < 0.68 then
+					setState(a, "Graze", k.GrazeTime * (0.7 + math.random() * 0.9))
 				else
-					isMoving = true
-					local dir = diff / dist
-					local desiredYaw = math.atan2(-dir.X, -dir.Z)
-					local yawDiff = (desiredYaw - a.Yaw + math.pi) % (math.pi * 2) - math.pi
-					a.Yaw += yawDiff * math.clamp(stepDt * 3.8, 0, 1)
-					a.Pos += Vector3.new(-math.sin(a.Yaw), 0, -math.cos(a.Yaw)) * (a.WalkSpeed * stepDt)
+					setState(a, "Idle", 2.5 + math.random() * 3.5)
 				end
-			elseif a.StateTimer <= 0 then
-				a.State = "Walk"
-				a.Target = pickRandomPenTarget(a.BaseY)
-				a.StateTimer = 5.5 + math.random() * 4.5
-			end
-
-			local gaitFreq = if a.Kind == "Chicken" then 9.5 elseif a.Kind == "Sheep" then 6.2 else 4.6
-			local strideAmp = if isMoving then (if a.Kind == "Chicken" then 0.52 else 0.42) else 0
-			local bobY = if isMoving
-				then math.abs(math.sin(now * gaitFreq + a.Phase)) * (if a.Kind == "Chicken" then 0.10 else 0.06)
-				else math.sin(now * 2.0 + a.Phase) * 0.025
-			local bodyPitch = if a.State == "Graze" then math.rad(if a.Kind == "Chicken" then 14 else 6) else 0
-			local rootCF = CFrame.new(a.Pos.X, a.BaseY + bobY, a.Pos.Z) * CFrame.Angles(0, a.Yaw, 0) * CFrame.Angles(bodyPitch, 0, 0)
-
-			if #a.BodyParts == 0 then
-				a.Model:PivotTo(rootCF)
 			else
-				for _, bp in ipairs(a.BodyParts) do
-					bp.Part.CFrame = rootCF * bp.LocalOff
-				end
-				-- Ayunan 4 kaki (atau 2 kaki ayam) saat berjalan!
-				for _, leg in ipairs(a.Legs) do
-					local swing = math.sin(now * gaitFreq + a.Phase + leg.Phase) * strideAmp
-					local hipCF = rootCF * CFrame.new(leg.PivotOff) * CFrame.Angles(swing, 0, 0)
-					leg.Part.CFrame = hipCF * leg.LocalOff * CFrame.Angles(0, 0, math.rad(90))
-				end
-				-- Animasi Kepala (menunduk merumput / mematuk atau menoleh penasaran saat diam!)
-				local headPitch = 0
-				local headYaw = 0
-				if a.State == "Graze" then
-					local chew = math.sin(now * (if a.Kind == "Chicken" then 8.5 else 4.2) + a.Phase)
-					headPitch = math.rad(if a.Kind == "Chicken" then (-42 - chew * 16) else (-44 - chew * 8))
-				elseif isMoving then
-					headPitch = math.sin(now * gaitFreq + a.Phase) * (if a.Kind == "Chicken" then 0.22 else 0.06)
-				else
-					headYaw = math.sin(now * 1.1 + a.Phase) * 0.34
-					headPitch = math.sin(now * 1.8 + a.Phase) * 0.08
-				end
-				local hBase = rootCF * CFrame.new(a.HeadPivot) * CFrame.Angles(headPitch, headYaw, 0)
-				for _, hp in ipairs(a.HeadParts) do
-					hp.Part.CFrame = hBase * hp.LocalOff
-				end
-				-- Kibasan Ekor Alami
-				if a.TailPivot then
-					local tailWag = math.sin(now * (if isMoving then 6.0 else 3.2) + a.Phase) * 0.32
-					local tBase = rootCF * CFrame.new(a.TailPivot) * CFrame.Angles(0, tailWag, tailWag * 0.45)
-					for _, tp in ipairs(a.TailParts) do
-						tp.Part.CFrame = tBase * tp.LocalOff
+				-- Arah tujuan + dorongan halus menjauhi hewan lain, palung, dan tiang
+				local sx, sz = dx / dist, dz / dist
+				local function avoid(ox: number, oz: number, gap: number)
+					local ax, az = a.Pos.X - ox, a.Pos.Z - oz
+					local d = math.sqrt(ax * ax + az * az)
+					if d < gap + 1.6 and d > 0.01 then
+						local push = ((gap + 1.6 - d) / 1.6) ^ 2 * 1.8
+						-- Sedikit menyamping supaya memutar, bukan berhenti berhadapan
+						sx += (ax / d - az / d * 0.5) * push
+						sz += (az / d + ax / d * 0.5) * push
 					end
 				end
-				-- Kepakan Sayap Ayam halus
-				for _, wg in ipairs(a.Wings) do
-					local flap = if isMoving then math.sin(now * 11 + a.Phase) * 0.18 * wg.Phase else 0
-					local wBase = rootCF * CFrame.new(wg.PivotOff) * CFrame.Angles(0, 0, math.rad(wg.Phase * 12) + flap)
-					wg.Part.CFrame = wBase * wg.LocalOff
+				for _, other in ipairs(animals) do
+					if other ~= a then
+						avoid(other.Pos.X, other.Pos.Z, k.Radius + KINDS[other.Kind].Radius)
+					end
 				end
+				for _, o in ipairs(OBSTACLES) do
+					avoid(penCenter.X + o.X, penCenter.Z + o.Z, o.R + k.Radius)
+				end
+				local diff = (math.atan2(-sx, -sz) - a.Yaw + math.pi) % (math.pi * 2) - math.pi
+				a.Yaw += math.clamp(diff * 2.2, -k.TurnRate, k.TurnRate) * dt
+				-- Melambat saat berbelok tajam dan menjelang tiba
+				wanted = k.WalkSpeed * a.Pace * math.clamp(math.cos(diff), 0.3, 1) * math.clamp(dist / 1.8, 0.45, 1)
+			end
+		elseif a.StateTimer <= 0 then
+			a.Target = pickTarget(a.Kind)
+			a.Pace = if math.random() < 0.28 then 1.55 + math.random() * 0.3 else 0.9 + math.random() * 0.25
+			setState(a, "Walk", 9 + math.random() * 5)
+		end
+
+		local before = a.Speed
+		a.Speed += (wanted - a.Speed) * (1 - math.exp(-3.2 * dt))
+		if a.Speed < 0.04 and wanted == 0 then
+			a.Speed = 0
+			if before == 0 then
+				return -- diam: tidak perlu mengirim apa pun lewat jaringan
+			end
+		end
+		local x = a.Pos.X - math.sin(a.Yaw) * a.Speed * dt
+		local z = a.Pos.Z - math.cos(a.Yaw) * a.Speed * dt
+		a.Pos = Vector3.new(
+			math.clamp(x, penCenter.X - k.RangeX - 0.6, penCenter.X + k.RangeX + 0.6),
+			0,
+			math.clamp(z, penCenter.Z - k.RangeZ - 0.6, penCenter.Z + k.RangeZ + 0.6)
+		)
+		placeAnimal(a)
+	end
+
+	local accum = 0
+	RunService.Heartbeat:Connect(function(dt)
+		accum += dt
+		if accum < 1 / 15 then
+			return
+		end
+		local step = math.min(accum, 0.25)
+		accum = 0
+		for _, a in ipairs(animals) do
+			if a.Model.Parent then
+				stepAnimal(a, step)
 			end
 		end
 	end)
 end
 
--- 9. DERMAGA PANCING KAYU DI SUNGAI BARAT & SUNGAI SELATAN (Mini-game Memancing Santai!)
 local function buildFishingPiers(parent: Instance)
 	table.clear(fishingPromptsRef)
 	local pierSpecs = {
@@ -1917,24 +1465,19 @@ local function buildFishingPiers(parent: Instance)
 end
 
 -- Reaksi Emote Lucu & Menoleh Senang saat Hewan Ternak Dielus Pemain!
-function VillageDetailBuilder.TriggerAnimalPetReaction(animalId: string, player: Player)
+function VillageDetailBuilder.TriggerAnimalPetReaction(animalId: string, _player: Player)
 	local a = liveAnimalsById[animalId]
 	if not a or not a.Model or not a.Model.Parent then
 		return
 	end
 
-	-- Arahkan hewan menoleh ramah ke pemain & berhenti sejenak
-	local char = player.Character
-	local hrp = if char then char:FindFirstChild("HumanoidRootPart") else nil
-	if hrp and hrp:IsA("BasePart") then
-		local diff = Vector3.new(hrp.Position.X - a.Pos.X, 0, hrp.Position.Z - a.Pos.Z)
-		if diff.Magnitude > 0.2 then
-			local dir = diff.Unit
-			a.Yaw = math.atan2(-dir.X, -dir.Z)
-		end
-	end
+	-- Berhenti sejenak; kepala yang menoleh halus ke pemain dianimasikan oleh AnimalController
 	a.State = "Idle"
-	a.StateTimer = 4.2
+	a.StateTimer = 4.6
+	if not a.Custom then
+		a.Model:SetAttribute("Mode", "Idle")
+		a.Model:SetAttribute("PetCount", (a.Model:GetAttribute("PetCount") or 0) + 1)
+	end
 
 	local anchorPart = a.Model.PrimaryPart or a.Model:FindFirstChildWhichIsA("BasePart", true)
 	if not anchorPart then
@@ -2191,8 +1734,7 @@ function VillageDetailBuilder.Build(root: Instance)
 	buildSteppingStones(folder)
 	buildRiverBoulders(folder)
 	buildVillageFloraTufts(folder)
-	buildAnimatedRiverFish(folder)
-	buildLiveVillageLivestockAndButterflies(folder)
+	buildLiveVillageLivestock(folder)
 	buildFishingPiers(folder)
 	buildVillageSignposts(folder)
 

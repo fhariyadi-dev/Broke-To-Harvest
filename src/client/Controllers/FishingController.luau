@@ -1,12 +1,9 @@
 --!strict
 -- StarterPlayerScripts/Controllers/FishingController.luau
--- Minigame Memancing 3D Gaya "Fish It!" (Super Responsif + 0% Stuck 99%!):
---   * Setiap ketukan / klik / Spasi LANGSUNG memicu visualisasi nyata:
---     1. Joran 3D (rodGripWeld + upperTip) menyentak tajam ke atas-belakang + melengkung ekstrem!
---     2. Avatar menarik dengan seluruh tubuh (pinggang, bahu, siku, lutut condong ke belakang + tangan kiri memutar reel!).
---     3. Ikan 3D yang meronta-ronta di sungai + cincin riak air melebar + cipratan air meledak di permukaan sungai!
---     4. Tali pancing menyala tegang bergetar + guncangan kamera mikro + teks pop 3D ("TARIK!" / "⭐ TARIK EMAS!").
---   * Selesai 100% langsung memicu tangkapan (fix bug stuck 99%!) & menyimpan ikan (termasuk SECRET!) ke Backpack!
+-- Minigame memancing gaya "Fish It!":
+--   * Pose badan, tangan menggenggam joran, dan joran melengkung dikerjakan FishingRig (IK + pegas halus).
+--   * Lempar -> tunggu -> ikan menyambar -> tarik-ulur -> ikan terangkat menggantung di ujung tali.
+--   * Setiap ketukan menyentak joran; progres 100% langsung mengirim hasil ke server.
 
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
@@ -15,7 +12,9 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local AnimalController = require(script.Parent:WaitForChild("AnimalController"))
 local AudioController = require(script.Parent:WaitForChild("AudioController"))
+local FishingRig = require(script.Parent:WaitForChild("FishingRig"))
 
 local FishingController = {}
 
@@ -28,128 +27,6 @@ local activeCleanup: (() -> ())? = nil
 local lastStandPos = Vector3.zero
 local lastBobberPos = Vector3.zero
 local onServerCaughtCallback: ((any) -> ())? = nil
-
-type JointMap = {
-	IsR15: boolean,
-	Waist: Motor6D?,
-	RootJoint: Motor6D?,
-	Neck: Motor6D?,
-	RShoulder: Motor6D?,
-	RElbow: Motor6D?,
-	RWrist: Motor6D?,
-	LShoulder: Motor6D?,
-	LElbow: Motor6D?,
-	RHip: Motor6D?,
-	LHip: Motor6D?,
-	RKnee: Motor6D?,
-	LKnee: Motor6D?,
-}
-
-local function findMotor(char: Model, name: string): Motor6D?
-	for _, d in ipairs(char:GetDescendants()) do
-		if d:IsA("Motor6D") and d.Name == name then
-			return d
-		end
-	end
-	return nil
-end
-
-local function gatherJoints(char: Model): JointMap
-	local isR15 = char:FindFirstChild("UpperTorso") ~= nil
-	if isR15 then
-		return {
-			IsR15 = true,
-			Waist = findMotor(char, "Waist"),
-			RootJoint = findMotor(char, "Root"),
-			Neck = findMotor(char, "Neck"),
-			RShoulder = findMotor(char, "RightShoulder"),
-			RElbow = findMotor(char, "RightElbow"),
-			RWrist = findMotor(char, "RightWrist"),
-			LShoulder = findMotor(char, "LeftShoulder"),
-			LElbow = findMotor(char, "LeftElbow"),
-			RHip = findMotor(char, "RightHip"),
-			LHip = findMotor(char, "LeftHip"),
-			RKnee = findMotor(char, "RightKnee"),
-			LKnee = findMotor(char, "LeftKnee"),
-		}
-	end
-	return {
-		IsR15 = false,
-		Waist = nil,
-		RootJoint = findMotor(char, "RootJoint"),
-		Neck = findMotor(char, "Neck"),
-		RShoulder = findMotor(char, "Right Shoulder"),
-		RElbow = nil,
-		RWrist = nil,
-		LShoulder = findMotor(char, "Left Shoulder"),
-		LElbow = nil,
-		RHip = findMotor(char, "Right Hip"),
-		LHip = findMotor(char, "Left Hip"),
-		RKnee = nil,
-		LKnee = nil,
-	}
-end
-
-local function saveOrigC0(joints: JointMap): { [Motor6D]: CFrame }
-	local saved: { [Motor6D]: CFrame } = {}
-	local all: { Motor6D? } = {
-		joints.Waist,
-		joints.RootJoint,
-		joints.Neck,
-		joints.RShoulder,
-		joints.RElbow,
-		joints.RWrist,
-		joints.LShoulder,
-		joints.LElbow,
-		joints.RHip,
-		joints.LHip,
-		joints.RKnee,
-		joints.LKnee,
-	}
-	for _, m in ipairs(all) do
-		if m and m.Parent then
-			saved[m] = m.C0
-		end
-	end
-	return saved
-end
-
-local function restoreJoints(saved: { [Motor6D]: CFrame })
-	for m, orig in pairs(saved) do
-		if m and m.Parent then
-			m.C0 = orig
-			m.Transform = CFrame.identity
-		end
-	end
-end
-
-local function makeRodPart(parent: Instance, name: string, size: Vector3, col: Color3, mat: Enum.Material, shape: Enum.PartType?): Part
-	local p = Instance.new("Part")
-	p.Name = name
-	p.Size = size
-	p.Color = col
-	p.Material = mat
-	if shape then
-		p.Shape = shape
-	end
-	p.Anchored = false
-	p.CanCollide = false
-	p.Massless = true
-	p.CastShadow = false
-	p.TopSurface = Enum.SurfaceType.Smooth
-	p.BottomSurface = Enum.SurfaceType.Smooth
-	p.Parent = parent
-	return p
-end
-
-local function weldPart(a: BasePart, b: BasePart, offset: CFrame): Weld
-	local w = Instance.new("Weld")
-	w.Part0 = a
-	w.Part1 = b
-	w.C0 = offset
-	w.Parent = b
-	return w
-end
 
 -- Riak Cincin Air 3D Melebar di Permukaan Sungai (ciri khas visual tarikan Fish It!)
 local function spawnWaterRippleRing(pos: Vector3, isGold: boolean)
@@ -209,61 +86,6 @@ local function spawnWaterPopText(pos: Vector3, text: string, color: Color3)
 		TextStrokeTransparency = 1,
 	}):Play()
 	Debris:AddItem(anchor, 0.80)
-end
-
--- Bangun Joran Pancing 3D Realistis Bertingkat (Lv.1 Bambu -> Lv.2 Karbon -> Lv.3 Emas Harmoni!)
-local function build3DFishingRod(char: Model, rodLevel: number): (Model?, Attachment?, Weld?, Weld?, Weld?, CFrame)
-	local hand = char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")
-	if not hand or not hand:IsA("BasePart") then
-		return nil, nil, nil, nil, nil, CFrame.identity
-	end
-
-	local rod = Instance.new("Model")
-	rod.Name = "JoranPancing3D"
-	rod.Parent = char
-
-	local isR15 = char:FindFirstChild("RightHand") ~= nil
-	local rodDir = Vector3.new(0, -0.78, -0.62).Unit
-	local aimCF = CFrame.lookAt(Vector3.zero, rodDir) * CFrame.Angles(0, math.rad(90), 0)
-	local baseGripCF = if isR15
-		then (CFrame.new(0, -0.18, -0.10) * aimCF)
-		else (CFrame.new(0, -0.95, -0.22) * aimCF)
-
-	local corkCol = if rodLevel >= 3 then Color3.fromRGB(96, 62, 34) elseif rodLevel == 2 then Color3.fromRGB(38, 44, 52) else Color3.fromRGB(192, 152, 102)
-	local rodWood = if rodLevel >= 3 then Color3.fromRGB(238, 194, 68) elseif rodLevel == 2 then Color3.fromRGB(48, 62, 78) else Color3.fromRGB(118, 76, 44)
-	local tipWood = if rodLevel >= 3 then Color3.fromRGB(255, 224, 118) elseif rodLevel == 2 then Color3.fromRGB(92, 168, 214) else Color3.fromRGB(174, 132, 82)
-	local brassCol = if rodLevel >= 3 then Color3.fromRGB(255, 216, 78) elseif rodLevel == 2 then Color3.fromRGB(82, 164, 224) else Color3.fromRGB(224, 184, 84)
-	local chromeCol = if rodLevel >= 3 then Color3.fromRGB(255, 236, 156) else Color3.fromRGB(218, 226, 232)
-	local rodMat = if rodLevel >= 2 then Enum.Material.Metal else Enum.Material.Wood
-
-	local grip = makeRodPart(rod, "CorkGrip", Vector3.new(1.5, 0.25, 0.25), corkCol, Enum.Material.Wood, Enum.PartType.Cylinder)
-	local rodGripWeld = weldPart(hand, grip, baseGripCF)
-
-	local reelBody = makeRodPart(rod, "ReelSpool", Vector3.new(0.45, 0.48, 0.48), brassCol, Enum.Material.Metal, Enum.PartType.Cylinder)
-	weldPart(grip, reelBody, CFrame.new(0.28, -0.28, 0) * CFrame.Angles(0, math.rad(90), 0))
-
-	local reelCrank = makeRodPart(rod, "ReelCrank", Vector3.new(0.10, 0.40, 0.10), chromeCol, Enum.Material.Metal)
-	local reelCrankWeld = weldPart(reelBody, reelCrank, CFrame.new(0.24, 0.12, 0))
-
-	local lowerRod = makeRodPart(rod, "LowerBlank", Vector3.new(4.1, 0.15, 0.15), rodWood, rodMat, Enum.PartType.Cylinder)
-	weldPart(grip, lowerRod, CFrame.new(2.7, 0, 0))
-
-	for _, gx in ipairs({ 0.2, 1.5, 2.9 }) do
-		local ring = makeRodPart(rod, "GuideRing", Vector3.new(0.07, 0.25, 0.25), chromeCol, Enum.Material.Metal, Enum.PartType.Cylinder)
-		weldPart(lowerRod, ring, CFrame.new(gx - 1.2, -0.13, 0) * CFrame.Angles(0, math.rad(90), 0))
-	end
-
-	local upperTip = makeRodPart(rod, "UpperFlexTip", Vector3.new(4.2, 0.10, 0.10), tipWood, if rodLevel >= 3 then Enum.Material.Neon else rodMat, Enum.PartType.Cylinder)
-	local tipFlexWeld = weldPart(lowerRod, upperTip, CFrame.new(2.0, 0, 0))
-	tipFlexWeld.C0 = CFrame.new(2.0, 0, 0)
-	tipFlexWeld.C1 = CFrame.new(-2.05, 0, 0)
-
-	local tipAtt = Instance.new("Attachment")
-	tipAtt.Name = "RodTipAttachment"
-	tipAtt.Position = Vector3.new(2.05, 0, 0)
-	tipAtt.Parent = upperTip
-
-	return rod, tipAtt, rodGripWeld, tipFlexWeld, reelCrankWeld, baseGripCF
 end
 
 -- Bangun Ikan 3D Meronta di Dalam Air (Fish It! Visual — terlihat berjuang & terciprat air saat ditarik!)
@@ -692,7 +514,9 @@ function FishingController.Init(remotes: Folder)
 			if payload.Action == "Start" then
 				FishingController.StartSession(payload)
 			elseif payload.Action == "Caught" and type(payload.Fish) == "table" then
-				spawnLeaping3DFish(lastBobberPos, lastStandPos + Vector3.new(0, 3.4, 0), payload.Fish)
+				if not isFishing then
+					spawnLeaping3DFish(lastBobberPos, lastStandPos + Vector3.new(0, 3.4, 0), payload.Fish)
+				end
 				if onServerCaughtCallback then
 					onServerCaughtCallback(payload.Fish)
 				end
@@ -729,30 +553,21 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 	end
 	local rightDir = lookDir:Cross(Vector3.new(0, 1, 0)).Unit
 
-	-- 1. Siapkan Joran 3D (dengan Grip Pivot Weld!), Ikan 3D Meronta di Air, Pelampung, & Sendi Karakter
-	local joints = gatherJoints(char)
-	local origC0 = saveOrigC0(joints)
-	local animateScript = char:FindFirstChild("Animate")
-	local prevAnimateEnabled = if animateScript and animateScript:IsA("LocalScript") then animateScript.Enabled else false
-	if animateScript and animateScript:IsA("LocalScript") then
-		animateScript.Enabled = false
-	end
-	local animator = hum:FindFirstChildOfClass("Animator")
-	if animator then
-		for _, tr in ipairs(animator:GetPlayingAnimationTracks()) do
-			tr:Stop(0.12)
-		end
-	end
-
+	-- 1. Joran, ikan, dan pelampung
 	local rodLevel = math.clamp(math.floor(tonumber(payload.RodLevel) or 1), 1, 3)
 	local rodLabel = if rodLevel >= 3 then "Joran Emas Lv.3" elseif rodLevel == 2 then "Joran Karbon Lv.2" else "Joran Bambu Lv.1"
 	local pullMult = if rodLevel >= 3 then 1.35 elseif rodLevel == 2 then 1.18 else 1.0
 	local decayRate = if rodLevel >= 3 then 0.055 elseif rodLevel == 2 then 0.070 else 0.085
 
-	local rodModel, rodTipAtt, rodGripWeld, tipFlexWeld, reelCrankWeld, baseGripCF = build3DFishingRod(char, rodLevel)
-	local bobberStart = hrp.Position + lookDir * 3.5 + Vector3.new(0, 2.2, 0)
+	local rig = FishingRig.new(char, rodLevel, lookDir)
+	local rodTipAtt: Attachment = rig.Rod.TipAttachment
+	local bobberStart = hrp.Position + lookDir * 5 + Vector3.new(0, 2.2, 0)
 	local bobberModel, bobberCore, bobberAtt, splashEmitter, goldSparkEmitter, biteAlertBB = build3DBobber(bobberStart)
 	local waterFishModel = buildStrugglingWaterFish(waterPos)
+	local hookedFish = AnimalController.SpawnFish(math.random(1, 5), 1.25, nil) -- nil bila mesh tidak tersedia
+	if hookedFish then
+		hookedFish.Update(CFrame.new(waterPos.X, -60, waterPos.Z), 1 / 60, 0, 0)
+	end
 
 	local lineBeam: Beam? = nil
 	if rodTipAtt and bobberAtt then
@@ -779,8 +594,8 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 	if cam then
 		cam.CameraType = Enum.CameraType.Scriptable
 	end
-	local baseCamPos = standPos - lookDir * 5.2 + rightDir * 4.8 + Vector3.new(0, 3.9, 0)
-	local baseCamTarget = standPos + lookDir * 7.2 + Vector3.new(0, 0.2, 0)
+	local baseCamPos = standPos - lookDir * 5.4 + rightDir * 7.6 + Vector3.new(0, 3.6, 0)
+	local baseCamTarget = standPos + lookDir * 5.4 + Vector3.new(0, -0.2, 0)
 	local currentCamCF = if cam then cam.CFrame else CFrame.lookAt(baseCamPos, baseCamTarget)
 
 	-- 3. State Mesin Memancing
@@ -788,9 +603,6 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 	local phaseTime = 0
 	local waitDuration = math.max(1.0, (1.8 + math.random() * 1.8) - (rodLevel - 1) * 0.45)
 	local biteWindow = 2.6 + (rodLevel - 1) * 0.45
-	local reelCrankAngle = 0
-	local rodBendAngle = 0
-	local rodWhipAngle = 0
 
 	local needlePos = 0.5
 	local needleDir = 1
@@ -801,25 +613,53 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 	local totalPulls = 0
 	local finished = false
 
-	local curWaist = CFrame.identity
-	local curNeck = CFrame.identity
-	local curRSh = CFrame.identity
-	local curREl = CFrame.identity
-	local curLSh = CFrame.identity
-	local curLEl = CFrame.identity
-	local curHipBend = 0
-	local curKneeBend = 0
+	local fightPhase = math.random() * 10
+	local fishPos = waterPos
+	local fishYaw = 0
+	local reeledIn = 0 -- jarak ikan tertarik yang dihaluskan
+	local reeledSpeed = 0
+	local caughtInfo: any = nil
+	local dangleFish: any = nil
 
 	local connections: { RBXScriptConnection } = {}
 	local hud: any = nil
 	local bobberPos = bobberStart
 
 	local function setWaterFishVisible(vis: boolean)
+		if hookedFish then
+			if not vis then
+				hookedFish.Update(CFrame.new(waterPos.X, -60, waterPos.Z), 1 / 60, 0, 0)
+			end
+			return
+		end
 		for _, d in ipairs(waterFishModel:GetDescendants()) do
 			if d:IsA("BasePart") then
 				d.Transparency = if vis then 0.22 else 1
 			end
 		end
+	end
+
+	-- Tali: melengkung kendur saat menunggu, lurus tegang saat ada ikan
+	local function updateLine(slack: number, tight: boolean)
+		if not lineBeam then
+			return
+		end
+		local from, to = rodTipAtt.WorldPosition, bobberAtt.WorldPosition
+		local d = to - from
+		local len = math.max(d.Magnitude, 0.1)
+		local dir = d / len
+		local side = dir:Cross(Vector3.yAxis)
+		side = if side.Magnitude > 0.05 then side.Unit else rightDir
+		local function aim(att: Attachment, x: Vector3)
+			x = x.Unit
+			local z = x:Cross(side:Cross(x)).Unit
+			att.WorldCFrame = CFrame.fromMatrix(att.WorldPosition, x, z:Cross(x), z)
+		end
+		aim(rodTipAtt, dir - Vector3.yAxis * slack)
+		aim(bobberAtt, dir + Vector3.yAxis * slack)
+		lineBeam.CurveSize0 = len * 0.36
+		lineBeam.CurveSize1 = len * 0.36
+		lineBeam.Color = ColorSequence.new(if tight then Color3.fromRGB(255, 240, 196) else Color3.fromRGB(238, 248, 255))
 	end
 
 	local function cleanupSession(sendCancel: boolean)
@@ -835,12 +675,12 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 		end
 		table.clear(connections)
 
-		restoreJoints(origC0)
-		if animateScript and animateScript:IsA("LocalScript") then
-			animateScript.Enabled = prevAnimateEnabled
+		FishingRig.Destroy(rig)
+		if hookedFish then
+			hookedFish.Destroy()
 		end
-		if rodModel and rodModel.Parent then
-			rodModel:Destroy()
+		if dangleFish and dangleFish.Destroy then
+			dangleFish.Destroy()
 		end
 		if bobberModel and bobberModel.Parent then
 			bobberModel:Destroy()
@@ -868,6 +708,7 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 	end)
 
 	onServerCaughtCallback = function(fishInfo: any)
+		caughtInfo = fishInfo
 		if hud and hud.Title and hud.Title.Parent then
 			local isSec = fishInfo.Rarity == "SECRET"
 			hud.Title.Text = if isSec
@@ -902,7 +743,7 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 		hud.ActionBtn.BackgroundColor3 = Color3.fromRGB(64, 146, 94)
 		hud.ActionBtn.Text = "Berhasil! Ikan Masuk ke Backpack..."
 		hud.Title.Text = "🎉 Tangkapan Berhasil (100%)!"
-		hud.Hint.Text = "Ikan melompat naik dari sungai!"
+		hud.Hint.Text = "Ikan terangkat dari sungai!"
 		splashEmitter:Emit(48)
 		goldSparkEmitter:Emit(36)
 		spawnWaterRippleRing(bobberPos, true)
@@ -927,6 +768,7 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 			biteAlertBB.Enabled = false
 			setWaterFishVisible(true)
 			pullImpulse = 1.0
+			rig.Kick = 1
 			splashEmitter:Emit(32)
 			spawnWaterRippleRing(bobberPos, true)
 			AudioController.PlaySFX("Success")
@@ -947,7 +789,7 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 		if phase == "REELING" and not finished then
 			totalPulls += 1
 			pullImpulse = 1.0
-			reelCrankAngle += 3.2
+			rig.Kick = 1
 
 			hud.ActionScale.Scale = 0.92
 			TweenService:Create(hud.ActionScale, TweenInfo.new(0.15, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
@@ -1008,76 +850,52 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 		cleanupSession(true)
 	end))
 
-	-- Loop 60 FPS: Animasi Karakter + Sentakan Joran Grip + Ikan 3D Meronta di Air + Kamera Fish It!
-	table.insert(connections, RunService.RenderStepped:Connect(function(dt)
+	-- Loop utama. PreSimulation = tepat sebelum Roblox menerapkan pose sendi avatar.
+	table.insert(connections, RunService.PreSimulation:Connect(function(dt)
 		if not isFishing or not char.Parent then
 			cleanupSession(false)
 			return
 		end
-		local cdt = math.min(dt, 0.05)
+		local cdt = math.clamp(dt, 1 / 240, 0.05)
 		phaseTime += cdt
 		local now = os.clock()
-		local smooth = 1 - math.exp(-cdt * 16.0)
-		pullImpulse = math.max(0, pullImpulse - cdt * 3.1)
+		pullImpulse = math.max(0, pullImpulse - cdt * 2.4)
 
-		local breathe = math.sin(now * 2.1)
-		local targetWaist = CFrame.identity
-		local targetNeck = CFrame.identity
-		local targetRSh = CFrame.identity
-		local targetREl = CFrame.identity
-		local targetLSh = CFrame.identity
-		local targetLEl = CFrame.identity
-		local targetHip = 0
-		local targetKnee = 0
-		local targetRodBend = 0
-		local targetRodWhip = 0
-		local targetCamPos = baseCamPos + Vector3.new(0, breathe * 0.12, 0)
+		local pose = "Hold"
+		local tension, reeling, fight = 0, 0, 0
+		local slack = 0.45
+		local targetCamPos = baseCamPos + Vector3.new(math.sin(now * 0.5) * 0.12, math.sin(now * 0.7) * 0.10, 0)
 		local targetCamLook = baseCamTarget
+		local tip = rodTipAtt.WorldPosition
 
 		if phase == "WINDUP" then
-			local a = math.clamp(phaseTime / 0.40, 0, 1)
-			local ease = math.sin(a * math.pi * 0.5)
-			targetWaist = CFrame.Angles(math.rad(-14 * ease), math.rad(-28 * ease), math.rad(6 * ease))
-			targetNeck = CFrame.Angles(math.rad(8 * ease), math.rad(20 * ease), 0)
-			targetRSh = CFrame.Angles(math.rad(145 * ease), math.rad(-14 * ease), math.rad(16 * ease))
-			targetREl = CFrame.Angles(math.rad(38 * ease), 0, 0)
-			targetLSh = CFrame.Angles(math.rad(46 * ease), math.rad(18 * ease), math.rad(-12 * ease))
-			targetLEl = CFrame.Angles(math.rad(48 * ease), 0, 0)
-			targetHip = 8 * ease
-			targetKnee = -14 * ease
-			targetRodBend = -0.22 * ease
-			targetRodWhip = 0.55 * ease
-
-			if rodTipAtt then
-				bobberPos = rodTipAtt.WorldPosition + Vector3.new(0, -1.2, 0)
-				moveBobber(bobberModel, bobberPos, 0)
-			end
-			if phaseTime >= 0.40 then
+			-- Joran ditarik ke belakang bahu, pelampung berayun di ujung tali
+			pose = "Windup"
+			slack = 0.02
+			bobberPos = bobberPos:Lerp(tip + Vector3.new(0, -1.7, 0), 1 - math.exp(-cdt * 14))
+			moveBobber(bobberModel, bobberPos, 0.1)
+			if phaseTime >= 0.72 then
 				phase = "CAST"
 				phaseTime = 0
-				bobberStart = if rodTipAtt then rodTipAtt.WorldPosition else (standPos + Vector3.new(0, 5, 0))
 				AudioController.PlaySFX("Click")
 			end
 		elseif phase == "CAST" then
-			local a = math.clamp(phaseTime / 0.52, 0, 1)
-			local whip = math.sin(math.min(1, a * 1.45) * math.pi * 0.5)
-			local settle = math.max(0, (a - 0.55) / 0.45)
-			targetWaist = CFrame.Angles(math.rad(18 * whip - 8 * settle), math.rad(14 * whip - 8 * settle), 0)
-			targetNeck = CFrame.Angles(math.rad(-10 * whip), math.rad(-8 * whip), 0)
-			targetRSh = CFrame.Angles(math.rad(46 + 18 * (1 - whip)), math.rad(6), math.rad(-6))
-			targetREl = CFrame.Angles(math.rad(24 + 14 * settle), 0, 0)
-			targetLSh = CFrame.Angles(math.rad(42), math.rad(26), math.rad(-14))
-			targetLEl = CFrame.Angles(math.rad(68), 0, 0)
-			targetHip = 6 * whip
-			targetKnee = -10 * whip
-			targetRodBend = 0.30 * math.sin(a * math.pi)
-			targetRodWhip = -0.35 * whip
-
-			bobberPos = bobberStart:Lerp(waterPos, a) + Vector3.new(0, math.sin(a * math.pi) * 6.5, 0)
-			moveBobber(bobberModel, bobberPos, math.sin(a * math.pi) * 0.4)
-			targetCamLook = standPos:Lerp(waterPos, 0.55)
-
-			if phaseTime >= 0.52 then
+			-- Ayun ke depan; tali lepas saat joran melewati arah bidik
+			local release = 0.13
+			local flight = 0.78
+			pose = if phaseTime < 0.42 then "Cast" else "Settle"
+			if phaseTime < release then
+				bobberPos = bobberPos:Lerp(tip + (tip - bobberPos).Unit * -1.7, 1 - math.exp(-cdt * 20))
+				bobberStart = bobberPos
+				slack = 0.02
+			else
+				local a = math.clamp((phaseTime - release) / flight, 0, 1)
+				bobberPos = bobberStart:Lerp(waterPos, a) + Vector3.new(0, 4 * a * (1 - a) * 5.2, 0)
+				slack = 0.10 + 0.4 * a
+				targetCamLook = standPos:Lerp(waterPos, 0.35 + 0.15 * a)
+			end
+			moveBobber(bobberModel, bobberPos, math.sin(phaseTime * 9) * 0.4)
+			if phaseTime >= release + flight then
 				phase = "WAITING"
 				phaseTime = 0
 				splashEmitter:Emit(22)
@@ -1089,24 +907,13 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 				hud.ActionBtn.BackgroundColor3 = Color3.fromRGB(54, 118, 146)
 			end
 		elseif phase == "WAITING" then
-			local sway = math.sin(now * 1.35)
-			targetWaist = CFrame.Angles(math.rad(6 + breathe * 1.8), math.rad(sway * 4.5), math.rad(sway * 1.5))
-			targetNeck = CFrame.Angles(math.rad(-12 + breathe * 1.5), math.rad(-sway * 5.0), 0)
-			targetRSh = CFrame.Angles(math.rad(48 + breathe * 2.4), math.rad(4 + sway * 2), math.rad(-6))
-			targetREl = CFrame.Angles(math.rad(34 - breathe * 2.0), 0, 0)
-			targetLSh = CFrame.Angles(math.rad(46 + breathe * 1.6), math.rad(28), math.rad(-14))
-			targetLEl = CFrame.Angles(math.rad(72), 0, 0)
-			targetHip = 5 + breathe * 1.2
-			targetKnee = -8 - breathe * 1.5
-			targetRodBend = 0.05 + breathe * 0.02
-
-			bobberPos = waterPos + Vector3.new(math.sin(now * 1.4) * 0.45, math.sin(now * 3.2) * 0.14, math.cos(now * 1.1) * 0.35)
-			moveBobber(bobberModel, bobberPos, math.sin(now * 2.6) * 0.12)
-			if lineBeam then
-				lineBeam.CurveSize0 = 2.6
-				lineBeam.CurveSize1 = 2.2
-				lineBeam.Color = ColorSequence.new(Color3.fromRGB(238, 248, 255))
-			end
+			pose = if phaseTime < 1 then "Settle" else "Hold"
+			-- Pelampung hanyut pelan dan sesekali disenggol ikan
+			local nibble = math.max(0, math.noise(now * 1.7, 4.2) - 0.22) * 1.6
+			local drop = math.exp(-phaseTime * 5) * math.cos(phaseTime * 16) * 0.35
+			bobberPos = waterPos + Vector3.new(math.noise(now * 0.35, 1.5) * 1.1, math.sin(now * 2.2) * 0.08 - nibble * 0.3 - drop, math.noise(now * 0.35, 8.5) * 1.1)
+			moveBobber(bobberModel, bobberPos, math.sin(now * 1.8) * 0.10 + nibble * math.sin(now * 14) * 0.4)
+			tension = nibble * 0.12
 			if phaseTime >= waitDuration then
 				phase = "BITING"
 				phaseTime = 0
@@ -1120,27 +927,16 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 				hud.ActionBtn.BackgroundColor3 = Color3.fromRGB(206, 118, 42)
 			end
 		elseif phase == "BITING" then
-			local shake = math.sin(now * 36)
-			targetWaist = CFrame.Angles(math.rad(-12), math.rad(shake * 5), 0)
-			targetNeck = CFrame.Angles(math.rad(-16), 0, 0)
-			targetRSh = CFrame.Angles(math.rad(72 + shake * 8), math.rad(6), math.rad(-4))
-			targetREl = CFrame.Angles(math.rad(46), 0, 0)
-			targetLSh = CFrame.Angles(math.rad(54), math.rad(30), math.rad(-12))
-			targetLEl = CFrame.Angles(math.rad(78), 0, 0)
-			targetHip = 10
-			targetKnee = -18
-			targetRodBend = 0.55 + shake * 0.12
-			targetRodWhip = 0.25 + shake * 0.12
-
-			bobberPos = waterPos + Vector3.new(shake * 0.65, -0.85 + math.abs(shake) * 0.2, math.cos(now * 28) * 0.45)
-			moveBobber(bobberModel, bobberPos, shake * 0.5)
-			if math.random() < 0.28 then
-				splashEmitter:Emit(5)
-			end
-			if lineBeam then
-				lineBeam.CurveSize0 = 0.2
-				lineBeam.CurveSize1 = 0.2
-				lineBeam.Color = ColorSequence.new(Color3.fromRGB(255, 224, 112))
+			pose = "Bite"
+			local jerk = 0.5 + 0.5 * math.sin(now * 9 + math.sin(now * 5))
+			tension = 0.38 + jerk * 0.3
+			slack = 0.04
+			local under = 1 - math.exp(-phaseTime * 9)
+			bobberPos = waterPos + Vector3.new(math.noise(now * 1.6, 2.5) * 2.0, -0.75 * under - jerk * 0.25, math.noise(now * 1.6, 7.5) * 2.0)
+			moveBobber(bobberModel, bobberPos, 0.35 + jerk * 0.2)
+			fishPos = bobberPos
+			if math.random() < cdt * 14 then
+				splashEmitter:Emit(4)
 			end
 			if phaseTime >= biteWindow then
 				finished = true
@@ -1157,7 +953,6 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 				triggerCatchSuccess()
 				return
 			end
-
 			needlePos += needleDir * needleSpeed * cdt
 			if needlePos >= 0.96 then
 				needlePos = 0.96
@@ -1179,63 +974,51 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 				else Color3.fromRGB(196, 82, 72)
 			hud.ProgLbl.Text = "Tarik Ikan: " .. tostring(math.min(100, math.floor(catchProgress * 100 + 0.5))) .. "%"
 
-			-- === VISUALISASI TARIK JORAN 3D GAYA "FISH IT!" (100% Terlihat Dramatis di Setiap Tarikan!) ===
-			local tug = math.sin(now * 18)
-			local pKick = pullImpulse
-			reelCrankAngle += cdt * (6.0 + pKick * 28.0)
-
-			local leanBack = -14 - pKick * 28
-			local rodRaise = 72 + pKick * 58 + tug * 7
-			local swayX = math.sin(now * 4.8) * 16
-
-			targetWaist = CFrame.Angles(math.rad(leanBack), math.rad(swayX * 0.55 - pKick * 16), math.rad(-swayX * 0.25))
-			targetNeck = CFrame.Angles(math.rad(-leanBack * 0.35 - 4), math.rad(swayX * 0.3), 0)
-			targetRSh = CFrame.Angles(math.rad(rodRaise), math.rad(swayX * 0.35 - pKick * 12), math.rad(-8 + pKick * 16))
-			targetREl = CFrame.Angles(math.rad(36 + pKick * 38), 0, 0)
-			local crankSin = math.sin(reelCrankAngle)
-			local crankCos = math.cos(reelCrankAngle)
-			targetLSh = CFrame.Angles(math.rad(56 + crankSin * 24 + pKick * 16), math.rad(34 + crankCos * 18), math.rad(-14))
-			targetLEl = CFrame.Angles(math.rad(74 + crankCos * 28), 0, 0)
-			targetHip = 14 + pKick * 16
-			targetKnee = -22 - pKick * 20
-			targetRodBend = 0.48 + pKick * 0.62 + tug * 0.10
-			targetRodWhip = 0.20 + pKick * 0.65
-
-			-- Pelampung + Ikan 3D meronta ditarik makin dekat ke dermaga!
-			local pullCloser = catchProgress * 10.5 + pKick * 1.6
-			local lateral = math.sin(now * 6.2) * 3.6
-			bobberPos = waterPos - lookDir * pullCloser + rightDir * lateral + Vector3.new(0, -0.25 + pKick * 0.95 + math.sin(now * 26) * 0.18, 0)
+			-- Ikan berenang melawan ke kiri-kanan; badan & joran condong melawannya
+			pose = "Reel"
+			fightPhase += cdt * 1.1
+			local sway = math.clamp(math.noise(fightPhase, 5.5) * 2.4, -1, 1)
+			fight = sway
+			tension = 0.62 + 0.18 * math.abs(sway) + 0.3 * pullImpulse
+			reeling = 0.45 + 0.55 * pullImpulse
+			slack = 0
+			-- Jarak tarikan dihaluskan dengan pegas supaya ikan tidak melompat tiap ketukan
+			local goal = catchProgress * 9.5 + pullImpulse * 0.9
+			reeledSpeed += ((goal - reeledIn) * 26 - reeledSpeed * 9.5) * cdt
+			reeledIn += reeledSpeed * cdt
+			local depth = -0.95 + 0.35 * math.noise(now * 0.9, 9.1) + pullImpulse * 0.45
+			local nextFish = waterPos - lookDir * reeledIn + rightDir * sway * 3.4 + Vector3.new(0, depth, 0)
+			local moved = nextFish - fishPos
+			fishPos = nextFish
+			bobberPos = fishPos + Vector3.new(0, 0.55, 0)
 			lastBobberPos = bobberPos
-			moveBobber(bobberModel, bobberPos, tug * 0.55 + pKick * 0.45)
+			moveBobber(bobberModel, bobberPos, 0.4 + pullImpulse * 0.3)
 
-			-- Animasikan Ikan 3D yang meronta-ronta di bawah pelampung!
-			local fishThrashYaw = math.sin(now * 22) * 0.65
-			local fishWPos = Vector3.new(bobberPos.X, -1.65 + pKick * 0.55, bobberPos.Z)
-			local fishBody = waterFishModel:FindFirstChild("Body") :: BasePart?
-			local fishTail = waterFishModel:FindFirstChild("Tail") :: BasePart?
-			if fishBody then
-				fishBody.CFrame = CFrame.lookAt(fishWPos, standPos + Vector3.new(0, -1.65, 0)) * CFrame.Angles(math.rad(-14 - pKick * 25), fishThrashYaw, 0)
-				if fishTail then
-					fishTail.CFrame = fishBody.CFrame * CFrame.new(0, 0, 1.35) * CFrame.Angles(0, -fishThrashYaw * 1.6, 0)
+			-- Ikan menghadap menjauh, membelok mengikuti arah renangnya
+			local flatMove = Vector3.new(moved.X, 0, moved.Z) / cdt
+			local want = lookDir * 2.2 + flatMove * 0.6
+			local yaw = math.atan2(-want.X, -want.Z)
+			local turn = (yaw - fishYaw + math.pi) % (2 * math.pi) - math.pi
+			fishYaw += turn * (1 - math.exp(-cdt * 6))
+			if hookedFish then
+				hookedFish.Update(
+					CFrame.new(fishPos) * CFrame.Angles(0, fishYaw, 0) * CFrame.Angles(0.12 + pullImpulse * 0.4, 0, -math.clamp(turn, -0.6, 0.6)),
+					cdt, 6 + pullImpulse * 6, math.clamp(turn * 6, -3, 3)
+				)
+			else
+				local fishBody = waterFishModel:FindFirstChild("Body") :: BasePart?
+				local fishTail = waterFishModel:FindFirstChild("Tail") :: BasePart?
+				if fishBody and fishTail then
+					fishBody.CFrame = CFrame.new(fishPos) * CFrame.Angles(0, fishYaw + math.sin(now * 11) * 0.25, 0)
+					fishTail.CFrame = fishBody.CFrame * CFrame.new(0, 0, 1.35) * CFrame.Angles(0, math.sin(now * 11 - 1) * 0.6, 0)
 				end
 			end
+			if math.random() < cdt * (7 + pullImpulse * 34) then
+				splashEmitter:Emit(4)
+			end
 
-			if math.random() < (0.24 + pKick * 0.55) then
-				splashEmitter:Emit(5)
-			end
-			if lineBeam then
-				lineBeam.CurveSize0 = 0.10
-				lineBeam.CurveSize1 = 0.10
-				lineBeam.Width0 = 0.065 + pKick * 0.045
-				lineBeam.Width1 = 0.065 + pKick * 0.045
-				lineBeam.Color = if pKick > 0.20
-					then ColorSequence.new(Color3.fromRGB(255, 226, 112))
-					else ColorSequence.new(Color3.fromRGB(168, 240, 255))
-			end
-			-- Kamera mencondong + micro-shake mengikuti sentakan joran!
-			local camShake = Vector3.new(math.sin(now * 48) * 0.18 * pKick, math.cos(now * 42) * 0.14 * pKick, 0)
-			targetCamPos = baseCamPos - lookDir * (0.5 + pKick * 1.1) + Vector3.new(0, 0.25 + pKick * 0.40, 0) + camShake
-			targetCamLook = standPos:Lerp(bobberPos, 0.44) + Vector3.new(0, 0.85, 0)
+			targetCamPos = baseCamPos - lookDir * (0.4 + pullImpulse * 0.5) + Vector3.new(0, 0.2, 0)
+			targetCamLook = standPos:Lerp(bobberPos, 0.34) + Vector3.new(0, 0.4, 0)
 
 			if catchProgress <= 0 and not finished then
 				finished = true
@@ -1248,77 +1031,50 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 				return
 			end
 		elseif phase == "CELEBRATE" then
-			local a = math.clamp(phaseTime / 0.40, 0, 1)
-			targetWaist = CFrame.Angles(math.rad(-16 * a), math.rad(10 * a), 0)
-			targetNeck = CFrame.Angles(math.rad(16 * a), 0, 0)
-			targetRSh = CFrame.Angles(math.rad(138 * a), math.rad(12 * a), math.rad(14 * a))
-			targetREl = CFrame.Angles(math.rad(28 * a), 0, 0)
-			targetLSh = CFrame.Angles(math.rad(104 * a), math.rad(-16 * a), math.rad(-24 * a))
-			targetLEl = CFrame.Angles(math.rad(36 * a), 0, 0)
-			targetHip = 0
-			targetKnee = 0
-			targetRodBend = 0.08
-			targetRodWhip = 0.45 * a
-			if rodTipAtt then
-				bobberPos = rodTipAtt.WorldPosition + Vector3.new(0, -1.6, 0)
-				moveBobber(bobberModel, bobberPos, 0)
+			-- Joran diangkat, ikan keluar dari air lalu menggantung dan berayun di ujung tali
+			pose = "Catch"
+			slack = 0
+			local a = math.clamp(phaseTime / 0.85, 0, 1)
+			local ease = a * a * (3 - 2 * a)
+			local swing = math.exp(-math.max(0, phaseTime - 0.6) * 0.9)
+			local hang = tip + Vector3.new(0, -2.5, 0) + lookDir * math.sin(phaseTime * 3.6) * 0.9 * swing + rightDir * math.cos(phaseTime * 2.9) * 0.45 * swing
+			bobberPos = lastBobberPos:Lerp(hang, ease) + Vector3.new(0, math.sin(ease * math.pi) * 1.4, 0)
+			moveBobber(bobberModel, bobberPos, 0)
+			tension = 0.42 + 0.2 * swing
+			if not dangleFish and caughtInfo then
+				local scale = math.clamp((tonumber(caughtInfo.ModelScale) or 1.2) * 1.05, 0.8, 3)
+				dangleFish = AnimalController.SpawnFish(1, scale, caughtInfo.Color)
+				if not dangleFish then
+					spawnLeaping3DFish(lastBobberPos, lastStandPos + Vector3.new(0, 3.4, 0), caughtInfo)
+					dangleFish = {}
+				end
+				splashEmitter:Emit(30)
 			end
-			if phaseTime >= 1.95 then
+			if dangleFish and dangleFish.Update then
+				local scale = math.clamp((tonumber(caughtInfo.ModelScale) or 1.2) * 1.05, 0.8, 3)
+				local flop = math.sin(now * 13) * 0.22 * (0.35 + swing)
+				local faceCam = (rightDir - lookDir).Unit
+				-- Mulut di atas (tergantung pada kail), ekor menggelepar di bawah
+				dangleFish.Update(
+					CFrame.new(bobberPos - Vector3.new(0, 0.45 + 1.05 * scale, 0)) * CFrame.fromMatrix(Vector3.zero, faceCam, Vector3.yAxis, faceCam:Cross(Vector3.yAxis))
+						* CFrame.Angles(math.rad(90), 0, 0) * CFrame.Angles(0, flop, 0),
+					cdt, 7 + 6 * swing, flop * 5
+				)
+			end
+			targetCamPos = baseCamPos + lookDir * 1.2 + Vector3.new(0, 0.7, 0)
+			targetCamLook = standPos + lookDir * 2.6 + Vector3.new(0, 1.6, 0)
+			if phaseTime >= 3.0 then
 				cleanupSession(false)
 				return
 			end
 		end
 
-		curWaist = curWaist:Lerp(targetWaist, smooth)
-		curNeck = curNeck:Lerp(targetNeck, smooth)
-		curRSh = curRSh:Lerp(targetRSh, smooth)
-		curREl = curREl:Lerp(targetREl, smooth)
-		curLSh = curLSh:Lerp(targetLSh, smooth)
-		curLEl = curLEl:Lerp(targetLEl, smooth)
-		curHipBend += (targetHip - curHipBend) * smooth
-		curKneeBend += (targetKnee - curKneeBend) * smooth
-		rodBendAngle += (targetRodBend - rodBendAngle) * (1 - math.exp(-cdt * 20))
-		rodWhipAngle += (targetRodWhip - rodWhipAngle) * (1 - math.exp(-cdt * 18))
-
-		local function applyC0(m: Motor6D?, offset: CFrame)
-			if m and m.Parent and origC0[m] then
-				m.C0 = origC0[m] * offset
-				m.Transform = CFrame.identity
-			end
-		end
-
-		if joints.IsR15 then
-			applyC0(joints.Waist, curWaist)
-			applyC0(joints.Neck, curNeck)
-			applyC0(joints.RShoulder, curRSh)
-			applyC0(joints.RElbow, curREl)
-			applyC0(joints.LShoulder, curLSh)
-			applyC0(joints.LElbow, curLEl)
-			applyC0(joints.RHip, CFrame.Angles(math.rad(curHipBend), 0, math.rad(3)))
-			applyC0(joints.LHip, CFrame.Angles(math.rad(curHipBend), 0, math.rad(-3)))
-			applyC0(joints.RKnee, CFrame.Angles(math.rad(curKneeBend), 0, 0))
-			applyC0(joints.LKnee, CFrame.Angles(math.rad(curKneeBend), 0, 0))
-		else
-			applyC0(joints.RootJoint, curWaist)
-			applyC0(joints.Neck, curNeck)
-			applyC0(joints.RShoulder, curRSh)
-			applyC0(joints.LShoulder, curLSh)
-		end
-
-		-- Sentak langsung gagang joran & lenturkan ujung joran 3D (100% terlihat nyata!)
-		if rodGripWeld and rodGripWeld.Parent then
-			rodGripWeld.C0 = baseGripCF * CFrame.Angles(0, 0, rodWhipAngle)
-		end
-		if tipFlexWeld and tipFlexWeld.Parent then
-			tipFlexWeld.C0 = CFrame.new(2.0, 0, 0) * CFrame.Angles(0, 0, -rodBendAngle)
-		end
-		if reelCrankWeld and reelCrankWeld.Parent then
-			reelCrankWeld.C0 = CFrame.new(0.24, 0, 0) * CFrame.Angles(reelCrankAngle, 0, 0) * CFrame.new(0, 0.12, 0)
-		end
+		FishingRig.Step(rig, cdt, { Phase = pose, Aim = bobberPos, Tension = tension, Reeling = reeling, Fight = fight })
+		updateLine(slack, tension > 0.3)
 
 		if cam then
 			local desiredCam = CFrame.lookAt(targetCamPos, targetCamLook)
-			currentCamCF = currentCamCF:Lerp(desiredCam, 1 - math.exp(-cdt * 8.0))
+			currentCamCF = currentCamCF:Lerp(desiredCam, 1 - math.exp(-cdt * 4.5))
 			cam.CFrame = currentCamCF
 		end
 	end))

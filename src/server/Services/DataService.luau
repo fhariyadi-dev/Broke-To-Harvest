@@ -7,26 +7,39 @@ local BadgeService = game:GetService("BadgeService")
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local AchievementConfig = require(ReplicatedStorage.Configs.AchievementConfig)
 
 local DataService = {}
 
 local DATASTORE_NAME = "DesaHarmoni_PKM_SemiFantasy_v4"
-local store: DataStore? = nil
-local cloudSaveAvailable = false
+local AUTOSAVE_SECONDS = 120
+local CLOSE_TIMEOUT_SECONDS = 25 -- Roblox memberi maksimal 30 detik di BindToClose
+local IS_STUDIO = RunService:IsStudio()
+-- Jeda antar percobaan ulang DataStore. Di Studio tanpa API Services cukup 1x percobaan.
+local RETRY_DELAYS: { number } = if IS_STUDIO then {} else { 1, 2, 4 }
 
+local store: DataStore? = nil
 do
 	local ok, result = pcall(function()
 		return DataStoreService:GetDataStore(DATASTORE_NAME)
 	end)
 	if ok and result then
 		store = result
-		cloudSaveAvailable = true
 	end
 end
 
 local profiles: { [number]: any } = {}
+local savedPlots: { [number]: any } = {} -- isi ladang terakhir; dipisah dari profil agar tidak ikut SyncState
+local canSave: { [number]: boolean } = {} -- true hanya bila data lama BERHASIL dibaca (termasuk pemain baru)
+local loading: { [number]: boolean } = {}
+local writing: { [number]: boolean } = {}
+local pendingSaves = 0 -- termasuk yang masih mengantre; dipakai BindToClose
+local leaving: { [number]: boolean } = {}
+local saveFailing: { [number]: boolean } = {}
+local departed: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+local farmState: any = nil -- { Snapshot = (player) -> table?, Release = (player) -> () }
 local remotesFolder: Folder? = nil
 
 local function deepCopy(tbl: any): any
@@ -54,6 +67,7 @@ local function createDefaultProfile()
 		HasWatchedIntro = false,
 		HasCompletedEnding = false,
 		HasGloves = false,
+		EnteredForest = false, -- sudah menembus kabut; sejak itu permainan dilanjutkan dari gubuk
 		QuizBestScore = 0,
 		HasClaimedQuizReward = false,
 		Upgrades = {
@@ -136,6 +150,160 @@ local function mergeDefaults(loaded: any, defaults: any): any
 	return merged
 end
 
+local function keyFor(userId: number): string
+	return "Player_" .. tostring(userId)
+end
+
+-- Mengembalikan (berhasil, data). Berhasil dengan data nil = pemain baru, BUKAN kegagalan.
+local function readCloud(userId: number, delays: { number }): (boolean, any)
+	local ds = store
+	if not ds then
+		return false, nil
+	end
+	for attempt = 1, #delays + 1 do
+		if attempt > 1 then
+			task.wait(delays[attempt - 1])
+		end
+		local ok, result = pcall(function()
+			return ds:GetAsync(keyFor(userId))
+		end)
+		if ok then
+			return true, result
+		end
+		warn("[DataService] Gagal memuat data " .. keyFor(userId) .. ": " .. tostring(result))
+	end
+	return false, nil
+end
+
+local function writeCloud(userId: number, payload: any): boolean
+	local ds = store
+	if not ds then
+		return false
+	end
+	for attempt = 1, #RETRY_DELAYS + 1 do
+		if attempt > 1 then
+			task.wait(RETRY_DELAYS[attempt - 1])
+		end
+		local ok, err = pcall(function()
+			ds:SetAsync(keyFor(userId), payload)
+		end)
+		if ok then
+			return true
+		end
+		warn("[DataService] Gagal menyimpan data " .. keyFor(userId) .. ": " .. tostring(err))
+	end
+	return false
+end
+
+-- Satu penulisan per pemain pada satu waktu, supaya percobaan ulang data lama tidak menimpa data baru
+local function acquireWrite(userId: number)
+	while writing[userId] do
+		task.wait(0.1)
+	end
+	writing[userId] = true
+end
+
+local function buildPayload(userId: number, profile: any): any
+	local payload = table.clone(profile)
+	payload.Plots = savedPlots[userId] or {}
+	return payload
+end
+
+local function captureFarm(player: Player)
+	if farmState then
+		local snapshot = farmState.Snapshot(player)
+		if snapshot then
+			savedPlots[player.UserId] = snapshot
+		end
+	end
+end
+
+function DataService.SetFarmState(provider: any)
+	farmState = provider
+end
+
+function DataService.GetSavedPlots(player: Player): any
+	return savedPlots[player.UserId]
+end
+
+local function handlePlayerRemoving(player: Player)
+	local userId = player.UserId
+	departed[player] = true
+	local profile = profiles[userId]
+	if not profile then
+		return -- data belum selesai dimuat: tidak ada yang boleh ditulis
+	end
+
+	-- Bagian ini sengaja tanpa yield: potret ladang, kosongkan petak, lalu lepas profil
+	leaving[userId] = true
+	captureFarm(player)
+	if farmState then
+		farmState.Release(player)
+	end
+	local allowed = canSave[userId]
+	local payload = buildPayload(userId, profile)
+	profiles[userId] = nil
+	savedPlots[userId] = nil
+	canSave[userId] = nil
+	saveFailing[userId] = nil
+
+	if allowed then
+		acquireWrite(userId)
+		writeCloud(userId, payload)
+		writing[userId] = nil
+	end
+	leaving[userId] = nil
+end
+
+-- Dipanggil berkala untuk sesi yang datanya gagal dimuat
+local function recheckCloud(player: Player)
+	local userId = player.UserId
+	if IS_STUDIO or not profiles[userId] or canSave[userId] then
+		return
+	end
+	local ok, data = readCloud(userId, {})
+	if departed[player] or not profiles[userId] or canSave[userId] then
+		return
+	end
+	if ok and data == nil then
+		-- Pemain baru: tidak ada data lama yang bisa tertimpa, jadi aman mulai menyimpan
+		canSave[userId] = true
+		DataService.SavePlayer(player)
+		DataService.Notify(player, "💾 Penyimpanan Aktif Kembali", "Progresmu sekarang tersimpan otomatis.", "Success")
+	elseif ok then
+		DataService.Notify(
+			player,
+			"💾 Data Lamamu Sudah Bisa Dimuat",
+			"Keluar lalu masuk lagi untuk melanjutkan progres lamamu. Progres sesi ini tidak ikut tersimpan.",
+			"Danger"
+		)
+	else
+		DataService.WarnIfNotSaving(player)
+	end
+end
+
+-- Beri tahu pemain bila sesi ini tidak akan tersimpan (dulu gagal diam-diam)
+function DataService.WarnIfNotSaving(player: Player)
+	if canSave[player.UserId] then
+		return
+	end
+	if IS_STUDIO then
+		DataService.Notify(
+			player,
+			"💾 Mode Uji Studio: Tidak Menyimpan",
+			"Aktifkan Game Settings → Security → Enable Studio Access to API Services agar progres tersimpan.",
+			"Info"
+		)
+	else
+		DataService.Notify(
+			player,
+			"⚠️ Data Gagal Dimuat",
+			"Progres sesi ini TIDAK akan tersimpan. Data lamamu tetap aman — coba keluar lalu masuk lagi.",
+			"Danger"
+		)
+	end
+end
+
 function DataService.Init(remotes: Folder)
 	remotesFolder = remotes
 
@@ -143,49 +311,60 @@ function DataService.Init(remotes: Folder)
 		DataService.LoadPlayer(player)
 	end)
 
-	Players.PlayerRemoving:Connect(function(player)
-		DataService.SavePlayer(player)
-		profiles[player.UserId] = nil
-	end)
+	Players.PlayerRemoving:Connect(handlePlayerRemoving)
 
 	game:BindToClose(function()
 		for _, player in ipairs(Players:GetPlayers()) do
-			DataService.SavePlayer(player)
+			task.spawn(DataService.SavePlayer, player)
+		end
+		-- Tunggu juga penulisan dari PlayerRemoving. Di mode solo server langsung tutup begitu pemain keluar,
+		-- jadi tanpa jeda ini simpanan terakhir bisa terputus.
+		local startedAt = os.clock()
+		while (pendingSaves > 0 or next(leaving) ~= nil) and os.clock() - startedAt < CLOSE_TIMEOUT_SECONDS do
+			task.wait(0.1)
 		end
 	end)
 
 	-- Tangani pemain yang mungkin sudah masuk sebelum Init selesai
 	for _, player in ipairs(Players:GetPlayers()) do
-		if not profiles[player.UserId] then
-			DataService.LoadPlayer(player)
-		end
+		task.spawn(DataService.LoadPlayer, player)
 	end
 
-	-- Auto-save periodik tiap 120 detik agar progres panen & koin selalu aman di DataStore Cloud!
+	-- Auto-save periodik agar progres panen & koin selalu aman di DataStore Cloud!
 	task.spawn(function()
 		while true do
-			task.wait(120)
+			task.wait(AUTOSAVE_SECONDS)
 			for _, player in ipairs(Players:GetPlayers()) do
-				DataService.SavePlayer(player)
+				if canSave[player.UserId] then
+					task.spawn(DataService.SavePlayer, player)
+				else
+					task.spawn(recheckCloud, player)
+				end
 			end
 		end
 	end)
 end
 
 function DataService.LoadPlayer(player: Player)
-	local defaultData = createDefaultProfile()
-	local loadedData: any = nil
+	local userId = player.UserId
+	-- Tunggu pemuatan lain yang sedang berjalan, atau simpanan sesi sebelumnya yang belum selesai ditulis
+	while loading[userId] or leaving[userId] do
+		task.wait(0.1)
+	end
+	if profiles[userId] and not departed[player] then
+		return profiles[userId]
+	end
+	if departed[player] then
+		return createDefaultProfile() -- pemain sudah keluar: profil sekali pakai, tidak disimpan
+	end
 
-	if store then
-		local ok, result = pcall(function()
-			return store:GetAsync("Player_" .. tostring(player.UserId))
-		end)
-		if ok and result then
-			loadedData = result
-		elseif not ok then
-			-- Saat uji lokal di Roblox Studio tanpa Studio API Services, gunakan profil sesi lokal tanpa error
-			cloudSaveAvailable = false
-		end
+	loading[userId] = true
+	local defaultData = createDefaultProfile()
+	local loadedOk, loadedData = readCloud(userId, RETRY_DELAYS)
+	local loadedPlots: any = nil
+	if type(loadedData) == "table" then
+		loadedPlots = loadedData.Plots
+		loadedData.Plots = nil
 	end
 
 	local profile = mergeDefaults(loadedData, defaultData)
@@ -217,7 +396,13 @@ function DataService.LoadPlayer(player: Player)
 	profile.Stats.AnimalsPetted = profile.Stats.AnimalsPetted or 0
 	profile.Stats.SecretFishCaught = profile.Stats.SecretFishCaught or 0
 
-	profiles[player.UserId] = profile
+	loading[userId] = nil
+	if departed[player] then
+		return profile
+	end
+	profiles[userId] = profile
+	savedPlots[userId] = loadedPlots
+	canSave[userId] = loadedOk
 	DataService.Sync(player)
 	return profile
 end
@@ -329,13 +514,38 @@ function DataService.AddXP(player: Player, amount: number)
 end
 
 function DataService.SavePlayer(player: Player)
-	local profile = profiles[player.UserId]
-	if not profile or not store or not cloudSaveAvailable then
+	local userId = player.UserId
+	if not profiles[userId] or not canSave[userId] then
 		return
 	end
-	pcall(function()
-		store:SetAsync("Player_" .. tostring(player.UserId), profile)
-	end)
+	pendingSaves += 1
+	acquireWrite(userId)
+	local profile = profiles[userId]
+	if not profile or not canSave[userId] or departed[player] then
+		pendingSaves -= 1
+		writing[userId] = nil -- pemain keluar selagi menunggu; PlayerRemoving yang menulis
+		return
+	end
+	captureFarm(player)
+	local ok = writeCloud(userId, buildPayload(userId, profile))
+	pendingSaves -= 1
+	writing[userId] = nil
+
+	if departed[player] then
+		return
+	end
+	if not ok and not saveFailing[userId] then
+		saveFailing[userId] = true
+		DataService.Notify(
+			player,
+			"⚠️ Progres Belum Tersimpan",
+			"Server penyimpanan sedang bermasalah. Game akan mencoba lagi otomatis — sebaiknya jangan keluar dulu.",
+			"Danger"
+		)
+	elseif ok and saveFailing[userId] then
+		saveFailing[userId] = nil
+		DataService.Notify(player, "💾 Progres Tersimpan Kembali", "Penyimpanan sudah normal dan progresmu aman.", "Success")
+	end
 end
 
 function DataService.RecordJournalCrop(player: Player, cropId: string, kind: string)

@@ -8,6 +8,7 @@
 --      (khusus pohon hanya diberi collider batang tipis di tengah -> 0% tembok transparan!).
 --   3. Menyediakan fungsi CloneSlot(slot) untuk FarmService (tanaman & hama 3D) dan TANIRO!
 
+local AssetService = game:GetService("AssetService")
 local InsertService = game:GetService("InsertService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -528,7 +529,7 @@ local function autoLoadOfficialForestTrees()
 	local needTrees = #collectFolderVariants(folder, "Pohon") == 0 or #collectFolderVariants(folder, "PohonCemara") == 0
 
 	-- Muat SEMUA paket resmi @Roblox secara PARALEL (termasuk Synty Nature/Farm/Props/City + Animals jika tersedia!) dengan batas waktu 4 detik!
-	local packIdsToLoad: { number } = { 6933438443, 6432306802, 6933790012, 6933556508, 6933824614 }
+	local packIdsToLoad: { number } = { 6933438443, 6432306802, 6933790012, 6933556508 }
 	local loadedPacks: { [number]: Instance } = {}
 	local pending = #packIdsToLoad
 
@@ -723,38 +724,6 @@ local function autoLoadOfficialForestTrees()
 				},
 			},
 		},
-		{
-			PackId = 6933824614,
-			Rules = {
-				{
-					Slot = "TernakSapi",
-					Limit = 2,
-					MinY = 1.6,
-					MaxY = 10.0,
-					MaxHoriz = 12.0,
-					Match = { "cow", "bull", "calf", "cattle", "horse" },
-					Reject = { "skull", "statue", "sign", "head", "toy" },
-				},
-				{
-					Slot = "TernakDomba",
-					Limit = 2,
-					MinY = 1.0,
-					MaxY = 7.0,
-					MaxHoriz = 9.0,
-					Match = { "sheep", "goat", "lamb", "pig" },
-					Reject = { "skull", "statue", "sign", "head", "toy" },
-				},
-				{
-					Slot = "TernakAyam",
-					Limit = 2,
-					MinY = 0.6,
-					MaxY = 4.5,
-					MaxHoriz = 5.0,
-					Match = { "chicken", "hen", "rooster", "duck", "goose" },
-					Reject = { "coop", "sign", "statue", "egg" },
-				},
-			},
-		},
 	}
 
 	for _, pGroup in ipairs(propSpecs) do
@@ -854,6 +823,164 @@ function CustomAssetService.CloneSlot(slot: string, targetHeight: number?, disab
 		end
 	end
 	return clone
+end
+
+-- === BENTUK BATANG POHON UNTUK TABRAKAN ===
+-- Letak & kemiringan batang diukur langsung dari mesh aslinya, sekali per jenis pohon. Hasilnya dipakai
+-- untuk memasang tabung tabrakan yang mengikuti batang (termasuk batang miring), tanpa ikut memagari daun.
+type TrunkSlice = { Pos: Vector3, Radius: number } -- relatif terhadap pivot model pada skala asli
+local trunkCache: { [Model]: { TrunkSlice } } = {}
+
+local function isLeafPart(p: BasePart): boolean
+	local low = string.lower(p.Name)
+	if containsAny(low, { "leaf", "leaves", "foliage", "needle", "crown", "canopy" }) then
+		return true
+	elseif containsAny(low, { "trunk", "bark", "branch", "wood", "stem", "log" }) then
+		return false
+	end
+	local c = p.Color
+	return c.G > c.R * 1.04 and c.G > c.B * 1.04
+end
+
+local function measureTrunk(template: Model): { TrunkSlice }
+	local cached = trunkCache[template]
+	if cached then
+		return cached
+	end
+	local slices: { TrunkSlice } = {}
+	trunkCache[template] = slices
+	local temp = template:Clone()
+	sanitize(temp, true)
+	temp.Parent = Workspace
+	local ok, err = pcall(function()
+		local origin = Vector3.new(0, 1500, 6000) -- jauh di luar peta
+		temp:PivotTo(CFrame.new(origin))
+		local found, minX, maxX, minY, maxY, minZ, maxZ = computeModelWorldBounds(temp)
+		if not found then
+			return
+		end
+		local wood: { BasePart }, all: { BasePart } = {}, {}
+		for _, d in ipairs(temp:GetDescendants()) do
+			if d:IsA("BasePart") then
+				table.insert(all, d)
+				if not isLeafPart(d) then
+					table.insert(wood, d)
+				end
+			end
+		end
+		-- Bentuk tabrakan bawaan mesh pohon biasanya kotak kasar; buat salinan yang mengikuti lekuk aslinya
+		local query: { Instance } = {}
+		for _, p in ipairs(if #wood > 0 then wood else all) do
+			local precise: any = nil
+			if p:IsA("MeshPart") and p.MeshId ~= "" then
+				pcall(function()
+					local copy = (AssetService :: any):CreateMeshPartAsync((Content :: any).fromUri(p.MeshId), {
+						CollisionFidelity = Enum.CollisionFidelity.PreciseConvexDecomposition,
+					})
+					copy.Size = p.Size
+					copy.CFrame = p.CFrame
+					copy.Anchored = true
+					copy.CanCollide = false
+					copy.Parent = temp
+					precise = copy
+				end)
+			end
+			local target = precise or p
+			target.CanQuery = true
+			table.insert(query, target)
+		end
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Include
+		params.FilterDescendantsInstances = query
+
+		local height = maxY - minY
+		local width = math.max(maxX - minX, maxZ - minZ)
+		local step = math.clamp(width / 110, 0.05, 0.4)
+		-- Sapuan sejajar sumbu: batang = deretan garis berurutan yang tertumbuk dari dua sisi
+		local function scan(y: number, alongX: boolean, near: Vector3?): (Vector3?, number)
+			local lo, hi = if alongX then minZ else minX, if alongX then maxZ else maxX
+			local from, to = (if alongX then minX else minZ) - 2, (if alongX then maxX else maxZ) + 2
+			local best: Vector3?, bestRadius, bestScore = nil, 0, math.huge
+			local count, sumMid, sumWidth, firstAt = 0, 0, 0, 0
+			local function close(lastAt: number)
+				if count == 0 then
+					return
+				end
+				local mid, half = sumMid / count, sumWidth / count / 2
+				local across = (firstAt + lastAt) / 2
+				local center = if alongX then Vector3.new(mid, y, across) else Vector3.new(across, y, mid)
+				local radius = math.min((lastAt - firstAt + step) / 2, half * 1.27)
+				local score = if near
+					then (Vector3.new(center.X, 0, center.Z) - Vector3.new(near.X, 0, near.Z)).Magnitude
+					else -radius
+				if radius > height * 0.006 and radius < width * 0.3 and score < bestScore then
+					best, bestRadius, bestScore = center, radius, score
+				end
+				count, sumMid, sumWidth = 0, 0, 0
+			end
+			for at = lo, hi, step do
+				local a = if alongX then Vector3.new(from, y, at) else Vector3.new(at, y, from)
+				local b = if alongX then Vector3.new(to, y, at) else Vector3.new(at, y, to)
+				local hitA = Workspace:Raycast(a, b - a, params)
+				local hitB = if hitA then Workspace:Raycast(b, a - b, params) else nil
+				if hitA and hitB then
+					local pa = if alongX then hitA.Position.X else hitA.Position.Z
+					local pb = if alongX then hitB.Position.X else hitB.Position.Z
+					if count == 0 then
+						firstAt = at
+					end
+					count += 1
+					sumMid += (pa + pb) / 2
+					sumWidth += math.abs(pb - pa)
+				else
+					close(at - step)
+				end
+			end
+			close(hi)
+			return best, bestRadius
+		end
+
+		local last: Vector3? = nil
+		for _, fraction in ipairs({ 0.13, 0.2, 0.28, 0.37, 0.46 }) do
+			local y = minY + height * fraction
+			local c1, r1 = scan(y, true, last)
+			if c1 then
+				local c2, r2 = scan(y, false, c1)
+				local center, radius = c1, r1
+				if c2 and (c2 - c1).Magnitude < math.max(r1, r2) * 1.5 then
+					center, radius = (c1 + c2) / 2, math.min(r1, r2)
+				end
+				-- Batang asli tidak melompat jauh antarketinggian; bila melompat, itu dahan atau daun
+				if last and (Vector3.new(center.X, 0, center.Z) - Vector3.new(last.X, 0, last.Z)).Magnitude > height * 0.09 + radius then
+					break
+				end
+				last = center
+				table.insert(slices, { Pos = center - origin, Radius = radius })
+			elseif last then
+				break
+			end
+		end
+	end)
+	temp:Destroy()
+	if not ok then
+		warn("[CustomAssetService] Batang pohon " .. template.Name .. " tidak terukur: " .. tostring(err))
+	end
+	return slices
+end
+
+local function addTrunkCollider(parent: Instance, from: Vector3, to: Vector3, radius: number)
+	local col = Instance.new("Part")
+	col.Name = "SlimTrunkCollider"
+	col.Shape = Enum.PartType.Cylinder
+	col.Size = Vector3.new((to - from).Magnitude + radius * 0.6, radius * 2, radius * 2)
+	col.CFrame = CFrame.lookAt((from + to) / 2, to, Vector3.xAxis) * CFrame.Angles(0, math.rad(90), 0)
+	col.Anchored = true
+	col.CanCollide = true
+	col.CanQuery = true
+	col.CanTouch = false
+	col.Transparency = 1
+	col.CastShadow = false
+	col.Parent = parent
 end
 
 function CustomAssetService.Apply(root: Instance): number
@@ -958,6 +1085,14 @@ function CustomAssetService.Apply(root: Instance): number
 					end
 					local trunkCenterX = if foundBase then (bMinX + bMaxX) * 0.5 else (minX + maxX) * 0.5
 					local trunkCenterZ = if foundBase then (bMinZ + bMaxZ) * 0.5 else (minZ + maxZ) * 0.5
+					-- Bila batangnya terukur, pakai letak batang sebenarnya (bukan tengah kotak pohon)
+					local trunk = measureTrunk(template)
+					local pivot = clone:GetPivot()
+					local ratio = clone:GetScale() / math.max(template:GetScale(), 1e-4)
+					if #trunk > 0 then
+						local foot = pivot * (trunk[1].Pos * ratio)
+						trunkCenterX, trunkCenterZ = foot.X, foot.Z
+					end
 					local shiftX = cf.Position.X - trunkCenterX
 					local shiftZ = cf.Position.Z - trunkCenterZ
 
@@ -991,76 +1126,36 @@ function CustomAssetService.Apply(root: Instance): number
 					local shiftY = (minGroundY - rootSink) - minY
 					clone:PivotTo(clone:GetPivot() + Vector3.new(shiftX, shiftY, shiftZ))
 
-					-- === DETEKSI POSISI BATANG POHON 3D AKURAT DENGAN RADIAL RAYCAST (0% TEMBUS BATANG & 0% TEMBOK TRANSPARAN!) ===
-					-- Temporarily parent clone to Workspace & aktifkan CanQuery agar raycast mengenai kulit batang mesh 3D yang sebenarnya!
+					-- === TABRAKAN BATANG: tabung mengikuti batang dari akar sampai jauh di atas kepala pemain ===
 					clone.Parent = original.Parent
-					local queryParts: { BasePart } = {}
-					for _, d in ipairs(clone:GetDescendants()) do
-						if d:IsA("BasePart") then
-							d.CanQuery = true
-							table.insert(queryParts, d)
+					pivot = clone:GetPivot()
+					local ceilingY = minGroundY + 13
+					local solid = 0
+					for sIdx = 1, #trunk do
+						local a = pivot * (trunk[sIdx].Pos * ratio)
+						local radius = math.clamp(trunk[sIdx].Radius * ratio, 0.55, 3.4)
+						if sIdx == 1 then
+							-- Ruas paling bawah diteruskan sampai ke dalam tanah
+							addTrunkCollider(clone, Vector3.new(a.X, minGroundY - 1.5, a.Z), a + Vector3.new(0, 0.05, 0), radius)
+							solid += 1
 						end
-					end
-
-					local treeRayParams = RaycastParams.new()
-					treeRayParams.FilterType = Enum.RaycastFilterType.Include
-					treeRayParams.FilterDescendantsInstances = { clone }
-
-					local sumX, sumZ, hitCount = 0, 0, 0
-					local hitsXZ: { Vector2 } = {}
-					local probeCenterX, probeCenterZ = cf.Position.X, cf.Position.Z
-					local probeRadius = math.clamp(math.max(maxX - minX, maxZ - minZ) * 0.55 + 4, 8, 22)
-
-					for _, probeY in ipairs({ minGroundY + 2.0, minGroundY + 3.6 }) do
-						for aIdx = 0, 11 do
-							local ang = math.rad(aIdx * 30)
-							local startP = Vector3.new(
-								probeCenterX + math.cos(ang) * probeRadius,
-								probeY,
-								probeCenterZ + math.sin(ang) * probeRadius
-							)
-							local dirVec = Vector3.new(-math.cos(ang), 0, -math.sin(ang)) * (probeRadius * 2)
-							local rHit = Workspace:Raycast(startP, dirVec, treeRayParams)
-							if rHit then
-								sumX += rHit.Position.X
-								sumZ += rHit.Position.Z
-								hitCount += 1
-								table.insert(hitsXZ, Vector2.new(rHit.Position.X, rHit.Position.Z))
-							end
+						local nextSlice = trunk[sIdx + 1]
+						if a.Y > ceilingY then
+							break
 						end
+						local b = if nextSlice then pivot * (nextSlice.Pos * ratio) else Vector3.new(a.X, math.max(ceilingY, a.Y + 1), a.Z)
+						addTrunkCollider(clone, a, b, radius)
+						solid += 1
 					end
-
-					for _, qp in ipairs(queryParts) do
-						qp.CanQuery = false
+					if solid == 0 then
+						-- Cadangan: batang tidak terukur, pasang tabung lurus di titik tanam
+						addTrunkCollider(
+							clone,
+							Vector3.new(cf.Position.X, minGroundY - 1.5, cf.Position.Z),
+							Vector3.new(cf.Position.X, ceilingY, cf.Position.Z),
+							math.clamp(treeHeight * 0.028, 0.8, 1.6)
+						)
 					end
-
-					local exactTrunkX = probeCenterX
-					local exactTrunkZ = probeCenterZ
-					local trunkDiam = 2.1
-					if hitCount >= 3 then
-						exactTrunkX = sumX / hitCount
-						exactTrunkZ = sumZ / hitCount
-						local sumDist = 0
-						for _, hp in ipairs(hitsXZ) do
-							sumDist += (hp - Vector2.new(exactTrunkX, exactTrunkZ)).Magnitude
-						end
-						local avgRad = sumDist / #hitsXZ
-						trunkDiam = math.clamp(avgRad * 2.05 + 0.35, 1.55, 3.85)
-					end
-
-					-- Collider batang silinder solid TEPAT pada koordinat kulit batang 3D asli (0% tembus pohon!)
-					local trunkCol = Instance.new("Part")
-					trunkCol.Name = "SlimTrunkCollider"
-					trunkCol.Shape = Enum.PartType.Cylinder
-					trunkCol.Size = Vector3.new(12.0, trunkDiam, trunkDiam)
-					trunkCol.CFrame = CFrame.new(exactTrunkX, minGroundY + 4.8, exactTrunkZ)
-						* CFrame.Angles(0, 0, math.rad(90))
-					trunkCol.Anchored = true
-					trunkCol.CanCollide = true
-					trunkCol.CanQuery = true
-					trunkCol.Transparency = 1
-					trunkCol.CastShadow = false
-					trunkCol.Parent = clone
 				end
 			else
 				if slot == "BatuAlam" or slot == "SemakHutan" then
@@ -1084,11 +1179,11 @@ function CustomAssetService.Apply(root: Instance): number
 				if slot == "BangkuTaman" then
 					local seat = Instance.new("Seat")
 					seat.Name = "BenchSeat"
-					seat.Size = Vector3.new(3.8, 0.35, 1.2)
+					seat.Size = Vector3.new(5.6, 0.35, 1.9)
 					seat.Transparency = 1
 					seat.CanCollide = false
 					seat.Anchored = true
-					seat.CFrame = cf * CFrame.new(0, 1.55, 0)
+					seat.CFrame = cf * CFrame.new(0, 2.7, -0.3)
 					seat.Parent = clone
 				end
 			end

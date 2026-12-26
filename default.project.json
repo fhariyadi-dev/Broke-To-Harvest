@@ -2,6 +2,12 @@
   "name": "DesaHarmoniPKM",
   "tree": {
     "$className": "DataModel",
+    "ReplicatedFirst": {
+      "$className": "ReplicatedFirst",
+      "LoadingScreen": {
+        "$path": "src/first/LoadingScreen.client.luau"
+      }
+    },
     "ReplicatedStorage": {
       "$className": "ReplicatedStorage",
       "Configs": {

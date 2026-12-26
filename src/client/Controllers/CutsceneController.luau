@@ -36,6 +36,38 @@ local function createOverlayGui(name: string): ScreenGui
 	return gui
 end
 
+-- Perkecil panel berukuran tetap agar seluruh isi & tombolnya muat di layar HP (di laptop tetap ukuran asli)
+local SCREEN_MARGIN = 12
+local function fitToScreen(panel: GuiObject, gui: ScreenGui)
+	local scale = Instance.new("UIScale")
+	scale.Parent = panel
+	local width, height = panel.Size.X.Offset, panel.Size.Y.Offset
+	local centerY = panel.Position.Y.Scale
+
+	local function refresh()
+		local screen = gui.AbsoluteSize
+		if screen.X <= 0 or screen.Y <= 0 then
+			return
+		end
+		local roomX = screen.X - SCREEN_MARGIN * 2
+		local roomY = (math.min(centerY, 1 - centerY) * screen.Y - SCREEN_MARGIN) * 2
+		scale.Scale = math.clamp(math.min(roomX / width, roomY / height), 0.3, 1)
+	end
+	refresh()
+	local conn = gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(refresh)
+	panel.Destroying:Connect(function()
+		conn:Disconnect()
+	end)
+end
+
+-- Kecilkan huruf secukupnya bila teks lebih panjang dari ruangnya, supaya tidak menimpa tombol
+local function shrinkTextToFit(label: TextLabel)
+	local limit = Instance.new("UITextSizeConstraint")
+	limit.MaxTextSize = label.TextSize
+	limit.Parent = label
+	label.TextScaled = true
+end
+
 function CutsceneController.SetOnFinished(callback: () -> ())
 	onFinishedCallback = callback
 end
@@ -77,6 +109,7 @@ function CutsceneController.PlayIntro()
 	card.ZIndex = 5
 	card.Parent = bg
 	makeCorner(card, 18)
+	fitToScreen(card, gui)
 
 	local stroke = Instance.new("UIStroke")
 	stroke.Color = Color3.fromRGB(168, 134, 92)
@@ -289,6 +322,7 @@ function CutsceneController.PlayEnding(summary: any)
 	panel.BorderSizePixel = 0
 	panel.Parent = gui
 	makeCorner(panel, 20)
+	fitToScreen(panel, gui)
 
 	local stroke = Instance.new("UIStroke")
 	stroke.Color = Color3.fromRGB(218, 164, 72)
@@ -324,6 +358,7 @@ function CutsceneController.PlayEnding(summary: any)
 		stats.AreasUnlocked or 0,
 		summary.Money or 0
 	)
+	shrinkTextToFit(storyText)
 	storyText.Parent = panel
 
 	local continueBtn = Instance.new("TextButton")
@@ -358,6 +393,7 @@ function CutsceneController.PlayEnding(summary: any)
 		cert.ZIndex = 10
 		cert.Parent = gui
 		makeCorner(cert, 10)
+		fitToScreen(cert, gui)
 
 		local certStroke = Instance.new("UIStroke")
 		certStroke.Color = Color3.fromRGB(196, 150, 60)
@@ -381,6 +417,7 @@ function CutsceneController.PlayEnding(summary: any)
 			stats.AreasUnlocked or 0,
 			summary.QuizBestScore or 0
 		)
+		shrinkTextToFit(certText)
 		certText.Parent = cert
 
 		local closeCert = Instance.new("TextButton")

@@ -13,7 +13,7 @@
 --   PohonCemara      -> Pohon cemara / pinus hutan & gunung (mis. Mesh_AlpTrees4 / Realistic Trees)
 --   Jembatan         -> Model 3D jembatan kayu/batu realistis
 --   SarungTangan     -> Model 3D sarung tangan kulit berkebun
---   TANIRO           -> Maskot Ayam 3D TANIRO (otomatis pakai Telamon's Chicken Suit atau model Shedletsky/Chicken!)
+--   TANIRO           -> tidak dipakai lagi; maskot memakai model Meshy di Controllers/TaniroMesh*.luau
 --   Tanaman_Tomat    -> Model 3D tanaman Tomat realistis
 --   Tanaman_Cabai    -> Model 3D tanaman Cabai realistis
 --   Tanaman_Jagung   -> Model 3D tanaman Jagung realistis
@@ -31,7 +31,7 @@ local AssetSlotConfig = {
 		PohonCemara = "",
 		Jembatan = "",
 		SarungTangan = "",
-		TANIRO = "85186816465420",
+		TANIRO = "",
 		KincirAngin = "",
 		AirMancur = "",
 		BatuAlam = "",

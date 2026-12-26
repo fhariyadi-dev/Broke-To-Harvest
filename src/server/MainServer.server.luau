@@ -135,6 +135,10 @@ FarmService.Init(
 )
 
 EnergyService.SetFarmService(FarmService)
+DataService.SetFarmState({
+	Snapshot = FarmService.SnapshotPlots,
+	Release = FarmService.ReleasePlots,
+})
 EnergyService.SetMapBuilder(GhibliMapBuilder)
 ToolVisualService.SetRemotes(remotes)
 ToolVisualService.Init()
@@ -193,7 +197,16 @@ end
 
 -- Hubungkan 2 Dermaga Pancing Sungai (Memancing 3D Realistis + Animasi Karakter Halus + Minigame Tarik-Ulur!)
 local fishingStateRemote = remotes:WaitForChild("FishingState") :: RemoteEvent
-local activeFishers: { [number]: boolean } = {}
+type FishingSession = { StartedAt: number, RodLevel: number, StandPos: Vector3 }
+local activeFishers: { [number]: FishingSession } = {}
+local fishingReadyAt: { [number]: number } = {}
+
+-- Waktu tercepat yang mungkin per level joran: lempar + tunggu sambaran + jumlah tarikan minimum.
+-- Dihitung dari FishingController (Lv.1 ~3.1 dtk, Lv.2 ~2.6 dtk, Lv.3 ~2.2 dtk) dengan sedikit kelonggaran.
+-- Bila tempo minigame di FishingController diubah, sesuaikan juga angka ini!
+local MIN_CATCH_SECONDS = { 2.9, 2.4, 2.0 }
+local MAX_FISHING_DISTANCE = 40
+local CELEBRATE_SECONDS = 3.4 -- client masih memutar animasi tangkapan; sesi baru belum bisa dimulai
 
 local function releaseFisher(player: Player)
 	activeFishers[player.UserId] = nil
@@ -206,15 +219,37 @@ local function releaseFisher(player: Player)
 	EnergyService.ApplyDefaultSpeed(player)
 end
 
+-- Hasil "Great"/"Good" hanya sah bila pemain masih di dermaga dan waktunya masuk akal
+local function isPlausibleCatch(player: Player, session: FishingSession): boolean
+	if os.clock() - session.StartedAt < (MIN_CATCH_SECONDS[session.RodLevel] or MIN_CATCH_SECONDS[1]) then
+		return false
+	end
+	local char = player.Character
+	local hrp = if char then char:FindFirstChild("HumanoidRootPart") else nil
+	if not hrp or not hrp:IsA("BasePart") then
+		return false
+	end
+	return (hrp.Position - session.StandPos).Magnitude <= MAX_FISHING_DISTANCE
+end
+
 fishingStateRemote.OnServerEvent:Connect(function(player, payload)
 	if type(payload) ~= "table" then
 		return
 	end
+	local session = activeFishers[player.UserId]
+	if not session then
+		return -- tidak sedang memancing: abaikan
+	end
 	if payload.Action == "Cancel" then
 		releaseFisher(player)
-	elseif payload.Action == "Finish" and type(payload.Quality) == "string" then
+	elseif payload.Action == "Finish" then
 		releaseFisher(player)
-		local caughtFish = ShopAndQuestService.CompleteFishing(player, payload.Quality)
+		local quality = "Miss"
+		if (payload.Quality == "Great" or payload.Quality == "Good") and isPlausibleCatch(player, session) then
+			quality = payload.Quality
+			fishingReadyAt[player.UserId] = os.clock() + CELEBRATE_SECONDS
+		end
+		local caughtFish = ShopAndQuestService.CompleteFishing(player, quality)
 		if caughtFish then
 			fishingStateRemote:FireClient(player, {
 				Action = "Caught",
@@ -226,11 +261,12 @@ end)
 
 Players.PlayerRemoving:Connect(function(player)
 	activeFishers[player.UserId] = nil
+	fishingReadyAt[player.UserId] = nil
 end)
 
 for _, fSpot in ipairs(VillageDetailBuilder.GetFishingPrompts()) do
 	fSpot.Prompt.Triggered:Connect(function(player)
-		if activeFishers[player.UserId] then
+		if activeFishers[player.UserId] or os.clock() < (fishingReadyAt[player.UserId] or 0) then
 			return
 		end
 		local char = player.Character
@@ -240,7 +276,6 @@ for _, fSpot in ipairs(VillageDetailBuilder.GetFishingPrompts()) do
 			return
 		end
 
-		activeFishers[player.UserId] = true
 		-- Lepas alat tani sementara & posisikan avatar berdiri mantap di ujung dermaga menghadap sungai!
 		ToolVisualService.SetTool(player, nil)
 		hum.WalkSpeed = 0
@@ -253,6 +288,11 @@ for _, fSpot in ipairs(VillageDetailBuilder.GetFishingPrompts()) do
 
 		local profile = DataService.Get(player)
 		local rodLevel = if profile.ToolLevels then (profile.ToolLevels.Joran or 1) else 1
+		activeFishers[player.UserId] = {
+			StartedAt = os.clock(),
+			RodLevel = math.clamp(math.floor(tonumber(rodLevel) or 1), 1, 3),
+			StandPos = standCenter,
+		}
 
 		fishingStateRemote:FireClient(player, {
 			Action = "Start",
@@ -484,6 +524,8 @@ task.spawn(function()
 							local wakePos = TerrainBuilder.GetForestWakePos()
 							local taniroPos = TerrainBuilder.GetForestTaniroPos()
 							c:PivotTo(CFrame.lookAt(wakePos + Vector3.new(0, 3.2, 0), taniroPos + Vector3.new(0, 3.2, 0)))
+							DataService.Get(plr).EnteredForest = true
+							task.spawn(DataService.SavePlayer, plr)
 						end
 					end)
 					task.delay(3.6, function()
@@ -526,13 +568,34 @@ for _, npcInfo in ipairs(prompts.DialogNPCs) do
 	end)
 end
 
--- Pastikan WalkSpeed open world aktif, posisi spawn selalu aman di Kebun Riset, & sarung tangan terpasang ulang tiap karakter spawn
+-- Pastikan WalkSpeed open world aktif, posisi spawn sesuai progres cerita, & sarung tangan terpasang ulang tiap karakter spawn
 local function isDemoAuthorized(player: Player): boolean
 	if RunService:IsStudio() then
 		return true
 	end
 	return game.CreatorId > 0 and player.UserId == game.CreatorId
 end
+
+-- MELANJUTKAN PERMAINAN: pemain yang sudah masuk dunia Desa Harmoni selalu muncul di dalam gubuknya.
+-- Pemain yang masih riset di kampus tetap di Kebun Riset, karena misi pertamanya hanya ada di sana.
+local welcomedBack: { [number]: boolean } = {}
+local function getContinueSpawn(profile: any): (CFrame?, boolean)
+	local stats = profile.Stats or {}
+	local metTaniro = (stats.MetTaniro or 0) > 0 or (stats.HutCleaned or 0) > 0 or profile.HasGloves == true or (profile.ActiveQuestIndex or 1) >= 3
+	if metTaniro then
+		return GhibliMapBuilder.GetHutSpawnCFrame(), true
+	elseif profile.EnteredForest then
+		-- Belum sempat menyapa TANIRO: muncul di depannya supaya misinya tidak terlewat
+		local wakePos = TerrainBuilder.GetForestWakePos()
+		local taniroPos = TerrainBuilder.GetForestTaniroPos()
+		return CFrame.lookAt(wakePos + Vector3.new(0, 3.2, 0), taniroPos + Vector3.new(0, 3.2, 0)), false
+	end
+	return nil, false
+end
+
+Players.PlayerRemoving:Connect(function(player)
+	welcomedBack[player.UserId] = nil
+end)
 
 local function bindPlayerCharacter(player: Player)
 	if not enforceSoloServer(player) then
@@ -550,11 +613,38 @@ local function bindPlayerCharacter(player: Player)
 		if profile and profile.ToolLevels then
 			ToolVisualService.SetToolLevels(player, profile.ToolLevels)
 		end
-		-- Pastikan karakter tidak pernah nyasar di (0,0,0) saat spawn pertama kali
-		local hrp = char:FindFirstChild("HumanoidRootPart")
-		if hrp and hrp:IsA("BasePart") and hrp.Position.Magnitude < 25 then
+		local hrp = char:WaitForChild("HumanoidRootPart", 5)
+		local continueCF, atHut = getContinueSpawn(profile)
+		if hrp and continueCF then
+			char:PivotTo(continueCF)
+			-- Roblox kadang memindahkan karakter ke titik spawn sesaat setelah muncul; pastikan tetap di tempat
+			task.wait(0.15)
+			if char.Parent and hrp:IsA("BasePart") and (hrp.Position - continueCF.Position).Magnitude > 40 then
+				char:PivotTo(continueCF)
+			end
+			if not welcomedBack[player.UserId] then
+				welcomedBack[player.UserId] = true
+				local message = "Permainanmu dilanjutkan dari tepi hutan. Sapa TANIRO di depanmu untuk meneruskan perjalanan."
+				if atHut then
+					message = "Permainanmu dilanjutkan dari gubuk. Koin, tas, misi, dan ladangmu masih seperti terakhir kali."
+				end
+				task.delay(3, function()
+					if player.Parent then
+						DataService.Notify(
+							player,
+							"🏡 Selamat Datang Kembali — Hari ke-" .. tostring(profile.Day or 1),
+							message,
+							"Success"
+						)
+					end
+				end)
+			end
+		elseif hrp and hrp:IsA("BasePart") and hrp.Position.Magnitude < 25 then
+			-- Pastikan karakter tidak pernah nyasar di (0,0,0) saat spawn pertama kali
 			char:PivotTo(CFrame.lookAt(Vector3.new(0, 3.6, 2112), Vector3.new(0, 3.6, 2065)))
 		end
+		welcomedBack[player.UserId] = true -- mati/respawn di sesi yang sama tidak perlu disambut lagi
+		player:SetAttribute("SpawnReady", true)
 	end)
 end
 
@@ -684,6 +774,27 @@ requestSyncRemote.OnServerEvent:Connect(function(player)
 			GhibliMapBuilder.UnlockExpansionVisuals(areaId)
 		end
 	end
+	-- Pulihkan tanaman yang tersimpan (hanya untuk pemilik server solo; pemain lain segera dipindahkan)
+	if RunService:IsStudio() or player.UserId == soloOwnerUserId then
+		FarmService.RestorePlots(player, DataService.GetSavedPlots(player))
+	end
+	-- Pulihkan keadaan gubuk: kotoran yang sudah dibersihkan tidak muncul lagi & peti tetap terbuka
+	local cleanedDirt = profile.Stats.HutCleaned or 0
+	if cleanedDirt > 0 and cleanedDirt < TOTAL_HUT_DIRT then
+		local present = 0
+		for _, dustInfo in ipairs(prompts.HutDusts or {}) do
+			if dustInfo.Model and dustInfo.Model.Parent then
+				present += 1
+				if present > TOTAL_HUT_DIRT - cleanedDirt then
+					dustInfo.Model:Destroy()
+				end
+			end
+		end
+	end
+	if profile.HasGloves and prompts.GloveChest then
+		prompts.GloveChest.Lid.CFrame = prompts.GloveChest.OpenCF
+		prompts.GloveChest.Prompt.ActionText = "Peti Sudah Dibuka"
+	end
 	if (profile.Stats.HutCleaned or 0) >= TOTAL_HUT_DIRT then
 		GhibliMapBuilder.RestoreCleanHutVisuals()
 		for _, dustInfo in ipairs(prompts.HutDusts or {}) do
@@ -698,6 +809,7 @@ requestSyncRemote.OnServerEvent:Connect(function(player)
 		GhibliMapBuilder.SetFestivalMode(true)
 	end
 	DataService.Sync(player)
+	DataService.WarnIfNotSaving(player)
 	local weatherRemote = remotes:FindFirstChild("WeatherChanged")
 	if weatherRemote and weatherRemote:IsA("RemoteEvent") then
 		local cfg = WeatherService.GetWeatherConfig()
@@ -720,7 +832,10 @@ Players.CharacterAutoLoads = true
 for _, plr in ipairs(Players:GetPlayers()) do
 	if RunService:IsStudio() or soloOwnerUserId == nil or plr.UserId == soloOwnerUserId then
 		task.spawn(function()
-			plr:LoadCharacter()
+			DataService.Get(plr) -- tunggu data tersimpan supaya langsung muncul di tempat yang benar
+			if plr.Parent then
+				plr:LoadCharacter()
+			end
 		end)
 	end
 end
