@@ -3,10 +3,12 @@
 -- Efek visual air hujan nyata (streak turun deras + cipratan tanah), langit berbintang malam,
 -- dan dukungan Mode Grafis Ringan untuk laptop berspesifikasi rendah!
 
+local Debris = game:GetService("Debris")
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local WeatherConfig = require(ReplicatedStorage.Configs.WeatherConfig)
@@ -192,7 +194,136 @@ local function ensureVFXAnchors()
 		return 0
 	end
 
+	-- 5. Lentera Terbang & Kembang Api Malam Festival Hari Pasar di atas Alun-alun Desa!
+	local function spawnFestivalSkyLantern()
+		local sx = (math.random() * 2 - 1) * 78
+		local sz = -10 + (math.random() * 2 - 1) * 72
+		local startPos = Vector3.new(sx, 11 + math.random() * 5, sz)
+		local driftX = (math.random() * 2 - 1) * 26
+		local driftZ = (math.random() * 2 - 1) * 26
+		local endPos = Vector3.new(sx + driftX, 92 + math.random() * 22, sz + driftZ)
+
+		local lantern = Instance.new("Part")
+		lantern.Name = "FestivalSkyLantern"
+		lantern.Shape = Enum.PartType.Cylinder
+		lantern.Size = Vector3.new(2.2, 1.55, 1.55)
+		lantern.CFrame = CFrame.new(startPos) * CFrame.Angles(0, 0, math.rad(90))
+		lantern.Anchored = true
+		lantern.CanCollide = false
+		lantern.CastShadow = false
+		lantern.Material = Enum.Material.Neon
+		local lanternCols = {
+			Color3.fromRGB(255, 204, 114),
+			Color3.fromRGB(255, 172, 92),
+			Color3.fromRGB(255, 226, 146),
+		}
+		lantern.Color = lanternCols[math.random(1, #lanternCols)]
+		lantern.Transparency = 0.08
+		lantern.Parent = Workspace
+
+		local pl = Instance.new("PointLight")
+		pl.Color = lantern.Color
+		pl.Range = 16
+		pl.Brightness = 0.85
+		pl.Shadows = false
+		pl.Parent = lantern
+
+		local dur = 12 + math.random() * 5
+		TweenService:Create(
+			lantern,
+			TweenInfo.new(dur, Enum.EasingStyle.Sine, Enum.EasingDirection.Out),
+			{ CFrame = CFrame.new(endPos) * CFrame.Angles(0, 0, math.rad(90)), Transparency = 1 }
+		):Play()
+		TweenService:Create(pl, TweenInfo.new(dur), { Brightness = 0 }):Play()
+		Debris:AddItem(lantern, dur + 0.5)
+	end
+
+	local function spawnFestivalFirework()
+		local fx = (math.random() * 2 - 1) * 58
+		local fz = -15 + (math.random() * 2 - 1) * 52
+		local launchPos = Vector3.new(fx, 18, fz)
+		local burstPos = Vector3.new(fx + (math.random() * 2 - 1) * 10, 68 + math.random() * 24, fz + (math.random() * 2 - 1) * 10)
+
+		local palettes = {
+			{ Color3.fromRGB(255, 218, 104), Color3.fromRGB(255, 142, 72) },
+			{ Color3.fromRGB(118, 236, 178), Color3.fromRGB(238, 255, 186) },
+			{ Color3.fromRGB(255, 148, 178), Color3.fromRGB(255, 226, 148) },
+			{ Color3.fromRGB(134, 206, 255), Color3.fromRGB(236, 244, 255) },
+		}
+		local pal = palettes[math.random(1, #palettes)]
+
+		local shell = Instance.new("Part")
+		shell.Name = "FestivalFirework"
+		shell.Shape = Enum.PartType.Ball
+		shell.Size = Vector3.new(0.85, 0.85, 0.85)
+		shell.Position = launchPos
+		shell.Anchored = true
+		shell.CanCollide = false
+		shell.CastShadow = false
+		shell.Material = Enum.Material.Neon
+		shell.Color = pal[1]
+		shell.Parent = Workspace
+
+		local trail = Instance.new("ParticleEmitter")
+		trail.Color = ColorSequence.new(pal[1], pal[2])
+		trail.LightEmission = 1
+		trail.Size = NumberSequence.new(0.45, 0.05)
+		trail.Lifetime = NumberRange.new(0.28, 0.45)
+		trail.Speed = NumberRange.new(1, 3)
+		trail.Rate = 48
+		trail.Parent = shell
+
+		local riseDur = 0.85
+		TweenService:Create(shell, TweenInfo.new(riseDur, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = burstPos }):Play()
+
+		task.delay(riseDur, function()
+			if not shell.Parent then
+				return
+			end
+			trail.Enabled = false
+			shell.Transparency = 1
+
+			local burst = Instance.new("ParticleEmitter")
+			burst.Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, pal[1]),
+				ColorSequenceKeypoint.new(0.65, pal[2]),
+				ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 250, 232)),
+			})
+			burst.LightEmission = 1
+			burst.Size = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.95),
+				NumberSequenceKeypoint.new(0.6, 0.55),
+				NumberSequenceKeypoint.new(1, 0.05),
+			})
+			burst.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0),
+				NumberSequenceKeypoint.new(0.75, 0.2),
+				NumberSequenceKeypoint.new(1, 1),
+			})
+			burst.Lifetime = NumberRange.new(1.1, 1.85)
+			burst.Speed = NumberRange.new(14, 28)
+			burst.Drag = 2.2
+			burst.Acceleration = Vector3.new(0, -10, 0)
+			burst.SpreadAngle = Vector2.new(180, 180)
+			burst.Rate = 0
+			burst.Parent = shell
+			burst:Emit(64)
+
+			local flash = Instance.new("PointLight")
+			flash.Color = pal[1]
+			flash.Range = 54
+			flash.Brightness = 3.2
+			flash.Shadows = false
+			flash.Parent = shell
+			TweenService:Create(flash, TweenInfo.new(0.75), { Brightness = 0 }):Play()
+		end)
+
+		Debris:AddItem(shell, 3.5)
+	end
+
 	local accum = 0
+	local lanternTimer = 0
+	local fireworkTimer = 0
 	RunService.Heartbeat:Connect(function(dt)
 		accum += dt
 		if accum < 0.06 then
@@ -207,6 +338,25 @@ local function ensureVFXAnchors()
 		local pos = cam.CFrame.Position
 		local char = localPlayer.Character
 		local hrp = if char then char:FindFirstChild("HumanoidRootPart") else nil
+
+		-- Festival Hari Pasar / Malam Panen: Lentera Terbang & Kembang Api lembut di atas Alun-alun!
+		local isFestivalOn = (Workspace:GetAttribute("MarketFestivalActive") == true)
+		if isFestivalOn and not lowGraphicsMode and (currentPhase == "Malam" or currentPhase == "Senja") then
+			if hrp and hrp:IsA("BasePart") and hrp.Position.Z < 1400 then
+				lanternTimer += stepDt
+				if lanternTimer >= 1.65 then
+					lanternTimer = 0
+					spawnFestivalSkyLantern()
+				end
+				if currentPhase == "Malam" then
+					fireworkTimer += stepDt
+					if fireworkTimer >= 4.8 then
+						fireworkTimer = 0
+						spawnFestivalFirework()
+					end
+				end
+			end
+		end
 
 		if rainEmitter and rainEmitter.Enabled and rainPart then
 			rainPart.CFrame = CFrame.new(pos.X, pos.Y + 24, pos.Z)

@@ -86,6 +86,28 @@ ShopConfig.Items = {
 		RequiresTier = 2,
 		Description = "Upgrade Lv.3: energi menyiram hemat 70% & otomatis menyiram hingga 3 petak sekaligus!",
 	},
+	JoranKarbon = {
+		Id = "JoranKarbon",
+		DisplayName = "Joran Karbon Sungai (Lv. 2)",
+		Category = "Alat",
+		Shop = "TokoPeralatan",
+		Price = 240,
+		Upgrade = "Joran",
+		Tier = 2,
+		RequiresTier = 1,
+		Description = "Upgrade Joran Lv.2: tarikan pancing +18% lebih kuat, ikan lebih jarang lepas, & peluang Ikan Langka/SECRET meningkat 1.6x!",
+	},
+	JoranEmas = {
+		Id = "JoranEmas",
+		DisplayName = "Joran Emas Harmoni (Lv. 3)",
+		Category = "Alat",
+		Shop = "TokoPeralatan",
+		Price = 560,
+		Upgrade = "Joran",
+		Tier = 3,
+		RequiresTier = 2,
+		Description = "Upgrade Joran Lv.3: joran emas berkilau, tarikan +35% super mantap, & peluang IKAN SECRET meningkat 2.5x lipat!",
+	},
 
 	-- Makanan & Minuman Pemulih Energi (Pasar Desa / Warung Herbal)
 	AirMineral = {

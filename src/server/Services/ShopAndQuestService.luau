@@ -4,6 +4,7 @@
 -- progres Quest bertahap, serta pemicu Ending Festival Panen Desa Harmoni.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
 
 local CropConfig = require(ReplicatedStorage.Configs.CropConfig)
 local FishConfig = require(ReplicatedStorage.Configs.FishConfig)
@@ -21,6 +22,17 @@ local function getDailyHotCropForDay(dayNum: number): string
 		return "Tomat"
 	end
 	return order[((math.max(1, dayNum) - 1) % #order) + 1]
+end
+
+local function isMarketFestivalActive(profile: any): boolean
+	if Workspace:GetAttribute("MarketFestivalActive") == true then
+		return true
+	end
+	if profile and profile.HasCompletedEnding then
+		return true
+	end
+	local d = if profile then (tonumber(profile.Day) or 1) else 1
+	return d >= 5 and (d % 5 == 0)
 end
 
 local DataServiceRef: any = nil
@@ -59,6 +71,11 @@ local function checkQuestProgress(player: Player)
 			"Hadiah +" .. tostring(quest.RewardMoney) .. " G ditambahkan ke kantong koinmu!",
 			"Success"
 		)
+
+		local questAny: any = quest
+		if questAny.RewardBackpackSlots and questAny.RewardBackpackName then
+			DataServiceRef.UpgradeBackpack(player, questAny.RewardBackpackSlots, questAny.RewardBackpackName)
+		end
 
 		if quest.TriggersEnding and not profile.HasCompletedEnding then
 			profile.HasCompletedEnding = true
@@ -101,6 +118,10 @@ function ShopAndQuestService.BuySeed(player: Player, cropId: string, qty: number
 	end
 	local count = math.clamp(math.floor(qty), 1, 20)
 	local totalCost = crop.SeedPrice * count
+
+	if not DataServiceRef.CanStoreItem(player, "Seeds", cropId) then
+		return
+	end
 
 	if not DataServiceRef.SpendMoney(player, totalCost) then
 		DataServiceRef.Notify(player, "Koin Tidak Cukup", "Butuh " .. tostring(totalCost) .. " G untuk membeli bibit ini.", "Warning")
@@ -149,6 +170,10 @@ function ShopAndQuestService.BuyItem(player: Player, itemId: string, qty: number
 		end
 	end
 	local totalCost = item.Price * count
+
+	if item.Category ~= "Alat" and not DataServiceRef.CanStoreItem(player, "Items", itemId) then
+		return
+	end
 
 	if not DataServiceRef.SpendMoney(player, totalCost) then
 		DataServiceRef.Notify(player, "Koin Tidak Cukup", "Butuh " .. tostring(totalCost) .. " G untuk membeli " .. item.DisplayName .. ".", "Warning")
@@ -301,8 +326,14 @@ function ShopAndQuestService.CompleteFishing(player: Player, quality: string): a
 
 	local profile = DataServiceRef.Get(player)
 	profile.Fish = profile.Fish or {}
-	local fish = FishConfig.RollCatch(quality)
+	local rodLevel = if profile.ToolLevels then (tonumber(profile.ToolLevels.Joran) or 1) else 1
+	local fish = FishConfig.RollCatch(quality, rodLevel)
 	local weightKg = math.floor((fish.WeightMin + math.random() * (fish.WeightMax - fish.WeightMin)) * 10) / 10
+
+	-- Cek slot Backpack (12 slot awal; bisa diperluas lewat Misi Tas!)
+	if not DataServiceRef.CanStoreItem(player, "Fish", fish.Id) then
+		return nil
+	end
 
 	-- Simpan langsung ke Backpack (profile.Fish), TIDAK diubah menjadi koin secara otomatis!
 	DataServiceRef.AddCount(profile.Fish, fish.Id, 1)
@@ -310,22 +341,24 @@ function ShopAndQuestService.CompleteFishing(player: Player, quality: string): a
 	if fish.Rarity == "SECRET" then
 		profile.Stats.SecretFishCaught = (profile.Stats.SecretFishCaught or 0) + 1
 	end
+	local isNewSpecies, isNewRecord = DataServiceRef.RecordJournalFish(player, fish.Id, weightKg)
 	profile.Energy = math.min(profile.MaxEnergy, (profile.Energy or 100) + 8)
 	DataServiceRef.AddXP(player, fish.XP)
 	DataServiceRef.Sync(player)
 
+	local tagStr = if isNewSpecies then " 🆕 SPESIES BARU!" elseif isNewRecord then " 🏅 REKOR BERAT!" else ""
 	if fish.Rarity == "SECRET" then
 		DataServiceRef.Notify(
 			player,
 			"🌟 IKAN SECRET! " .. fish.Icon .. " " .. fish.DisplayName .. " (" .. tostring(weightKg) .. " kg)!",
-			"Luar biasa! Ikan SECRET tersimpan di Backpack (Tas) — nilai jual " .. tostring(fish.SellPrice) .. " Koin di Pasar Desa!",
+			"Luar biasa!" .. tagStr .. " Ikan SECRET tersimpan di Backpack & tercatat di Ensiklopedia Ikan (" .. tostring(fish.SellPrice) .. " G)!",
 			"Achievement"
 		)
 	else
 		DataServiceRef.Notify(
 			player,
 			"🎒 Masuk Backpack: " .. fish.Icon .. " " .. fish.DisplayName .. " [" .. fish.Rarity .. "]",
-			"Berat " .. tostring(weightKg) .. " kg • +" .. tostring(fish.XP) .. " XP • Tersimpan di Backpack (bisa disimpan atau dijual di Pasar Desa: " .. tostring(fish.SellPrice) .. " Koin)!",
+			"Berat " .. tostring(weightKg) .. " kg" .. tagStr .. " • +" .. tostring(fish.XP) .. " XP • Nilai Pasar: " .. tostring(fish.SellPrice) .. " Koin.",
 			"Success"
 		)
 	end
@@ -353,12 +386,15 @@ function ShopAndQuestService.SellFish(player: Player, fishId: string)
 		return
 	end
 	DataServiceRef.AddCount(profile.Fish, fishId, -1)
-	DataServiceRef.AddMoney(player, fish.SellPrice)
+	local festActive = isMarketFestivalActive(profile)
+	local payout = if festActive then math.floor(fish.SellPrice * 1.25) else fish.SellPrice
+	DataServiceRef.AddMoney(player, payout)
 	DataServiceRef.AddXP(player, 10)
+	local festNote = if festActive then " (🏮 Bonus Hari Pasar +25%!)" else ""
 	DataServiceRef.Notify(
 		player,
 		"🐟 Ikan Terjual!",
-		"Menjual 1x " .. fish.DisplayName .. " seharga +" .. tostring(fish.SellPrice) .. " Koin!",
+		"Menjual 1x " .. fish.DisplayName .. " seharga +" .. tostring(payout) .. " Koin!" .. festNote,
 		"Success"
 	)
 end
@@ -391,13 +427,18 @@ function ShopAndQuestService.SellAllFish(player: Player, includeSecret: boolean?
 		return
 	end
 
+	local festActive = isMarketFestivalActive(profile)
+	if festActive then
+		totalEarned = math.floor(totalEarned * 1.25)
+	end
 	DataServiceRef.AddMoney(player, totalEarned)
 	DataServiceRef.AddXP(player, math.min(60, totalSold * 8))
+	local festNote = if festActive then " (🏮 Bonus Hari Pasar +25%!)" else ""
 	local extra = if keptSecrets > 0 then (" (" .. tostring(keptSecrets) .. " Ikan SECRET tetap aman di Backpack!)") else ""
 	DataServiceRef.Notify(
 		player,
 		"🐟 Hasil Pancingan Terjual!",
-		"Menjual " .. tostring(totalSold) .. " ekor ikan sebesar +" .. tostring(totalEarned) .. " Koin!" .. extra,
+		"Menjual " .. tostring(totalSold) .. " ekor ikan sebesar +" .. tostring(totalEarned) .. " Koin!" .. festNote .. extra,
 		"Success"
 	)
 end
@@ -442,6 +483,10 @@ function ShopAndQuestService.SellAllHarvests(player: Player)
 		return
 	end
 
+	local festActive = isMarketFestivalActive(profile)
+	if festActive then
+		totalEarned = math.floor(totalEarned * 1.25)
+	end
 	profile.Harvests = {}
 	profile.PremiumHarvests = {}
 	DataServiceRef.AddMoney(player, totalEarned)
@@ -451,6 +496,9 @@ function ShopAndQuestService.SellAllHarvests(player: Player)
 	end
 	if hotSold > 0 then
 		table.insert(bonusParts, tostring(hotSold) .. "x 🔥 Primadona Pasar +35%")
+	end
+	if festActive then
+		table.insert(bonusParts, "🏮 Hari Pasar +25%")
 	end
 	local bonusNote = if #bonusParts > 0 then (" (" .. table.concat(bonusParts, ", ") .. ")") else ""
 	DataServiceRef.Notify(
@@ -523,6 +571,24 @@ function ShopAndQuestService.Init(dataService: any, mapBuilder: any, weatherServ
 				ShopAndQuestService.ClaimDailyOrder(player)
 			elseif payload.Action == "FinishFishing" and type(payload.Quality) == "string" then
 				ShopAndQuestService.CompleteFishing(player, payload.Quality)
+			elseif payload.Action == "DiscardItem" and type(payload.Bucket) == "string" and type(payload.Id) == "string" then
+				local allowedBuckets: { [string]: boolean } = {
+					Fish = true,
+					Harvests = true,
+					PremiumHarvests = true,
+					Seeds = true,
+					Items = true,
+				}
+				if allowedBuckets[payload.Bucket] then
+					local profile = DataServiceRef.Get(player)
+					local b = profile[payload.Bucket]
+					local removeQty = math.max(1, math.floor(tonumber(payload.Qty) or 1))
+					if type(b) == "table" and (tonumber(b[payload.Id]) or 0) > 0 then
+						DataServiceRef.AddCount(b, payload.Id, -removeQty)
+						DataServiceRef.Notify(player, "🗑️ Barang Dikeluarkan", "1 slot barang dikurangi dari Backpack.", "Info")
+						DataServiceRef.Sync(player)
+					end
+				end
 			end
 		end)
 	end

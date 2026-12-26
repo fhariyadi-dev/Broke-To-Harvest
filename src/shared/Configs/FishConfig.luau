@@ -174,27 +174,37 @@ local POOLS = {
 	SECRET = { "NagaKoiKristal", "IkanDewaHarmoni" },
 }
 
-function FishConfig.RollCatch(quality: string): FishSpec
+function FishConfig.RollCatch(quality: string, rodLevel: number?): FishSpec
+	local lv = math.clamp(math.floor(tonumber(rodLevel) or 1), 1, 3)
+	local secretMult = if lv >= 3 then 2.5 elseif lv == 2 then 1.6 else 1.0
+	local epicBoost = if lv >= 3 then 0.16 elseif lv == 2 then 0.08 else 0.0
+
 	local roll = math.random()
 	local chosenRarity = "Umum"
 	if quality == "Great" then
-		-- Tarikan Sempurna / Zona Emas: peluang 12% dapat IKAN SECRET!
-		if roll < 0.12 then
+		-- Tarikan Sempurna / Zona Emas: peluang IKAN SECRET dasar 12% -> naik hingga 30% dengan Joran Emas Lv.3!
+		local pSecret = math.min(0.32, 0.12 * secretMult)
+		local pEpic = math.min(0.68, pSecret + 0.28 + epicBoost)
+		local pLangka = math.min(0.92, pEpic + 0.32)
+		if roll < pSecret then
 			chosenRarity = "SECRET"
-		elseif roll < 0.40 then
+		elseif roll < pEpic then
 			chosenRarity = "Epik"
-		elseif roll < 0.80 then
+		elseif roll < pLangka then
 			chosenRarity = "Langka"
 		else
 			chosenRarity = "Umum"
 		end
 	else
-		-- Tarikan Bagus: tetap ada peluang 5% dapat IKAN SECRET!
-		if roll < 0.05 then
+		-- Tarikan Bagus: peluang IKAN SECRET dasar 5% -> naik hingga 12.5% dengan Joran Emas Lv.3!
+		local pSecret = math.min(0.15, 0.05 * secretMult)
+		local pEpic = math.min(0.42, pSecret + 0.15 + epicBoost * 0.7)
+		local pLangka = math.min(0.78, pEpic + 0.34)
+		if roll < pSecret then
 			chosenRarity = "SECRET"
-		elseif roll < 0.20 then
+		elseif roll < pEpic then
 			chosenRarity = "Epik"
-		elseif roll < 0.56 then
+		elseif roll < pLangka then
 			chosenRarity = "Langka"
 		else
 			chosenRarity = "Umum"

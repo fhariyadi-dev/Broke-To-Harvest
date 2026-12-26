@@ -4,6 +4,7 @@
 -- makan/minum & tidur di Gubuk Petani Tua memulihkan energi & meredam rasa letih kutukan.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
 
 local ShopConfig = require(ReplicatedStorage.Configs.ShopConfig)
 
@@ -11,6 +12,7 @@ local EnergyService = {}
 local DataServiceRef: any = nil
 local WeatherServiceRef: any = nil
 local FarmServiceRef: any = nil
+local MapBuilderRef: any = nil
 local RemotesRef: Folder? = nil
 
 local NORMAL_WALK_SPEED = 20
@@ -46,6 +48,10 @@ end
 
 function EnergyService.SetFarmService(farmService: any)
 	FarmServiceRef = farmService
+end
+
+function EnergyService.SetMapBuilder(mapBuilder: any)
+	MapBuilderRef = mapBuilder
 end
 
 function EnergyService.ApplyDefaultSpeed(player: Player)
@@ -162,12 +168,16 @@ function EnergyService.RestAtHome(player: Player)
 		end
 	end
 
-	DataServiceRef.Notify(
-		player,
-		"Selamat Pagi — Hari ke-" .. tostring(profile.Day),
-		"Kamu beristirahat pulas di Gubuk Petani Tua. Kutukan terasa sedikit mereda, energi pulih 100%, dan " .. tostring(grownCount) .. " tanaman yang sudah disiram tumbuh semalam!",
-		"Success"
-	)
+	-- Mini-Event Hari Pasar / Festival Panen otomatis setiap kelipatan Hari ke-5 (atau setelah Ending)!
+	local isFestivalDay = profile.HasCompletedEnding or (profile.Day >= 5 and profile.Day % 5 == 0)
+	Workspace:SetAttribute("MarketFestivalActive", isFestivalDay)
+	if MapBuilderRef and MapBuilderRef.SetFestivalMode then
+		MapBuilderRef.SetFestivalMode(isFestivalDay)
+	end
+
+	local wakeTitle = if isFestivalDay then ("🏮 Hari Pasar! — Hari ke-" .. tostring(profile.Day)) else ("Selamat Pagi — Hari ke-" .. tostring(profile.Day))
+	local wakeBody = if isFestivalDay then ("Festival Hari Pasar Desa Harmoni tiba! Semua harga jual panen & ikan +25%, energi pulih 100%, " .. tostring(grownCount) .. " tanaman tumbuh semalam, dan malam nanti ada Lentera Terbang & Kembang Api di Alun-alun!") else ("Kamu beristirahat pulas di Gubuk Petani Tua. Kutukan terasa sedikit mereda, energi pulih 100%, dan " .. tostring(grownCount) .. " tanaman yang sudah disiram tumbuh semalam!")
+	DataServiceRef.Notify(player, wakeTitle, wakeBody, "Success")
 	DataServiceRef.Sync(player)
 end
 

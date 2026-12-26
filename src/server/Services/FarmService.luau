@@ -861,12 +861,16 @@ local function handlePlotInteraction(player: Player, plot: PlotState)
 
 	-- 5. Panen tanaman matang (Kualitas Unggul +25% bila dipupuk organik & sehat!)
 	if plot.State == "SiapPanen" and plot.CropId then
-		if not EnergyServiceRef.Consume(player, 5) then
-			return
-		end
 		local cropId = plot.CropId
 		local crop = CropConfig.Crops[cropId]
 		local isPremium = plot.Fertilized and (plot.Health >= 90)
+		local targetBucket = if isPremium then "PremiumHarvests" else "Harvests"
+		if not DataServiceRef.CanStoreItem(player, targetBucket, cropId) then
+			return
+		end
+		if not EnergyServiceRef.Consume(player, 5) then
+			return
+		end
 		profile.PremiumHarvests = profile.PremiumHarvests or {}
 
 		if isPremium then

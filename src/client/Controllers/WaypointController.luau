@@ -1,7 +1,9 @@
 --!strict
 -- StarterPlayerScripts/Controllers/WaypointController.luau
--- Sistem GPS Panah Penunjuk Arah + Garis Beam Cahaya Ghibli + Pilar Tujuan & Kompas Real-Time
--- yang otomatis menuntun pemain ke target Quest aktif dari Kota Sentral hingga Desa Harmoni!
+-- Sistem Penunjuk Arah (Wayfinder) Elegan Gaya Skyrim / Zelda BotW / Studio Ghibli:
+--   * Strip Kompas Geser Halus (U • TL • T • TG • S • BD • B • BL) + Pin Berlian Emas (◆) di Tengah Atas
+--   * Jejak Kunang-Kunang Pemandu Melayang Lembut (TANPA garis pita kuning kaku yang jelek!)
+--   * Kristal Berlian Tujuan Berputar Halus di atas Lokasi Misi
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -29,99 +31,120 @@ local QUEST_TARGETS = {
 }
 
 local currentQuestIndex = 1
-
--- GPS NONAKTIF saat awal bermain (hanya muncul ketika diaktifkan user dari Menu Pintasan!)
-local gpsEnabled = false
+local gpsEnabled = false -- Nonaktif saat awal; dibuka dari Menu Pintasan -> Panah Arah
 local hudHidden = false
 local activeTarget: { Name: string, Pos: Vector3 }? = QUEST_TARGETS[1]
 
-local beaconPart: Part? = nil
-local beaconLabel: TextLabel? = nil
-local beamObj: Beam? = nil
-local charAtt: Attachment? = nil
-local targetAtt: Attachment? = nil
+-- Elemen 3D Wayfinder Elegan (Kristal Berlian Tujuan + 7 Kunang Pemandu Lembut)
+local destDiamond: Part? = nil
+local destLabel: TextLabel? = nil
+local guidingWisps: { Part } = {}
+
+-- Elemen UI Kompas Geser Gaya Skyrim / Zelda BotW
 local compassFrame: Frame? = nil
-local compassText: TextLabel? = nil
-local compassDir: TextLabel? = nil
+local compassPin: TextLabel? = nil
+local compassSubLbl: TextLabel? = nil
+local cardinalNodes: { { Deg: number, Lbl: TextLabel } } = {}
 
-local function ensureBeacon()
-	if beaconPart and beaconPart.Parent then
-		return
+local function ensureWayfinder3D()
+	if not destDiamond or not destDiamond.Parent then
+		local d = Instance.new("Part")
+		d.Name = "GPSDestDiamond"
+		d.Size = Vector3.new(1.6, 2.2, 1.6)
+		d.Anchored = true
+		d.CanCollide = false
+		d.CastShadow = false
+		d.Material = Enum.Material.Neon
+		d.Color = Color3.fromRGB(242, 214, 128)
+		d.Transparency = 0.28
+		d.Parent = Workspace
+		destDiamond = d
+
+		local dSpark = Instance.new("ParticleEmitter")
+		dSpark.Color = ColorSequence.new(Color3.fromRGB(250, 232, 156), Color3.fromRGB(164, 224, 178))
+		dSpark.Size = NumberSequence.new(0.28, 0.04)
+		dSpark.Transparency = NumberSequence.new(0.2, 1)
+		dSpark.Lifetime = NumberRange.new(0.8, 1.4)
+		dSpark.Rate = 10
+		dSpark.Speed = NumberRange.new(1.5, 3.2)
+		dSpark.SpreadAngle = Vector2.new(180, 180)
+		dSpark.Parent = d
+
+		local bb = Instance.new("BillboardGui")
+		bb.Size = UDim2.fromOffset(220, 34)
+		bb.StudsOffset = Vector3.new(0, 3.2, 0)
+		bb.AlwaysOnTop = true
+		bb.MaxDistance = 1600
+		bb.Parent = d
+
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.fromScale(1, 1)
+		lbl.BackgroundTransparency = 1
+		lbl.Font = Enum.Font.GothamBold
+		lbl.TextSize = 13
+		lbl.TextColor3 = Color3.fromRGB(246, 238, 206)
+		lbl.TextStrokeColor3 = Color3.fromRGB(16, 22, 19)
+		lbl.TextStrokeTransparency = 0.20
+		lbl.Text = "◆ Tujuan"
+		lbl.Parent = bb
+		destLabel = lbl
 	end
-	local p = Instance.new("Part")
-	p.Name = "ClientGPSBeacon"
-	p.Size = Vector3.new(2.2, 46, 2.2)
-	p.Anchored = true
-	p.CanCollide = false
-	p.CastShadow = false
-	p.Material = Enum.Material.Neon
-	p.Color = Color3.fromRGB(255, 226, 128)
-	p.Transparency = 0.72
-	p.Shape = Enum.PartType.Cylinder
-	p.Parent = Workspace
-	beaconPart = p
 
-	local tAtt = Instance.new("Attachment")
-	tAtt.Name = "TargetAttachment"
-	tAtt.Position = Vector3.new(0, -18, 0)
-	tAtt.Parent = p
-	targetAtt = tAtt
+	-- 7 Kunang-Kunang Pemandu Melayang Lembut di depan pemain (menggantikan pita garis kuning jelek!)
+	if #guidingWisps == 0 then
+		for i = 1, 7 do
+			local w = Instance.new("Part")
+			w.Name = "GuidingWisp_" .. tostring(i)
+			w.Shape = Enum.PartType.Ball
+			local sz = math.clamp(0.46 - i * 0.04, 0.18, 0.44)
+			w.Size = Vector3.new(sz, sz, sz)
+			w.Anchored = true
+			w.CanCollide = false
+			w.CastShadow = false
+			w.Material = Enum.Material.Neon
+			w.Color = if i % 2 == 0 then Color3.fromRGB(164, 228, 176) else Color3.fromRGB(244, 218, 134)
+			w.Transparency = 1
+			w.Parent = Workspace
 
-	local bb = Instance.new("BillboardGui")
-	bb.Size = UDim2.fromOffset(220, 42)
-	bb.StudsOffset = Vector3.new(0, 14, 0)
-	bb.AlwaysOnTop = true
-	bb.MaxDistance = 1600
-	bb.Parent = p
+			local trail = Instance.new("ParticleEmitter")
+			trail.Color = ColorSequence.new(w.Color)
+			trail.Size = NumberSequence.new(0.18, 0.02)
+			trail.Transparency = NumberSequence.new(0.35, 1)
+			trail.Lifetime = NumberRange.new(0.35, 0.6)
+			trail.Rate = 8
+			trail.Speed = NumberRange.new(0.2, 0.6)
+			trail.Enabled = false
+			trail.Parent = w
 
-	local lbl = Instance.new("TextLabel")
-	lbl.Size = UDim2.fromScale(1, 1)
-	lbl.BackgroundTransparency = 1
-	lbl.TextColor3 = Color3.fromRGB(255, 246, 206)
-	lbl.TextStrokeColor3 = Color3.fromRGB(36, 26, 16)
-	lbl.TextStrokeTransparency = 0.25
-	lbl.Font = Enum.Font.Fondamento
-	lbl.TextScaled = true
-	lbl.Text = "Arah Tujuan"
-	lbl.Parent = bb
-
-	beaconLabel = lbl
-
-	local b = Instance.new("Beam")
-	b.Name = "GPSGuideBeam"
-	b.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 232, 132)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(142, 234, 152)),
-	})
-	b.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.35),
-		NumberSequenceKeypoint.new(0.5, 0.25),
-		NumberSequenceKeypoint.new(1, 0.55),
-	})
-	b.Width0 = 0.75
-	b.Width1 = 1.6
-	b.FaceCamera = true
-	b.Segments = 10
-	b.Attachment1 = tAtt
-	b.Parent = p
-	beamObj = b
+			table.insert(guidingWisps, w)
+		end
+	end
 end
 
 local function applyGPSVisibility()
-	local show3D = (activeTarget ~= nil) and gpsEnabled and (not hudHidden)
+	local show = (activeTarget ~= nil) and gpsEnabled and (not hudHidden)
 	if compassFrame then
-		-- Sembunyikan kapsul kompas GPS bila GPS nonaktif (hanya tampil ketika user mengaktifkan dari Menu Pintasan!)
-		compassFrame.Visible = show3D
+		compassFrame.Visible = show
 	end
-	if beaconPart then
-		beaconPart.Transparency = if show3D then 0.76 else 1
-		local bb = beaconPart:FindFirstChildOfClass("BillboardGui")
+	if destDiamond then
+		destDiamond.Transparency = if show then 0.28 else 1
+		local bb = destDiamond:FindFirstChildOfClass("BillboardGui")
 		if bb then
-			bb.Enabled = show3D
+			bb.Enabled = show
+		end
+		local pe = destDiamond:FindFirstChildOfClass("ParticleEmitter")
+		if pe then
+			pe.Enabled = show
 		end
 	end
-	if beamObj then
-		beamObj.Enabled = show3D
+	for _, w in ipairs(guidingWisps) do
+		if not show then
+			w.Transparency = 1
+		end
+		local pe = w:FindFirstChildOfClass("ParticleEmitter")
+		if pe then
+			pe.Enabled = show
+		end
 	end
 end
 
@@ -145,84 +168,131 @@ local function createCompassBar()
 	if old then
 		old:Destroy()
 	end
+	table.clear(cardinalNodes)
+
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "GPSCompassHUD"
 	gui.ResetOnSpawn = false
 	gui.Parent = playerGui
 
-	-- Kapsul Kompas Frosted-Glass Minimalis & Ringan (tidak menghalangi pandangan!)
-	local bar = Instance.new("Frame")
-	bar.Size = UDim2.fromOffset(316, 34)
-	bar.Position = UDim2.new(0.5, -158, 0, 12)
-	bar.BackgroundColor3 = Color3.fromRGB(16, 24, 30)
-	bar.BackgroundTransparency = 0.28
-	bar.BorderSizePixel = 0
-	bar.Parent = gui
+	-- Strip Kompas Minimalis Gaya Skyrim / Zelda BotW (Matte Dark-Pine + Brushed Gold!)
+	local host = Instance.new("Frame")
+	host.Size = UDim2.fromOffset(336, 48)
+	host.AnchorPoint = Vector2.new(0.5, 0)
+	host.Position = UDim2.new(0.5, 0, 0, 10)
+	host.BackgroundColor3 = Color3.fromRGB(20, 28, 25)
+	host.BackgroundTransparency = 0.18
+	host.BorderSizePixel = 0
+	host.Visible = false
+	host.Parent = gui
 
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, 17)
-	c.Parent = bar
+	local hc = Instance.new("UICorner")
+	hc.CornerRadius = UDim.new(0, 14)
+	hc.Parent = host
 
-	local s = Instance.new("UIStroke")
-	s.Color = Color3.fromRGB(172, 230, 206)
-	s.Transparency = 0.40
-	s.Thickness = 1
-	s.Parent = bar
+	local hs = Instance.new("UIStroke")
+	hs.Color = Color3.fromRGB(194, 180, 142)
+	hs.Transparency = 0.48
+	hs.Thickness = 1.2
+	hs.Parent = host
 
-	local dirBadge = Instance.new("Frame")
-	dirBadge.Size = UDim2.fromOffset(22, 22)
-	dirBadge.Position = UDim2.new(0, 6, 0.5, -11)
-	dirBadge.BackgroundColor3 = Color3.fromRGB(76, 194, 136)
-	dirBadge.BorderSizePixel = 0
-	dirBadge.Parent = bar
+	-- Pita kompas terklip tempat huruf arah mata angin (U, TL, T, TG, S, BD, B, BL) meluncur halus!
+	local strip = Instance.new("Frame")
+	strip.Size = UDim2.new(1, -46, 0, 22)
+	strip.Position = UDim2.fromOffset(10, 4)
+	strip.BackgroundColor3 = Color3.fromRGB(14, 20, 18)
+	strip.BackgroundTransparency = 0.35
+	strip.ClipsDescendants = true
+	strip.BorderSizePixel = 0
+	strip.Parent = host
 
-	local dc = Instance.new("UICorner")
-	dc.CornerRadius = UDim.new(0, 11)
-	dc.Parent = dirBadge
+	local sc = Instance.new("UICorner")
+	sc.CornerRadius = UDim.new(0, 8)
+	sc.Parent = strip
 
-	local dir = Instance.new("TextLabel")
-	dir.Size = UDim2.fromScale(1, 1)
-	dir.BackgroundTransparency = 1
-	dir.Font = Enum.Font.GothamBold
-	dir.TextSize = 11
-	dir.TextColor3 = Color3.fromRGB(14, 26, 20)
-	dir.Text = "▲"
-	dir.Parent = dirBadge
+	-- Garis tengah vertikal halus
+	local midTick = Instance.new("Frame")
+	midTick.Size = UDim2.fromOffset(1, 14)
+	midTick.Position = UDim2.new(0.5, 0, 0.5, -7)
+	midTick.BackgroundColor3 = Color3.fromRGB(224, 204, 142)
+	midTick.BackgroundTransparency = 0.55
+	midTick.BorderSizePixel = 0
+	midTick.Parent = strip
 
-	local txt = Instance.new("TextLabel")
-	txt.Size = UDim2.new(1, -96, 1, 0)
-	txt.Position = UDim2.fromOffset(34, 0)
-	txt.BackgroundTransparency = 1
-	txt.Font = Enum.Font.GothamMedium
-	txt.TextSize = 12
-	txt.TextTruncate = Enum.TextTruncate.AtEnd
-	txt.TextXAlignment = Enum.TextXAlignment.Left
-	txt.TextColor3 = Color3.fromRGB(240, 248, 244)
-	txt.Text = "Jalan Pulang (Arah Utara)"
-	txt.Parent = bar
+	local cardinals = {
+		{ Deg = 0, Label = "U" },
+		{ Deg = 45, Label = "TL" },
+		{ Deg = 90, Label = "T" },
+		{ Deg = 135, Label = "TG" },
+		{ Deg = 180, Label = "S" },
+		{ Deg = 225, Label = "BD" },
+		{ Deg = 270, Label = "B" },
+		{ Deg = 315, Label = "BL" },
+	}
+	for _, cd in ipairs(cardinals) do
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.fromOffset(26, 20)
+		lbl.AnchorPoint = Vector2.new(0.5, 0.5)
+		lbl.Position = UDim2.fromScale(0.5, 0.5)
+		lbl.BackgroundTransparency = 1
+		lbl.Font = if cd.Deg % 90 == 0 then Enum.Font.GothamBold else Enum.Font.Gotham
+		lbl.TextSize = if cd.Deg % 90 == 0 then 11 else 9
+		lbl.TextColor3 = if cd.Deg == 0 then Color3.fromRGB(238, 206, 122) else Color3.fromRGB(174, 190, 180)
+		lbl.Text = cd.Label
+		lbl.Parent = strip
+		table.insert(cardinalNodes, { Deg = cd.Deg, Lbl = lbl })
+	end
 
-	local toggleBtn = Instance.new("TextButton")
-	toggleBtn.Size = UDim2.fromOffset(50, 22)
-	toggleBtn.Position = UDim2.new(1, -56, 0.5, -11)
-	toggleBtn.BackgroundColor3 = Color3.fromRGB(58, 152, 108)
-	toggleBtn.BackgroundTransparency = 0.15
-	toggleBtn.Font = Enum.Font.GothamBold
-	toggleBtn.TextSize = 10
-	toggleBtn.TextColor3 = Color3.fromRGB(245, 255, 250)
-	toggleBtn.Text = "GPS"
-	toggleBtn.Parent = bar
+	-- Pin Berlian Tujuan Emas (◆) meluncur halus di atas pita kompas
+	local pin = Instance.new("TextLabel")
+	pin.Size = UDim2.fromOffset(20, 20)
+	pin.AnchorPoint = Vector2.new(0.5, 0.5)
+	pin.Position = UDim2.fromScale(0.5, 0.5)
+	pin.BackgroundTransparency = 1
+	pin.Font = Enum.Font.GothamBlack
+	pin.TextSize = 15
+	pin.TextColor3 = Color3.fromRGB(244, 212, 114)
+	pin.TextStrokeColor3 = Color3.fromRGB(16, 22, 18)
+	pin.TextStrokeTransparency = 0.15
+	pin.Text = "◆"
+	pin.ZIndex = 4
+	pin.Parent = strip
 
-	local bc = Instance.new("UICorner")
-	bc.CornerRadius = UDim.new(0, 11)
-	bc.Parent = toggleBtn
+	-- Nama Tujuan + Jarak tepat di bawah pita kompas
+	local sub = Instance.new("TextLabel")
+	sub.Size = UDim2.new(1, -46, 0, 18)
+	sub.Position = UDim2.fromOffset(10, 27)
+	sub.BackgroundTransparency = 1
+	sub.Font = Enum.Font.GothamMedium
+	sub.TextSize = 10
+	sub.TextTruncate = Enum.TextTruncate.AtEnd
+	sub.TextXAlignment = Enum.TextXAlignment.Center
+	sub.TextColor3 = Color3.fromRGB(234, 232, 220)
+	sub.Text = "◆ Kebun Riset  •  0 m"
+	sub.Parent = host
 
-	toggleBtn.MouseButton1Click:Connect(function()
+	-- Tombol tutup 'X' ringkas (matikan GPS 1 klik)
+	local closeBtn = Instance.new("TextButton")
+	closeBtn.Size = UDim2.fromOffset(24, 24)
+	closeBtn.Position = UDim2.new(1, -30, 0.5, -12)
+	closeBtn.BackgroundColor3 = Color3.fromRGB(154, 62, 56)
+	closeBtn.Font = Enum.Font.GothamBlack
+	closeBtn.TextSize = 12
+	closeBtn.TextColor3 = Color3.fromRGB(252, 246, 240)
+	closeBtn.Text = "X"
+	closeBtn.Parent = host
+
+	local cc = Instance.new("UICorner")
+	cc.CornerRadius = UDim.new(0, 12)
+	cc.Parent = closeBtn
+
+	closeBtn.MouseButton1Click:Connect(function()
 		WaypointController.SetEnabled(false)
 	end)
 
-	compassFrame = bar
-	compassDir = dir
-	compassText = txt
+	compassFrame = host
+	compassPin = pin
+	compassSubLbl = sub
 
 	playerGui:GetAttributeChangedSignal("HideAllHUD"):Connect(function()
 		hudHidden = (playerGui:GetAttribute("HideAllHUD") == true)
@@ -243,40 +313,23 @@ end
 function WaypointController.SetQuestIndex(questIndex: number)
 	currentQuestIndex = questIndex
 	activeTarget = QUEST_TARGETS[questIndex]
-	if compassText and activeTarget then
-		compassText.Text = activeTarget.Name
-	end
-	if beaconPart and activeTarget then
-		beaconPart.CFrame = CFrame.new(activeTarget.Pos + Vector3.new(0, 22, 0)) * CFrame.Angles(0, 0, math.rad(90))
-	end
 	applyGPSVisibility()
 end
 
+local function normalizeDeg(deg: number): number
+	local d = (deg + 180) % 360 - 180
+	return d
+end
+
 function WaypointController.Init()
-	ensureBeacon()
+	ensureWayfinder3D()
 	createCompassBar()
 
-	if beaconPart and activeTarget then
-		beaconPart.CFrame = CFrame.new(activeTarget.Pos + Vector3.new(0, 22, 0)) * CFrame.Angles(0, 0, math.rad(90))
-	end
+	local lastSubTxt = ""
+	local lastDestTxt = ""
 
-	local lastBeaconTxt = ""
-	local lastCompassTxt = ""
-	local lastDirTxt = ""
-	local accum = 0
-
-	-- Throttle update GPS/kompas ke ~8 Hz + hanya ubah GUI text jika berubah (hemat CPU & UI redraw!)
-	RunService.Heartbeat:Connect(function(dt)
-		accum += dt
-		if accum < 0.12 then
-			return
-		end
-		accum = 0
-
+	RunService.RenderStepped:Connect(function()
 		if not activeTarget or not gpsEnabled or hudHidden then
-			if beamObj and beamObj.Enabled then
-				beamObj.Enabled = false
-			end
 			return
 		end
 
@@ -286,85 +339,81 @@ function WaypointController.Init()
 			return
 		end
 
-		-- Pasang attachment sumber Beam di karakter
-		if not charAtt or charAtt.Parent ~= hrp then
-			local existingAtt = hrp:FindFirstChild("GPSOriginAttachment")
-			if existingAtt and existingAtt:IsA("Attachment") then
-				charAtt = existingAtt
-			else
-				local a = Instance.new("Attachment")
-				a.Name = "GPSOriginAttachment"
-				a.Position = Vector3.new(0, 1.5, 0)
-				a.Parent = hrp
-				charAtt = a
-			end
-		end
-
-		if beamObj then
-			if beamObj.Attachment0 ~= charAtt then
-				beamObj.Attachment0 = charAtt
-			end
-			if beamObj.Attachment1 ~= targetAtt then
-				beamObj.Attachment1 = targetAtt
-			end
-			if not beamObj.Enabled then
-				beamObj.Enabled = true
-			end
-		end
-
-		-- Jika masih di Lahan Penelitian / Jalan Pulang (Z > 1730) saat Quest 2, arahkan GPS ke Jalan Pulang Berkabut (Utara)!
 		local resolvedTarget = activeTarget
 		if currentQuestIndex == 2 and hrp.Position.Z > 1730 then
 			resolvedTarget = RESEARCH_EXIT_TARGET
 		end
 
-		if beaconPart and resolvedTarget then
-			local wantedPos = resolvedTarget.Pos + Vector3.new(0, 22, 0)
-			if (beaconPart.Position - wantedPos).Magnitude > 1 then
-				beaconPart.CFrame = CFrame.new(wantedPos) * CFrame.Angles(0, 0, math.rad(90))
-			end
-		end
+		local now = os.clock()
+		local p = hrp.Position
+		local delta = resolvedTarget.Pos - p
+		local flat = Vector3.new(delta.X, 0, delta.Z)
+		local dist = flat.Magnitude
+		local distMeters = math.floor(dist)
 
-		local delta = resolvedTarget.Pos - hrp.Position
-		local flatDelta = Vector3.new(delta.X, 0, delta.Z)
-		local distMeters = math.floor(flatDelta.Magnitude)
-
-		if beaconLabel then
-			local nextBeacon = resolvedTarget.Name .. " (" .. tostring(distMeters) .. "m)"
-			if nextBeacon ~= lastBeaconTxt then
-				lastBeaconTxt = nextBeacon
-				beaconLabel.Text = nextBeacon
-			end
-		end
-
-		local cam = Workspace.CurrentCamera
-		if cam and compassDir and compassText then
-			local nextDir = "●"
-			local camLook = Vector3.new(cam.CFrame.LookVector.X, 0, cam.CFrame.LookVector.Z)
-			if camLook.Magnitude > 0.01 and flatDelta.Magnitude > 1 then
-				camLook = camLook.Unit
-				local targetDir = flatDelta.Unit
-				local dot = camLook:Dot(targetDir)
-				local crossY = camLook.X * targetDir.Z - camLook.Z * targetDir.X
-
-				if dot > 0.72 then
-					nextDir = "▲"
-				elseif dot < -0.72 then
-					nextDir = "▼"
-				elseif crossY > 0 then
-					nextDir = "▶"
-				else
-					nextDir = "◀"
+		-- 1. Kristal Berlian Tujuan berputar lembut di atas target (memudar saat sudah dekat < 14 stud)
+		if destDiamond then
+			local bob = math.sin(now * 2.6) * 0.75
+			destDiamond.CFrame = CFrame.new(resolvedTarget.Pos + Vector3.new(0, 7.5 + bob, 0))
+				* CFrame.Angles(math.rad(45), now * 1.4, math.rad(45))
+			destDiamond.Transparency = if dist < 14 then 0.85 else 0.26
+			if destLabel then
+				local nextDest = "◆ " .. resolvedTarget.Name .. " (" .. tostring(distMeters) .. "m)"
+				if nextDest ~= lastDestTxt then
+					lastDestTxt = nextDest
+					destLabel.Text = nextDest
 				end
 			end
-			if nextDir ~= lastDirTxt then
-				lastDirTxt = nextDir
-				compassDir.Text = nextDir
+		end
+
+		-- 2. Jejak 7 Kunang Pemandu Lembut di depan karakter menuju tujuan (BUKAN garis kuning kaku!)
+		if dist > 8 then
+			local dir = flat / dist
+			local sideVec = Vector3.new(-dir.Z, 0, dir.X)
+			for i, w in ipairs(guidingWisps) do
+				local flow = ((now * 1.35 + (i - 1) / #guidingWisps) % 1)
+				local maxSpan = math.min(dist - 3, 28)
+				local stepDist = 4.2 + flow * math.max(4, maxSpan - 4.2)
+				local sway = math.sin(now * 2.8 + i * 1.1) * 0.65
+				local arcY = 1.6 + math.sin(flow * math.pi) * 2.2 + math.cos(now * 3.2 + i) * 0.25
+				local wPos = Vector3.new(p.X, p.Y + arcY, p.Z) + dir * stepDist + sideVec * sway
+				w.CFrame = CFrame.new(wPos)
+				local fade = math.sin(flow * math.pi)
+				w.Transparency = math.clamp(1 - fade * 0.82, 0.18, 0.96)
 			end
-			local nextCompass = resolvedTarget.Name .. "  —  " .. tostring(distMeters) .. " m"
-			if nextCompass ~= lastCompassTxt then
-				lastCompassTxt = nextCompass
-				compassText.Text = nextCompass
+		else
+			for _, w in ipairs(guidingWisps) do
+				w.Transparency = 1
+			end
+		end
+
+		-- 3. Update Strip Kompas Geser Halus (Skyrim / Zelda BotW)
+		local cam = Workspace.CurrentCamera
+		if cam then
+			local lv = cam.CFrame.LookVector
+			local camDeg = math.deg(math.atan2(lv.X, -lv.Z)) -- 0 = Utara (-Z), 90 = Timur (+X)
+			local halfFovSpan = 85
+
+			for _, node in ipairs(cardinalNodes) do
+				local diff = normalizeDeg(node.Deg - camDeg)
+				local u = 0.5 + (diff / halfFovSpan) * 0.5
+				node.Lbl.Visible = (u >= -0.05 and u <= 1.05)
+				node.Lbl.Position = UDim2.fromScale(u, 0.5)
+			end
+
+			if compassPin and dist > 0.5 then
+				local targetDeg = math.deg(math.atan2(flat.X, -flat.Z))
+				local diffT = normalizeDeg(targetDeg - camDeg)
+				local pinU = math.clamp(0.5 + (diffT / halfFovSpan) * 0.5, 0.04, 0.96)
+				compassPin.Position = UDim2.fromScale(pinU, 0.5)
+			end
+
+			if compassSubLbl then
+				local nextSub = "◆ " .. resolvedTarget.Name .. "  •  " .. tostring(distMeters) .. " m"
+				if nextSub ~= lastSubTxt then
+					lastSubTxt = nextSub
+					compassSubLbl.Text = nextSub
+				end
 			end
 		end
 	end)

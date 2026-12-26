@@ -1549,8 +1549,8 @@ local function buildRealisticArchedBridge(parent: Instance, bridgeName: string, 
 		local endZ = endSign * (spanLen / 2 + 0.8)
 		makePart({
 			Name = "StoneAbutment",
-			Size = Vector3.new(width + 3.4, 16.5, 4.6),
-			CFrame = baseCF * CFrame.new(0, baseY - 8.5, endZ),
+			Size = Vector3.new(width + 3.4, 21.0, 4.8),
+			CFrame = baseCF * CFrame.new(0, baseY - 10.4, endZ),
 			Color = stoneMain,
 			Material = Enum.Material.Cobblestone,
 			Parent = bridge,
@@ -5403,382 +5403,489 @@ function GhibliMapBuilder.Build()
 		Parent = roadsFolder,
 	})
 
-	-- === AIR MANCUR 3D REALISTIS TIGA TINGKAT PAHAT BATU & MARMER + PANCUTAN AIR LENGKUNG (GAMBAR 5!) ===
+	-- === AIR MANCUR 3D KLASIK BATU PAHAT & PERUNGGU MEGAH (KOLAM BIRU JERNIH BERKILAU, DINDING TINGGI, 0% TENGGELAM!) ===
 	do
-		local fCenter = Vector3.new(0, 0.44, -10)
+		local fCenter = Vector3.new(0, 0.48, -10)
 		local fountain = Instance.new("Model")
 		fountain.Name = "AirMancurAlunAlun3D"
 		fountain:SetAttribute("AssetSlot", "AirMancur")
 		fountain:SetAttribute("SlotCFrame", CFrame.new(fCenter))
-		fountain:SetAttribute("SlotSize", Vector3.new(14.5, 9.6, 14.5))
+		fountain:SetAttribute("SlotSize", Vector3.new(15.2, 11.2, 15.2))
 		fountain.Parent = root
 
-		local marbleLight = Color3.fromRGB(224, 222, 216)
-		local stoneCarved = Color3.fromRGB(194, 192, 184)
-		local stoneDark = Color3.fromRGB(156, 158, 154)
-		local bronzeSpout = Color3.fromRGB(168, 134, 72)
+		local stoneWarm = Color3.fromRGB(196, 190, 178)
+		local stoneCarved = Color3.fromRGB(162, 158, 148)
+		local stoneDeep = Color3.fromRGB(124, 122, 116)
+		local stoneCap = Color3.fromRGB(218, 212, 200)
+		local bronzeAged = Color3.fromRGB(88, 108, 94)
+		local bronzeGold = Color3.fromRGB(162, 128, 68)
 
-		-- 1. Undakan Plinth Batu Melingkar & Dasar Mosaik Kolam Bawah
+		-- 1. Dua Undakan Plinth Batu Pahat Oktagonal Mengangkat Seluruh Air Mancur Jelas di Atas Alun-Alun!
+		local octSides = 8
+		for stepIdx, st in ipairs({ { Rad = 7.85, Y = 0.22, H = 0.44, Col = stoneDeep }, { Rad = 7.05, Y = 0.62, H = 0.42, Col = stoneCarved } }) do
+			local seg = 2 * st.Rad * math.tan(math.pi / octSides) + 0.36
+			for s = 0, octSides - 1 do
+				local ang = math.rad(s * (360 / octSides))
+				local rcf = CFrame.new(fCenter) * CFrame.Angles(0, ang, 0)
+				makePart({
+					Name = "OctagonStep_" .. tostring(stepIdx) .. "_" .. tostring(s + 1),
+					Size = Vector3.new(seg, st.H, 1.45),
+					CFrame = rcf * CFrame.new(0, st.Y, st.Rad),
+					Color = st.Col,
+					Material = Enum.Material.Cobblestone,
+					Parent = fountain,
+				})
+			end
+		end
+
+		-- Dasar Kolam Mosaik Biru Cerah (membuat air kolam tampak BIRU JERNIH berkilau dari segala sudut, bukan abu-abu!)
 		makePart({
-			Name = "FountainOuterStep",
-			Size = Vector3.new(0.42, 15.2, 15.2),
-			CFrame = CFrame.new(fCenter + Vector3.new(0, 0.16, 0)) * CFrame.Angles(0, 0, math.rad(90)),
-			Color = stoneDark,
+			Name = "FountainPoolMosaicFloor",
+			Size = Vector3.new(0.46, 12.6, 12.6),
+			CFrame = CFrame.new(fCenter + Vector3.new(0, 0.72, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = Color3.fromRGB(78, 166, 196),
+			Material = Enum.Material.Cobblestone,
+			Shape = Enum.PartType.Cylinder,
+			Parent = fountain,
+		})
+
+		-- 2. Dinding Kolam Batu Tinggi (2.35 stud!) + Panel Ukiran + Bibir Marmer + 8 Pilar Sudut Berlentera Hangat!
+		local wallRad = 6.22
+		local segLen = 2 * wallRad * math.tan(math.pi / octSides) + 0.26
+		for s = 0, octSides - 1 do
+			local ang = math.rad(s * (360 / octSides))
+			local rcf = CFrame.new(fCenter) * CFrame.Angles(0, ang, 0)
+			makePart({
+				Name = "BasinStoneWall_" .. tostring(s + 1),
+				Size = Vector3.new(segLen, 2.25, 1.08),
+				CFrame = rcf * CFrame.new(0, 1.85, wallRad),
+				Color = stoneCarved,
+				Material = Enum.Material.Cobblestone,
+				Parent = fountain,
+			})
+			-- Panel bingkai pahat di luar dinding kolam
+			makePart({
+				Name = "BasinCarvedPanel_" .. tostring(s + 1),
+				Size = Vector3.new(segLen * 0.62, 1.18, 0.22),
+				CFrame = rcf * CFrame.new(0, 1.85, wallRad + 0.56),
+				Color = stoneWarm,
+				Material = Enum.Material.Concrete,
+				Parent = fountain,
+			})
+			makePart({
+				Name = "BasinStoneCoping_" .. tostring(s + 1),
+				Size = Vector3.new(segLen + 0.28, 0.38, 1.56),
+				CFrame = rcf * CFrame.new(0, 3.08, wallRad + 0.05),
+				Color = stoneCap,
+				Material = Enum.Material.Marble,
+				Parent = fountain,
+			})
+			local cornerAng = math.rad(s * (360 / octSides) + 22.5)
+			local ccf = CFrame.new(fCenter) * CFrame.Angles(0, cornerAng, 0) * CFrame.new(0, 2.02, wallRad + 0.38)
+			makePart({
+				Name = "BasinCornerPillar_" .. tostring(s + 1),
+				Size = Vector3.new(1.24, 2.68, 1.24),
+				CFrame = ccf,
+				Color = stoneWarm,
+				Material = Enum.Material.Marble,
+				Parent = fountain,
+			})
+			makePart({
+				Name = "BasinCornerCap_" .. tostring(s + 1),
+				Size = Vector3.new(1.48, 0.28, 1.48),
+				CFrame = ccf * CFrame.new(0, 1.42, 0),
+				Color = stoneCap,
+				Material = Enum.Material.Marble,
+				Parent = fountain,
+			})
+			makeOrganicMesh(
+				fountain,
+				"BasinCornerFinial_" .. tostring(s + 1),
+				Vector3.new(0.62, 0.72, 0.62),
+				ccf * CFrame.new(0, 1.82, 0),
+				bronzeGold,
+				Enum.Material.Metal,
+				Enum.MeshType.Sphere
+			)
+		end
+
+		-- Permukaan Air Kolam Biru-Toska Jernih & Bercahaya Halus (100% terlihat jelas terisi air bersih!)
+		local fountainWater = makePart({
+			Name = "FountainWater",
+			Size = Vector3.new(1.72, 11.4, 11.4),
+			CFrame = CFrame.new(fCenter + Vector3.new(0, 1.82, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = Color3.fromRGB(58, 182, 222),
+			Material = Enum.Material.SmoothPlastic,
+			Transparency = 0.26,
+			CanCollide = false,
+			Shape = Enum.PartType.Cylinder,
+			Parent = fountain,
+		})
+		makePart({
+			Name = "FountainWaterShimmer",
+			Size = Vector3.new(0.08, 11.3, 11.3),
+			CFrame = CFrame.new(fCenter + Vector3.new(0, 2.68, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = Color3.fromRGB(132, 226, 248),
+			Material = Enum.Material.Glass,
+			Transparency = 0.42,
+			CanCollide = false,
+			Shape = Enum.PartType.Cylinder,
+			Parent = fountain,
+		})
+
+		-- 3. Pedestal Batu Berukir Bertingkat di Tengah + 4 Kepala Pancuran Perunggu Antik
+		makePart({
+			Name = "CentralBasePedestal",
+			Size = Vector3.new(2.8, 3.9, 3.9),
+			CFrame = CFrame.new(fCenter + Vector3.new(0, 2.15, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = stoneCarved,
 			Material = Enum.Material.Cobblestone,
 			Shape = Enum.PartType.Cylinder,
 			Parent = fountain,
 		})
 		makePart({
-			Name = "FountainPoolMosaicFloor",
-			Size = Vector3.new(0.36, 11.4, 11.4),
-			CFrame = CFrame.new(fCenter + Vector3.new(0, 0.34, 0)) * CFrame.Angles(0, 0, math.rad(90)),
-			Color = Color3.fromRGB(96, 128, 138),
-			Material = Enum.Material.Slate,
-			Shape = Enum.PartType.Cylinder,
-			Parent = fountain,
-		})
-
-		-- 2. Dinding Kolam Berongga 16-Segmen + Bibir Dudukan Marmer Pahat (agar air kolam & 4 ikan Koi di Y=1.22 terlihat jernih!)
-		local wallSides = 16
-		local wallRad = 6.15
-		local segLen = 2 * wallRad * math.tan(math.pi / wallSides) + 0.22
-		for s = 0, wallSides - 1 do
-			local ang = math.rad(s * (360 / wallSides))
-			local rcf = CFrame.new(fCenter) * CFrame.Angles(0, ang, 0)
-			makePart({
-				Name = "BasinWall_" .. tostring(s + 1),
-				Size = Vector3.new(segLen, 1.48, 0.92),
-				CFrame = rcf * CFrame.new(0, 0.92, wallRad),
-				Color = stoneCarved,
-				Material = Enum.Material.Cobblestone,
-				Parent = fountain,
-			})
-			makePart({
-				Name = "BasinMarbleLip_" .. tostring(s + 1),
-				Size = Vector3.new(segLen + 0.18, 0.32, 1.32),
-				CFrame = rcf * CFrame.new(0, 1.72, wallRad + 0.04),
-				Color = marbleLight,
-				Material = Enum.Material.Marble,
-				Parent = fountain,
-			})
-		end
-		-- 4 Pilar Ornamen Sudut Kolam
-		for q = 0, 3 do
-			local qcf = CFrame.new(fCenter) * CFrame.Angles(0, math.rad(q * 90 + 45), 0) * CFrame.new(0, 1.15, wallRad + 0.15)
-			makePart({
-				Name = "CornerPedestal_" .. tostring(q + 1),
-				Size = Vector3.new(1.35, 1.85, 1.35),
-				CFrame = qcf,
-				Color = marbleLight,
-				Material = Enum.Material.Marble,
-				Parent = fountain,
-			})
-			makeOrganicMesh(
-				fountain,
-				"CornerUrnOrb_" .. tostring(q + 1),
-				Vector3.new(0.82, 0.82, 0.82),
-				qcf * CFrame.new(0, 1.18, 0),
-				bronzeSpout,
-				Enum.Material.Metal,
-				Enum.MeshType.Sphere
-			)
-		end
-
-		-- Permukaan Air Kolam Jernih Berkilau (pas di atas Koi Alun-alun Y=1.22 -> top air di Y=1.48)
-		local fountainWater = makePart({
-			Name = "FountainWater",
-			Size = Vector3.new(0.95, 11.2, 11.2),
-			CFrame = CFrame.new(fCenter + Vector3.new(0, 0.98, 0)) * CFrame.Angles(0, 0, math.rad(90)),
-			Color = Color3.fromRGB(82, 192, 224),
-			Material = Enum.Material.Glass,
-			Transparency = 0.38,
-			CanCollide = false,
-			Shape = Enum.PartType.Cylinder,
-			Parent = fountain,
-		})
-		local uwLight = Instance.new("PointLight")
-		uwLight.Color = Color3.fromRGB(164, 234, 255)
-		uwLight.Brightness = 1.25
-		uwLight.Range = 20
-		uwLight.Shadows = false
-		uwLight.Parent = fountainWater
-
-		-- 3. Pilar Marmer Tengah Berukir + 4 Pancuran Perunggu Melengkung ke Kolam Koi!
-		makePart({
-			Name = "CentralPlinth",
-			Size = Vector3.new(2.2, 3.2, 3.2),
-			CFrame = CFrame.new(fCenter + Vector3.new(0, 1.3, 0)) * CFrame.Angles(0, 0, math.rad(90)),
-			Color = stoneCarved,
+			Name = "CentralFlutedColumn",
+			Size = Vector3.new(3.1, 2.25, 2.25),
+			CFrame = CFrame.new(fCenter + Vector3.new(0, 4.25, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = stoneWarm,
 			Material = Enum.Material.Marble,
 			Shape = Enum.PartType.Cylinder,
 			Parent = fountain,
 		})
-		local lowerColumn = makePart({
-			Name = "LowerMarbleColumn",
-			Size = Vector3.new(2.6, 2.0, 2.0),
-			CFrame = CFrame.new(fCenter + Vector3.new(0, 2.9, 0)) * CFrame.Angles(0, 0, math.rad(90)),
-			Color = marbleLight,
-			Material = Enum.Material.Marble,
-			Shape = Enum.PartType.Cylinder,
-			Parent = fountain,
-		})
-
-		local waterBeamSeq = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(228, 250, 255)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(142, 224, 248)),
-		})
-
-		local function addWaterStreamBeam(bName: string, p0: Vector3, p1: Vector3, dir0: Vector3, curve0: number, w0: number, w1: number)
-			local a0 = Instance.new("Attachment")
-			a0.Position = fCenter + p0 - lowerColumn.Position
-			a0.CFrame = CFrame.lookAt(a0.Position, a0.Position + dir0)
-			a0.Parent = lowerColumn
-
-			local a1 = Instance.new("Attachment")
-			a1.Position = fCenter + p1 - lowerColumn.Position
-			a1.Parent = lowerColumn
-
-			local bm = Instance.new("Beam")
-			bm.Name = bName
-			bm.Attachment0 = a0
-			bm.Attachment1 = a1
-			bm.Color = waterBeamSeq
-			bm.Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 0.18),
-				NumberSequenceKeypoint.new(0.7, 0.28),
-				NumberSequenceKeypoint.new(1, 0.52),
+		for r = 0, 7 do
+			local rAng = math.rad(r * 45)
+			makePart({
+				Name = "ColumnRib_" .. tostring(r + 1),
+				Size = Vector3.new(0.30, 2.85, 0.38),
+				CFrame = CFrame.new(fCenter + Vector3.new(math.cos(rAng) * 1.08, 4.25, math.sin(rAng) * 1.08)) * CFrame.Angles(0, -rAng, 0),
+				Color = stoneCap,
+				Material = Enum.Material.Marble,
+				Parent = fountain,
 			})
-			bm.Width0 = w0
-			bm.Width1 = w1
-			bm.CurveSize0 = curve0
-			bm.CurveSize1 = 0
-			bm.Segments = 14
-			bm.FaceCamera = true
-			bm.LightEmission = 0.25
-			bm.Parent = fountain
 		end
 
+		-- 4 Pancuran Perunggu Lengkung dengan Semburan Air Nyata Melengkung ke Kolam Biru!
 		for j = 0, 3 do
 			local ang = math.rad(j * 90)
 			local dir = Vector3.new(math.cos(ang), 0, math.sin(ang))
-			makeOrganicMesh(
-				fountain,
-				"BronzeSpoutNozzle_" .. tostring(j + 1),
-				Vector3.new(0.55, 0.48, 0.78),
-				CFrame.lookAt(fCenter + dir * 1.55 + Vector3.new(0, 1.95, 0), fCenter + dir * 3.0 + Vector3.new(0, 1.95, 0)),
-				bronzeSpout,
-				Enum.Material.Metal,
-				Enum.MeshType.Sphere
-			)
-			-- Pancutan air melengkung parabolik dari mulut pancuran perunggu ke kolam!
-			addWaterStreamBeam(
-				"LowerArcJet_" .. tostring(j + 1),
-				dir * 1.85 + Vector3.new(0, 1.98, 0),
-				dir * 4.35 + Vector3.new(0, 1.04, 0),
-				(dir + Vector3.new(0, 0.85, 0)).Unit,
-				1.65,
-				0.18,
-				0.34
-			)
-			-- Cincin buih putih tempat jatuhnya pancutan air di permukaan kolam
+			local spoutPos = fCenter + dir * 1.85 + Vector3.new(0, 3.65, 0)
+			local spoutCF = CFrame.lookAt(spoutPos, spoutPos + dir)
 			makePart({
-				Name = "SplashRipple_" .. tostring(j + 1),
-				Size = Vector3.new(0.06, 1.25, 1.25),
-				CFrame = CFrame.new(fCenter + dir * 4.35 + Vector3.new(0, 1.05, 0)) * CFrame.Angles(0, 0, math.rad(90)),
-				Color = Color3.fromRGB(236, 252, 255),
-				Material = Enum.Material.SmoothPlastic,
-				Transparency = 0.42,
-				CanCollide = false,
+				Name = "BronzeMedallion_" .. tostring(j + 1),
+				Size = Vector3.new(1.05, 1.05, 0.38),
+				CFrame = spoutCF * CFrame.new(0, 0, 0.14),
+				Color = bronzeAged,
+				Material = Enum.Material.Metal,
+				Parent = fountain,
+			})
+			local nozzle = makePart({
+				Name = "BronzeSpoutPipe_" .. tostring(j + 1),
+				Size = Vector3.new(0.85, 0.32, 0.32),
+				CFrame = spoutCF * CFrame.new(0, -0.04, -0.28) * CFrame.Angles(0, math.rad(90), 0),
+				Color = bronzeGold,
+				Material = Enum.Material.Metal,
+				Shape = Enum.PartType.Cylinder,
+				Parent = fountain,
+			})
+			local jetEmit = Instance.new("ParticleEmitter")
+			jetEmit.Name = "SpoutWaterArc_" .. tostring(j + 1)
+			jetEmit.EmissionDirection = Enum.NormalId.Left
+			jetEmit.Color = ColorSequence.new(Color3.fromRGB(234, 250, 255), Color3.fromRGB(142, 224, 246))
+			jetEmit.Size = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.20),
+				NumberSequenceKeypoint.new(0.55, 0.36),
+				NumberSequenceKeypoint.new(1, 0.48),
+			})
+			jetEmit.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.14),
+				NumberSequenceKeypoint.new(0.75, 0.38),
+				NumberSequenceKeypoint.new(1, 1),
+			})
+			jetEmit.Lifetime = NumberRange.new(0.55, 0.72)
+			jetEmit.Rate = 58
+			jetEmit.Speed = NumberRange.new(6.2, 7.2)
+			jetEmit.SpreadAngle = Vector2.new(4, 4)
+			jetEmit.Acceleration = Vector3.new(0, -24, 0)
+			jetEmit.Parent = nozzle
+		end
+
+		-- 4. TINGKAT 2: Mangkuk Batu Pahat Berlapis (3 ring bertahap) + Air Biru & Air Terjun Halus
+		local bowl2Rings = {
+			{ Y = 5.42, H = 0.46, D = 3.8, Col = stoneDeep },
+			{ Y = 5.78, H = 0.48, D = 5.6, Col = stoneCarved },
+			{ Y = 6.14, H = 0.38, D = 6.8, Col = stoneCap },
+		}
+		for bIdx, br in ipairs(bowl2Rings) do
+			makePart({
+				Name = "Tier2BowlRing_" .. tostring(bIdx),
+				Size = Vector3.new(br.H, br.D, br.D),
+				CFrame = CFrame.new(fCenter + Vector3.new(0, br.Y, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+				Color = br.Col,
+				Material = Enum.Material.Marble,
 				Shape = Enum.PartType.Cylinder,
 				Parent = fountain,
 			})
 		end
+		local t2Water = makePart({
+			Name = "Tier2WaterPool",
+			Size = Vector3.new(0.24, 6.0, 6.0),
+			CFrame = CFrame.new(fCenter + Vector3.new(0, 6.28, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = Color3.fromRGB(64, 186, 224),
+			Material = Enum.Material.SmoothPlastic,
+			Transparency = 0.22,
+			CanCollide = false,
+			Shape = Enum.PartType.Cylinder,
+			Parent = fountain,
+		})
 
-		-- 4. TINGKAT 2: Mangkuk Marmer Lengkung Tengah (Diameter 6.4 stud) + 8 Tirai Air Terjun Melingkar!
-		makeOrganicMesh(
-			fountain,
-			"Tier2SculptedBowl",
-			Vector3.new(6.4, 1.85, 6.4),
-			CFrame.new(fCenter + Vector3.new(0, 4.15, 0)),
-			marbleLight,
-			Enum.Material.Marble,
-			Enum.MeshType.Sphere
-		)
+		local rimCascade = Instance.new("ParticleEmitter")
+		rimCascade.Name = "Tier2RimCascade"
+		rimCascade.EmissionDirection = Enum.NormalId.Top
+		rimCascade.Color = ColorSequence.new(Color3.fromRGB(232, 250, 255), Color3.fromRGB(156, 226, 246))
+		rimCascade.Size = NumberSequence.new(0.24, 0.42)
+		rimCascade.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.28),
+			NumberSequenceKeypoint.new(0.7, 0.50),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		rimCascade.Lifetime = NumberRange.new(0.65, 0.88)
+		rimCascade.Rate = 44
+		rimCascade.Speed = NumberRange.new(1.5, 2.4)
+		rimCascade.SpreadAngle = Vector2.new(82, 82)
+		rimCascade.Acceleration = Vector3.new(0, -18, 0)
+		rimCascade.Parent = t2Water
+
+		-- 5. TINGKAT 3: Pilar Atas + Mangkuk Mahkota + Guci Perunggu Puncak & Pancuran Air Tinggi
 		makePart({
-			Name = "Tier2BowlRim",
-			Size = Vector3.new(0.36, 6.55, 6.55),
-			CFrame = CFrame.new(fCenter + Vector3.new(0, 4.55, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+			Name = "UpperFlutedColumn",
+			Size = Vector3.new(2.2, 1.42, 1.42),
+			CFrame = CFrame.new(fCenter + Vector3.new(0, 7.28, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = stoneWarm,
+			Material = Enum.Material.Marble,
+			Shape = Enum.PartType.Cylinder,
+			Parent = fountain,
+		})
+		makePart({
+			Name = "Tier3BowlLower",
+			Size = Vector3.new(0.42, 2.8, 2.8),
+			CFrame = CFrame.new(fCenter + Vector3.new(0, 8.32, 0)) * CFrame.Angles(0, 0, math.rad(90)),
 			Color = stoneCarved,
 			Material = Enum.Material.Marble,
 			Shape = Enum.PartType.Cylinder,
 			Parent = fountain,
 		})
 		makePart({
-			Name = "Tier2WaterPool",
-			Size = Vector3.new(0.22, 5.85, 5.85),
-			CFrame = CFrame.new(fCenter + Vector3.new(0, 4.68, 0)) * CFrame.Angles(0, 0, math.rad(90)),
-			Color = Color3.fromRGB(98, 204, 234),
-			Material = Enum.Material.Glass,
-			Transparency = 0.25,
-			CanCollide = false,
-			Shape = Enum.PartType.Cylinder,
-			Parent = fountain,
-		})
-
-		for c = 0, 7 do
-			local ang = math.rad(c * 45 + 22.5)
-			local dir = Vector3.new(math.cos(ang), 0, math.sin(ang))
-			addWaterStreamBeam(
-				"Tier2Waterfall_" .. tostring(c + 1),
-				dir * 3.12 + Vector3.new(0, 4.52, 0),
-				dir * 3.55 + Vector3.new(0, 1.04, 0),
-				(dir * 0.35 + Vector3.new(0, -1, 0)).Unit,
-				0.45,
-				0.32,
-				0.46
-			)
-		end
-
-		-- 5. TINGKAT 3: Pilar Atas + Mangkuk Mahkota (Diameter 3.5 stud) + Puncak Teratai & Pancuran Air Vertikal Hidup!
-		makePart({
-			Name = "UpperMarbleColumn",
-			Size = Vector3.new(2.2, 1.35, 1.35),
-			CFrame = CFrame.new(fCenter + Vector3.new(0, 5.65, 0)) * CFrame.Angles(0, 0, math.rad(90)),
-			Color = marbleLight,
+			Name = "Tier3BowlRim",
+			Size = Vector3.new(0.36, 3.85, 3.85),
+			CFrame = CFrame.new(fCenter + Vector3.new(0, 8.64, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = stoneCap,
 			Material = Enum.Material.Marble,
 			Shape = Enum.PartType.Cylinder,
 			Parent = fountain,
 		})
-		makeOrganicMesh(
-			fountain,
-			"Tier3SculptedBowl",
-			Vector3.new(3.5, 1.25, 3.5),
-			CFrame.new(fCenter + Vector3.new(0, 6.68, 0)),
-			marbleLight,
-			Enum.Material.Marble,
-			Enum.MeshType.Sphere
-		)
 		makePart({
 			Name = "Tier3WaterTop",
-			Size = Vector3.new(0.20, 3.15, 3.15),
-			CFrame = CFrame.new(fCenter + Vector3.new(0, 7.05, 0)) * CFrame.Angles(0, 0, math.rad(90)),
-			Color = Color3.fromRGB(112, 212, 240),
-			Material = Enum.Material.Glass,
-			Transparency = 0.25,
+			Size = Vector3.new(0.22, 3.25, 3.25),
+			CFrame = CFrame.new(fCenter + Vector3.new(0, 8.76, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = Color3.fromRGB(76, 196, 232),
+			Material = Enum.Material.SmoothPlastic,
+			Transparency = 0.20,
 			CanCollide = false,
 			Shape = Enum.PartType.Cylinder,
 			Parent = fountain,
 		})
-		for u = 0, 3 do
-			local ang = math.rad(u * 90 + 45)
-			local dir = Vector3.new(math.cos(ang), 0, math.sin(ang))
-			addWaterStreamBeam(
-				"Tier3Cascade_" .. tostring(u + 1),
-				dir * 1.62 + Vector3.new(0, 6.96, 0),
-				dir * 2.05 + Vector3.new(0, 4.68, 0),
-				(dir * 0.35 + Vector3.new(0, -1, 0)).Unit,
-				0.32,
-				0.22,
-				0.32
-			)
-		end
-
+		makePart({
+			Name = "BronzeUrnStem",
+			Size = Vector3.new(1.05, 0.84, 0.84),
+			CFrame = CFrame.new(fCenter + Vector3.new(0, 9.25, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = bronzeAged,
+			Material = Enum.Material.Metal,
+			Shape = Enum.PartType.Cylinder,
+			Parent = fountain,
+		})
 		local crownNozzle = makeOrganicMesh(
 			fountain,
-			"FountainLotusFinial",
-			Vector3.new(1.15, 1.55, 1.15),
-			CFrame.new(fCenter + Vector3.new(0, 7.72, 0)),
-			bronzeSpout,
+			"BronzeFinialUrn",
+			Vector3.new(1.18, 1.48, 1.18),
+			CFrame.new(fCenter + Vector3.new(0, 9.88, 0)),
+			bronzeGold,
 			Enum.Material.Metal,
 			Enum.MeshType.Sphere
 		)
 
-		-- Semburan Air Puncak Vertikal Berkilau + Butiran Cipratan + Kabut Air Sejuk!
 		local topJet = Instance.new("ParticleEmitter")
 		topJet.Name = "TopFountainPlume"
-		topJet.Color = ColorSequence.new(Color3.fromRGB(228, 250, 255), Color3.fromRGB(168, 232, 252))
+		topJet.Color = ColorSequence.new(Color3.fromRGB(238, 252, 255), Color3.fromRGB(164, 228, 246))
 		topJet.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.38),
-			NumberSequenceKeypoint.new(0.45, 0.62),
-			NumberSequenceKeypoint.new(1, 0.16),
+			NumberSequenceKeypoint.new(0, 0.24),
+			NumberSequenceKeypoint.new(0.45, 0.44),
+			NumberSequenceKeypoint.new(1, 0.14),
 		})
 		topJet.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.15),
-			NumberSequenceKeypoint.new(0.7, 0.35),
+			NumberSequenceKeypoint.new(0, 0.12),
+			NumberSequenceKeypoint.new(0.75, 0.36),
 			NumberSequenceKeypoint.new(1, 1),
 		})
-		topJet.Lifetime = NumberRange.new(0.95, 1.35)
-		topJet.Rate = 34
-		topJet.Speed = NumberRange.new(11, 14.5)
-		topJet.SpreadAngle = Vector2.new(14, 14)
+		topJet.Lifetime = NumberRange.new(0.90, 1.28)
+		topJet.Rate = 64
+		topJet.Speed = NumberRange.new(11.0, 14.0)
+		topJet.SpreadAngle = Vector2.new(12, 12)
 		topJet.Acceleration = Vector3.new(0, -24, 0)
 		topJet.Parent = crownNozzle
 
 		local mistSpray = Instance.new("ParticleEmitter")
 		mistSpray.Name = "FountainCoolMist"
-		mistSpray.Color = ColorSequence.new(Color3.fromRGB(236, 252, 255))
-		mistSpray.Size = NumberSequence.new(1.2, 2.8)
+		mistSpray.Color = ColorSequence.new(Color3.fromRGB(232, 248, 252))
+		mistSpray.Size = NumberSequence.new(1.0, 2.4)
 		mistSpray.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.78),
-			NumberSequenceKeypoint.new(0.5, 0.68),
+			NumberSequenceKeypoint.new(0, 0.84),
+			NumberSequenceKeypoint.new(0.5, 0.78),
 			NumberSequenceKeypoint.new(1, 1),
 		})
-		mistSpray.Lifetime = NumberRange.new(1.2, 2.0)
+		mistSpray.Lifetime = NumberRange.new(1.1, 1.8)
 		mistSpray.Rate = 8
-		mistSpray.Speed = NumberRange.new(1.2, 2.4)
+		mistSpray.Speed = NumberRange.new(0.8, 1.8)
 		mistSpray.SpreadAngle = Vector2.new(65, 65)
 		mistSpray.Parent = fountainWater
 
-		-- 4 Bangku Taman Besi Tempa & Kayu Ek 3D Mengelilingi Alun-Alun Menghadap Air Mancur!
+		-- 4 Bangku Taman Klasik 3D Besi Tempa & Kayu Jati Hangat (100% TEGAK DI ATAS PAVING Y=0.46, 0% TENGGELAM, BISA DIDUDUKI!)
 		local benchAngles = { 45, 135, 225, 315 }
 		for bIdx, bDeg in ipairs(benchAngles) do
 			local bAng = math.rad(bDeg)
-			local bPos = fCenter + Vector3.new(math.cos(bAng) * 16.5, 0, math.sin(bAng) * 16.5)
-			local bCF = CFrame.lookAt(bPos, fCenter)
+			local bPos = Vector3.new(fCenter.X + math.cos(bAng) * 16.5, 0.46, fCenter.Z + math.sin(bAng) * 16.5)
+			local bCF = CFrame.lookAt(bPos, Vector3.new(fCenter.X, 0.46, fCenter.Z))
 
 			local bench = Instance.new("Model")
 			bench.Name = "BangkuTamanAlunAlun_" .. tostring(bIdx)
 			bench:SetAttribute("AssetSlot", "BangkuTaman")
 			bench:SetAttribute("SlotCFrame", bCF)
-			bench:SetAttribute("SlotSize", Vector3.new(5.4, 3.0, 2.2))
-			bench.Parent = fountain
+			bench:SetAttribute("SlotSize", Vector3.new(6.2, 3.4, 2.5))
+			bench.Parent = root
 
-			for _, lx in ipairs({ -2.1, 2.1 }) do
+			local ironCol = Color3.fromRGB(36, 40, 44)
+			local woodMain = Color3.fromRGB(146, 94, 52)
+			local woodTrim = Color3.fromRGB(118, 74, 40)
+			local brassCol = Color3.fromRGB(196, 162, 86)
+
+			for _, lx in ipairs({ -2.45, 0, 2.45 }) do
+				local isEdge = (lx ~= 0)
+				for _, lz in ipairs({ -0.78, 0.78 }) do
+					if isEdge then
+						makePart({
+							Name = "IronFootPad",
+							Size = Vector3.new(0.40, 0.14, 0.40),
+							CFrame = bCF * CFrame.new(lx, 0.07, lz),
+							Color = ironCol,
+							Material = Enum.Material.Metal,
+							Parent = bench,
+						})
+					end
+					makePart({
+						Name = "IronLegPost",
+						Size = Vector3.new(if isEdge then 0.24 else 0.16, 1.56, if isEdge then 0.24 else 0.16),
+						CFrame = bCF * CFrame.new(lx, 0.86, lz),
+						Color = ironCol,
+						Material = Enum.Material.Metal,
+						Parent = bench,
+					})
+				end
 				makePart({
-					Name = "IronLeg",
-					Size = Vector3.new(0.28, 1.55, 1.65),
-					CFrame = bCF * CFrame.new(lx, 0.78, 0),
-					Color = Color3.fromRGB(42, 46, 50),
+					Name = "IronSeatSupport",
+					Size = Vector3.new(if isEdge then 0.22 else 0.16, 0.20, 1.72),
+					CFrame = bCF * CFrame.new(lx, 1.58, 0),
+					Color = ironCol,
 					Material = Enum.Material.Metal,
 					Parent = bench,
 				})
 				makePart({
-					Name = "IronArmrest",
-					Size = Vector3.new(0.22, 0.95, 1.55),
-					CFrame = bCF * CFrame.new(lx, 2.0, 0.05),
-					Color = Color3.fromRGB(42, 46, 50),
+					Name = "IronBackSupport",
+					Size = Vector3.new(if isEdge then 0.22 else 0.16, 1.88, 0.20),
+					CFrame = bCF * CFrame.new(lx, 2.42, 0.86) * CFrame.Angles(math.rad(-14), 0, 0),
+					Color = ironCol,
 					Material = Enum.Material.Metal,
 					Parent = bench,
 				})
+				if isEdge then
+					-- Sandaran tangan besi tempa melengkung & hiasan ukiran cincin klasik
+					makePart({
+						Name = "IronArmFrontPost",
+						Size = Vector3.new(0.20, 0.78, 0.20),
+						CFrame = bCF * CFrame.new(lx, 1.98, -0.68),
+						Color = ironCol,
+						Material = Enum.Material.Metal,
+						Parent = bench,
+					})
+					makePart({
+						Name = "IronArmrestTop",
+						Size = Vector3.new(0.26, 0.16, 1.66),
+						CFrame = bCF * CFrame.new(lx, 2.38, 0.04),
+						Color = woodTrim,
+						Material = Enum.Material.Wood,
+						Parent = bench,
+					})
+					makePart({
+						Name = "IronScrollRing",
+						Size = Vector3.new(0.14, 0.56, 0.56),
+						CFrame = bCF * CFrame.new(lx, 1.98, 0.02),
+						Color = ironCol,
+						Material = Enum.Material.Metal,
+						Shape = Enum.PartType.Cylinder,
+						Parent = bench,
+					})
+				end
 			end
-			for s = -1, 1 do
+			-- Palang penguat bawah
+			makePart({
+				Name = "IronCrossTie",
+				Size = Vector3.new(4.9, 0.16, 0.16),
+				CFrame = bCF * CFrame.new(0, 0.62, 0),
+				Color = ironCol,
+				Material = Enum.Material.Metal,
+				Parent = bench,
+			})
+			-- 4 Bilah Dudukan Kayu Jati + 3 Bilah Sandaran + Paku Kuningan
+			for s = 1, 4 do
+				local zOff = -0.66 + (s - 1) * 0.44
 				makePart({
-					Name = "OakSeatSlat",
-					Size = Vector3.new(5.2, 0.20, 0.44),
-					CFrame = bCF * CFrame.new(0, 1.58, s * 0.50),
-					Color = Color3.fromRGB(138, 92, 54),
+					Name = "TeakSeatSlat_" .. tostring(s),
+					Size = Vector3.new(5.8, 0.18, 0.36),
+					CFrame = bCF * CFrame.new(0, 1.74, zOff),
+					Color = if s % 2 == 0 then woodMain else woodTrim,
 					Material = Enum.Material.WoodPlanks,
 					Parent = bench,
 				})
+			end
+			for bS = 1, 3 do
+				local yOff = 2.18 + (bS - 1) * 0.48
+				local zOff = 0.78 + (bS - 1) * 0.12
 				makePart({
-					Name = "OakBackSlat",
-					Size = Vector3.new(5.2, 0.36, 0.18),
-					CFrame = bCF * CFrame.new(0, 2.15 + s * 0.42, 0.78) * CFrame.Angles(math.rad(-10), 0, 0),
-					Color = Color3.fromRGB(138, 92, 54),
+					Name = "TeakBackSlat_" .. tostring(bS),
+					Size = Vector3.new(5.8, 0.34, 0.18),
+					CFrame = bCF * CFrame.new(0, yOff, zOff) * CFrame.Angles(math.rad(-14), 0, 0),
+					Color = if bS == 2 then woodMain else woodTrim,
 					Material = Enum.Material.WoodPlanks,
 					Parent = bench,
 				})
+				for _, bx in ipairs({ -2.45, 2.45 }) do
+					makePart({
+						Name = "BrassBolt",
+						Size = Vector3.new(0.10, 0.10, 0.22),
+						CFrame = bCF * CFrame.new(bx, yOff, zOff) * CFrame.Angles(math.rad(-14), 0, 0),
+						Color = brassCol,
+						Material = Enum.Material.Metal,
+						CanCollide = false,
+						Parent = bench,
+					})
+				end
 			end
+			local benchSeat = Instance.new("Seat")
+			benchSeat.Name = "PlazaBenchSeat"
+			benchSeat.Size = Vector3.new(4.6, 0.35, 1.3)
+			benchSeat.Transparency = 1
+			benchSeat.CanCollide = false
+			benchSeat.Anchored = true
+			benchSeat.CFrame = bCF * CFrame.new(0, 1.88, -0.05)
+			benchSeat.Parent = bench
 		end
 	end
 

@@ -63,12 +63,15 @@ local function createDefaultProfile()
 		ToolLevels = {
 			Cangkul = 1, -- 1 = Kayu, 2 = Baja, 3 = Emas
 			Penyiram = 1, -- 1 = Kaleng, 2 = Tembaga, 3 = Emas Embun
+			Joran = 1, -- 1 = Bambu, 2 = Karbon, 3 = Emas Harmoni
 		},
 		Journal = {
 			Crops = {}, -- { [cropId]: { Planted = n, Harvested = n } }
+			Fish = {}, -- { [fishId]: { Caught = n, BestWeight = kg } }
 			Diseases = {}, -- { [diseaseId]: { Seen = true, Cured = n } }
 			Weathers = { Cerah = true },
 			ResearchNotes = {}, -- { TanahUji = true, TanamanLayu = true, MejaCatatan = true }
+			ClaimedIndexMilestones = {}, -- Bonus Ensiklopedia Ikan & Tanaman!
 		},
 		DailyOrder = {
 			TemplateIndex = 1,
@@ -87,6 +90,8 @@ local function createDefaultProfile()
 		Harvests = {},
 		PremiumHarvests = {},
 		Fish = {}, -- Koleksi ikan hasil pancingan (termasuk IKAN SECRET!) tersimpan di Backpack!
+		BackpackSlots = 12, -- Awal bermain hanya 12 slot; bertambah via Misi Tas (hingga 36 slot)
+		BackpackName = "Kantong Awal",
 		UnlockedAreas = {
 			KebunUtama = true,
 			KebunTerbengkalai = false,
@@ -185,18 +190,21 @@ function DataService.LoadPlayer(player: Player)
 
 	local profile = mergeDefaults(loadedData, defaultData)
 	-- Migrasi kompatibel: bila profil lama punya Upgrades boolean, naikkan ToolLevels ke Lv.2
-	profile.ToolLevels = profile.ToolLevels or { Cangkul = 1, Penyiram = 1 }
+	profile.ToolLevels = profile.ToolLevels or { Cangkul = 1, Penyiram = 1, Joran = 1 }
+	profile.ToolLevels.Joran = math.clamp(tonumber(profile.ToolLevels.Joran) or 1, 1, 3)
 	if profile.Upgrades and profile.Upgrades.Cangkul == true and (profile.ToolLevels.Cangkul or 1) < 2 then
 		profile.ToolLevels.Cangkul = 2
 	end
 	if profile.Upgrades and profile.Upgrades.Penyiram == true and (profile.ToolLevels.Penyiram or 1) < 2 then
 		profile.ToolLevels.Penyiram = 2
 	end
-	profile.Journal = profile.Journal or { Crops = {}, Diseases = {}, Weathers = { Cerah = true }, ResearchNotes = {} }
+	profile.Journal = profile.Journal or { Crops = {}, Fish = {}, Diseases = {}, Weathers = { Cerah = true }, ResearchNotes = {}, ClaimedIndexMilestones = {} }
 	profile.Journal.Crops = profile.Journal.Crops or {}
+	profile.Journal.Fish = profile.Journal.Fish or {}
 	profile.Journal.Diseases = profile.Journal.Diseases or {}
 	profile.Journal.Weathers = profile.Journal.Weathers or { Cerah = true }
 	profile.Journal.ResearchNotes = profile.Journal.ResearchNotes or {}
+	profile.Journal.ClaimedIndexMilestones = profile.Journal.ClaimedIndexMilestones or {}
 	profile.DailyOrder = profile.DailyOrder or { TemplateIndex = 1, DayAssigned = profile.Day or 1, Completed = false, TotalCompleted = 0 }
 	profile.Level = math.max(1, tonumber(profile.Level) or 1)
 	profile.XP = math.max(0, tonumber(profile.XP) or 0)
@@ -204,6 +212,8 @@ function DataService.LoadPlayer(player: Player)
 	profile.FarmerTitle = DataService.GetFarmerTitle(profile.Level)
 	profile.Achievements = profile.Achievements or {}
 	profile.Fish = profile.Fish or {}
+	profile.BackpackSlots = math.clamp(tonumber(profile.BackpackSlots) or 12, 12, 36)
+	profile.BackpackName = if type(profile.BackpackName) == "string" and #profile.BackpackName > 0 then profile.BackpackName else "Kantong Awal"
 	profile.Stats.AnimalsPetted = profile.Stats.AnimalsPetted or 0
 	profile.Stats.SecretFishCaught = profile.Stats.SecretFishCaught or 0
 
@@ -330,8 +340,9 @@ end
 
 function DataService.RecordJournalCrop(player: Player, cropId: string, kind: string)
 	local profile = DataService.Get(player)
-	profile.Journal = profile.Journal or { Crops = {}, Diseases = {}, Weathers = {}, ResearchNotes = {} }
+	profile.Journal = profile.Journal or { Crops = {}, Fish = {}, Diseases = {}, Weathers = {}, ResearchNotes = {}, ClaimedIndexMilestones = {} }
 	profile.Journal.Crops = profile.Journal.Crops or {}
+	profile.Journal.ClaimedIndexMilestones = profile.Journal.ClaimedIndexMilestones or {}
 	local entry = profile.Journal.Crops[cropId]
 	if not entry then
 		entry = { Planted = 0, Harvested = 0 }
@@ -341,7 +352,76 @@ function DataService.RecordJournalCrop(player: Player, cropId: string, kind: str
 		entry.Planted = (entry.Planted or 0) + 1
 	elseif kind == "Harvested" then
 		entry.Harvested = (entry.Harvested or 0) + 1
+		local harvestedSpecies = 0
+		for _, rec in pairs(profile.Journal.Crops) do
+			if type(rec) == "table" and (tonumber(rec.Harvested) or 0) > 0 then
+				harvestedSpecies += 1
+			end
+		end
+		if harvestedSpecies >= 6 and not profile.Journal.ClaimedIndexMilestones.CropAll then
+			profile.Journal.ClaimedIndexMilestones.CropAll = true
+			profile.Money = (profile.Money or 0) + 300
+			DataService.Notify(
+				player,
+				"📚 Ensiklopedia Tanaman 100% Lengkap!",
+				"Kamu berhasil memanen seluruh 6 jenis tanaman Desa Harmoni! Hadiah bonus +300 Koin & +120 XP!",
+				"Achievement"
+			)
+			DataService.AddXP(player, 120)
+		end
 	end
+end
+
+-- Catat tangkapan ikan ke Ensiklopedia Ikan + Rekor Berat Terbesar + Bonus Milestone 5/9 & 9/9!
+function DataService.RecordJournalFish(player: Player, fishId: string, weightKg: number): (boolean, boolean)
+	local profile = DataService.Get(player)
+	profile.Journal = profile.Journal or { Crops = {}, Fish = {}, Diseases = {}, Weathers = {}, ResearchNotes = {}, ClaimedIndexMilestones = {} }
+	profile.Journal.Fish = profile.Journal.Fish or {}
+	profile.Journal.ClaimedIndexMilestones = profile.Journal.ClaimedIndexMilestones or {}
+
+	local entry = profile.Journal.Fish[fishId]
+	local isNewSpecies = false
+	local isNewRecord = false
+	if not entry then
+		entry = { Caught = 1, BestWeight = weightKg }
+		profile.Journal.Fish[fishId] = entry
+		isNewSpecies = true
+		isNewRecord = true
+	else
+		entry.Caught = (tonumber(entry.Caught) or 0) + 1
+		if weightKg > (tonumber(entry.BestWeight) or 0) then
+			entry.BestWeight = weightKg
+			isNewRecord = true
+		end
+	end
+
+	local discovered = 0
+	for _ in pairs(profile.Journal.Fish) do
+		discovered += 1
+	end
+	if discovered >= 5 and not profile.Journal.ClaimedIndexMilestones.FishHalf then
+		profile.Journal.ClaimedIndexMilestones.FishHalf = true
+		profile.Money = (profile.Money or 0) + 150
+		DataService.Notify(
+			player,
+			"📚 Koleksi Ikan 5/9 Spesies!",
+			"Setengah Ensiklopedia Ikan terbuka! Hadiah bonus +150 Koin & +60 XP!",
+			"Achievement"
+		)
+		DataService.AddXP(player, 60)
+	end
+	if discovered >= 9 and not profile.Journal.ClaimedIndexMilestones.FishAll then
+		profile.Journal.ClaimedIndexMilestones.FishAll = true
+		profile.Money = (profile.Money or 0) + 450
+		DataService.Notify(
+			player,
+			"🏆 Master Ensiklopedia Ikan 9/9 Lengkap!",
+			"Seluruh spesies ikan termasuk 2 IKAN SECRET berhasil ditemukan! Hadiah bonus +450 Koin & +150 XP!",
+			"Achievement"
+		)
+		DataService.AddXP(player, 150)
+	end
+	return isNewSpecies, isNewRecord
 end
 
 function DataService.RecordJournalDisease(player: Player, diseaseId: string, cured: boolean)
@@ -437,6 +517,62 @@ function DataService.AddCount(bucket: { [string]: number }, key: string, delta: 
 	else
 		bucket[key] = nextVal
 	end
+end
+
+-- Hitung jumlah kotak slot terpakai di RPG Backpack (tiap jenis barang = 1 slot bertumpuk)
+function DataService.GetUsedSlots(profile: any): number
+	local used = 0
+	local buckets = { profile.Fish, profile.PremiumHarvests, profile.Harvests, profile.Seeds, profile.Items }
+	for _, b in ipairs(buckets) do
+		if type(b) == "table" then
+			for _, qty in pairs(b) do
+				if (tonumber(qty) or 0) > 0 then
+					used += 1
+				end
+			end
+		end
+	end
+	return used
+end
+
+-- Cek apakah barang baru bisa masuk ke slot tas (menumpuk barang yg sudah ada selalu boleh!)
+function DataService.CanStoreItem(player: Player, bucketName: string, itemId: string): boolean
+	local profile = DataService.Get(player)
+	local bucket = profile[bucketName]
+	if type(bucket) == "table" and (tonumber(bucket[itemId]) or 0) > 0 then
+		return true
+	end
+	local maxSlots = math.clamp(tonumber(profile.BackpackSlots) or 12, 12, 36)
+	local used = DataService.GetUsedSlots(profile)
+	if used < maxSlots then
+		return true
+	end
+	DataService.Notify(
+		player,
+		"🎒 Tas Penuh (" .. tostring(used) .. "/" .. tostring(maxSlots) .. " Slot)!",
+		"Jual hasil panen/ikan di Pasar Desa, buang item di Tas, atau kerjakan Misi Tas untuk membuka slot tambahan!",
+		"Warning"
+	)
+	return false
+end
+
+-- Tingkatkan kapasitas slot Backpack (siap dipanggil oleh Misi berhadiah Tas baru!)
+function DataService.UpgradeBackpack(player: Player, targetSlots: number, bagName: string)
+	local profile = DataService.Get(player)
+	local cur = math.clamp(tonumber(profile.BackpackSlots) or 12, 12, 36)
+	local nextSlots = math.clamp(math.floor(targetSlots), cur, 36)
+	if nextSlots <= cur then
+		return
+	end
+	profile.BackpackSlots = nextSlots
+	profile.BackpackName = bagName
+	DataService.Notify(
+		player,
+		"🎒 Tas Baru Diperoleh: " .. bagName .. "!",
+		"Kapasitas Backpack kini meningkat menjadi " .. tostring(nextSlots) .. " Slot!",
+		"Achievement"
+	)
+	DataService.Sync(player)
 end
 
 return DataService

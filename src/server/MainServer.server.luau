@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local TeleportService = game:GetService("TeleportService")
+local Workspace = game:GetService("Workspace")
 
 -- Matikan Shift Lock bawaan Roblox agar kursor mouse selalu normal & tombol [Shift] 100% dipakai untuk Lari!
 StarterPlayer.EnableMouseLockOption = false
@@ -134,6 +135,7 @@ FarmService.Init(
 )
 
 EnergyService.SetFarmService(FarmService)
+EnergyService.SetMapBuilder(GhibliMapBuilder)
 ToolVisualService.SetRemotes(remotes)
 ToolVisualService.Init()
 
@@ -249,11 +251,15 @@ for _, fSpot in ipairs(VillageDetailBuilder.GetFishingPrompts()) do
 		local lookTarget = Vector3.new(fSpot.WaterPos.X, standCenter.Y, fSpot.WaterPos.Z)
 		char:PivotTo(CFrame.lookAt(standCenter, lookTarget))
 
+		local profile = DataService.Get(player)
+		local rodLevel = if profile.ToolLevels then (profile.ToolLevels.Joran or 1) else 1
+
 		fishingStateRemote:FireClient(player, {
 			Action = "Start",
 			SpotName = fSpot.SpotName,
 			StandPos = standCenter,
 			WaterPos = fSpot.WaterPos,
+			RodLevel = rodLevel,
 		})
 	end)
 end
@@ -319,6 +325,7 @@ for _, animalInfo in ipairs(VillageDetailBuilder.GetAnimalPrompts()) do
 		local pos = animalInfo.Model:GetPivot().Position
 		ToolVisualService.Swing(player, "Plant")
 		ToolVisualService.FX(pos + Vector3.new(0, 1.4, 0), "Heart", "❤️ Senang! +15 XP")
+		VillageDetailBuilder.TriggerAnimalPetReaction(animalInfo.Id, player)
 
 		local profile = DataService.Get(player)
 		profile.Stats.AnimalsPetted = (profile.Stats.AnimalsPetted or 0) + 1
@@ -623,6 +630,15 @@ demoRemote.OnServerEvent:Connect(function(player, payload)
 		profile.Energy = profile.MaxEnergy or 100
 		DataService.Sync(player)
 		DataService.Notify(player, "🎬 Tenaga Penuh (100/100)", "Energi petani dipulihkan penuh.", "Success")
+	elseif action == "ToggleFestival" then
+		local curOn = Workspace:GetAttribute("MarketFestivalActive") == true
+		local nextOn = not curOn
+		Workspace:SetAttribute("MarketFestivalActive", nextOn)
+		GhibliMapBuilder.SetFestivalMode(nextOn)
+		local festTitle = if nextOn then "🏮 Festival Hari Pasar Aktif!" else "🏮 Festival Hari Pasar Dimatikan"
+		local festMsg = if nextOn then "Harga jual panen & ikan +25%! Ubah waktu ke Malam (20:30) untuk melihat Lentera Terbang & Kembang Api di atas Alun-alun!" else "Suasana Desa Harmoni kembali ke hari biasa."
+		local festKind = if nextOn then "Success" else "Info"
+		DataService.Notify(player, festTitle, festMsg, festKind)
 	elseif action == "TeleportSpot" and type(payload.Spot) == "string" then
 		local char = player.Character
 		local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
@@ -676,7 +692,9 @@ requestSyncRemote.OnServerEvent:Connect(function(player)
 			end
 		end
 	end
-	if profile.HasCompletedEnding then
+	local isMarketDay = profile.HasCompletedEnding or ((profile.Day or 1) >= 5 and (profile.Day or 1) % 5 == 0)
+	if isMarketDay then
+		Workspace:SetAttribute("MarketFestivalActive", true)
 		GhibliMapBuilder.SetFestivalMode(true)
 	end
 	DataService.Sync(player)

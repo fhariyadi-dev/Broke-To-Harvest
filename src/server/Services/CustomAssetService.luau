@@ -116,6 +116,9 @@ local function classifyWorkspaceModel(name: string): string?
 	if string.find(low, "fountain", 1, true) or string.find(low, "airmancur", 1, true) or string.find(low, "mancur", 1, true) then
 		return "AirMancur"
 	end
+	if string.find(low, "well", 1, true) or string.find(low, "sumur", 1, true) then
+		return "SumurDesa"
+	end
 	if string.find(low, "boulder", 1, true) or string.find(low, "rock", 1, true) or string.find(low, "batu", 1, true) then
 		return "BatuAlam"
 	end
@@ -694,14 +697,29 @@ local function autoLoadOfficialForestTrees()
 		{
 			PackId = 6933556508,
 			Rules = {
+				-- BangkuTaman memakai model 3D besi tempa & kayu jati presisi tinggi buatan sendiri (0% bangku miring/tenggelam!)
 				{
-					Slot = "BangkuTaman",
-					Limit = 2,
-					MinY = 1.4,
-					MaxY = 5.8,
-					MaxHoriz = 11.0,
-					Match = { "bench" },
-					Reject = { "broken", "bus", "stop", "shelter", "building" },
+					Slot = "AirMancur",
+					Limit = 1,
+					MinY = 2.5,
+					MaxY = 18.0,
+					MaxHoriz = 22.0,
+					Match = { "fountain" },
+					Reject = { "drink", "soda", "broken", "wall" },
+				},
+			},
+		},
+		{
+			PackId = 6933790012,
+			Rules = {
+				{
+					Slot = "SumurDesa",
+					Limit = 1,
+					MinY = 2.5,
+					MaxY = 14.0,
+					MaxHoriz = 12.0,
+					Match = { "well" },
+					Reject = { "broken", "ruin", "wall", "floor", "stair" },
 				},
 			},
 		},
@@ -881,10 +899,10 @@ function CustomAssetService.Apply(root: Instance): number
 		local cf = original:GetAttribute("SlotCFrame")
 		if template and typeof(cf) == "CFrame" then
 			local isTree = (slot == "Pohon" or slot == "PohonCemara")
-			local isNaturalProp = (slot == "BatuAlam" or slot == "SemakHutan")
+			local isBushOnly = (slot == "SemakHutan")
 			local clone = template:Clone()
-			-- Pohon & flora alam: matikan CanCollide seluruh mesh daun/semak agar 0% tembok transparan!
-			sanitize(clone, isTree or isNaturalProp)
+			-- Pohon & semak: matikan CanCollide pada daun agar 0% tembok transparan; batu/tong/peti tetap solid (0% tembus!)
+			sanitize(clone, isTree or isBushOnly)
 
 			pcall(function()
 				local sizeAttr = original:GetAttribute("SlotSize")
@@ -968,21 +986,78 @@ function CustomAssetService.Apply(root: Instance): number
 					end
 
 					-- Benamkan pangkal akar secara proporsional (2.8..5.0 stud!) agar SELURUH lengkungan akar tertanam rapi & 0% akar melayang!
-					-- (Silinder coklat buatan RootAnchorTrunk DIHAPUS agar tidak ada batang aneh di tengah akar!)
 					local treeHeight = math.max(10, maxY - minY)
 					local rootSink = math.clamp(treeHeight * 0.145, 2.8, 5.0)
 					local shiftY = (minGroundY - rootSink) - minY
 					clone:PivotTo(clone:GetPivot() + Vector3.new(shiftX, shiftY, shiftZ))
 
-					-- Collider batang tipis transparan agar pemain tidak menembus batang tapi tetap 0% tembok transparan
+					-- === DETEKSI POSISI BATANG POHON 3D AKURAT DENGAN RADIAL RAYCAST (0% TEMBUS BATANG & 0% TEMBOK TRANSPARAN!) ===
+					-- Temporarily parent clone to Workspace & aktifkan CanQuery agar raycast mengenai kulit batang mesh 3D yang sebenarnya!
+					clone.Parent = original.Parent
+					local queryParts: { BasePart } = {}
+					for _, d in ipairs(clone:GetDescendants()) do
+						if d:IsA("BasePart") then
+							d.CanQuery = true
+							table.insert(queryParts, d)
+						end
+					end
+
+					local treeRayParams = RaycastParams.new()
+					treeRayParams.FilterType = Enum.RaycastFilterType.Include
+					treeRayParams.FilterDescendantsInstances = { clone }
+
+					local sumX, sumZ, hitCount = 0, 0, 0
+					local hitsXZ: { Vector2 } = {}
+					local probeCenterX, probeCenterZ = cf.Position.X, cf.Position.Z
+					local probeRadius = math.clamp(math.max(maxX - minX, maxZ - minZ) * 0.55 + 4, 8, 22)
+
+					for _, probeY in ipairs({ minGroundY + 2.0, minGroundY + 3.6 }) do
+						for aIdx = 0, 11 do
+							local ang = math.rad(aIdx * 30)
+							local startP = Vector3.new(
+								probeCenterX + math.cos(ang) * probeRadius,
+								probeY,
+								probeCenterZ + math.sin(ang) * probeRadius
+							)
+							local dirVec = Vector3.new(-math.cos(ang), 0, -math.sin(ang)) * (probeRadius * 2)
+							local rHit = Workspace:Raycast(startP, dirVec, treeRayParams)
+							if rHit then
+								sumX += rHit.Position.X
+								sumZ += rHit.Position.Z
+								hitCount += 1
+								table.insert(hitsXZ, Vector2.new(rHit.Position.X, rHit.Position.Z))
+							end
+						end
+					end
+
+					for _, qp in ipairs(queryParts) do
+						qp.CanQuery = false
+					end
+
+					local exactTrunkX = probeCenterX
+					local exactTrunkZ = probeCenterZ
+					local trunkDiam = 2.1
+					if hitCount >= 3 then
+						exactTrunkX = sumX / hitCount
+						exactTrunkZ = sumZ / hitCount
+						local sumDist = 0
+						for _, hp in ipairs(hitsXZ) do
+							sumDist += (hp - Vector2.new(exactTrunkX, exactTrunkZ)).Magnitude
+						end
+						local avgRad = sumDist / #hitsXZ
+						trunkDiam = math.clamp(avgRad * 2.05 + 0.35, 1.55, 3.85)
+					end
+
+					-- Collider batang silinder solid TEPAT pada koordinat kulit batang 3D asli (0% tembus pohon!)
 					local trunkCol = Instance.new("Part")
 					trunkCol.Name = "SlimTrunkCollider"
 					trunkCol.Shape = Enum.PartType.Cylinder
-					trunkCol.Size = Vector3.new(9.0, 1.8, 1.8)
-					trunkCol.CFrame = CFrame.new(cf.Position.X, minGroundY + 3.8, cf.Position.Z)
+					trunkCol.Size = Vector3.new(12.0, trunkDiam, trunkDiam)
+					trunkCol.CFrame = CFrame.new(exactTrunkX, minGroundY + 4.8, exactTrunkZ)
 						* CFrame.Angles(0, 0, math.rad(90))
 					trunkCol.Anchored = true
 					trunkCol.CanCollide = true
+					trunkCol.CanQuery = true
 					trunkCol.Transparency = 1
 					trunkCol.CastShadow = false
 					trunkCol.Parent = clone
@@ -993,13 +1068,28 @@ function CustomAssetService.Apply(root: Instance): number
 					clone:PivotTo(cf)
 				end
 				local okProp, _x0, _x1, propMinY, _y1, _z0, _z1 = computeModelWorldBounds(clone)
-				local sink = if slot == "BatuAlam" then 0.42 elseif slot == "SemakHutan" then 0.22 else 0.04
+				local sink = if slot == "BatuAlam"
+					then 0.42
+					elseif slot == "SemakHutan" then 0.22
+					elseif slot == "BangkuTaman" then -0.08
+					else 0.02
 				if okProp then
 					clone:PivotTo(clone:GetPivot() + Vector3.new(0, cf.Position.Y - propMinY - sink, 0))
 				else
 					local boxCF, boxSize = clone:GetBoundingBox()
 					local bottomY = boxCF.Position.Y - boxSize.Y / 2
 					clone:PivotTo(clone:GetPivot() + Vector3.new(0, cf.Position.Y - bottomY - sink, 0))
+				end
+				-- Khusus BangkuTaman: pastikan bisa diduduki & kaki tidak pernah tenggelam di lantai batu alun-alun!
+				if slot == "BangkuTaman" then
+					local seat = Instance.new("Seat")
+					seat.Name = "BenchSeat"
+					seat.Size = Vector3.new(3.8, 0.35, 1.2)
+					seat.Transparency = 1
+					seat.CanCollide = false
+					seat.Anchored = true
+					seat.CFrame = cf * CFrame.new(0, 1.55, 0)
+					seat.Parent = clone
 				end
 			end
 

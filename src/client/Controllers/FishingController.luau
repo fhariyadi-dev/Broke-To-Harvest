@@ -211,8 +211,8 @@ local function spawnWaterPopText(pos: Vector3, text: string, color: Color3)
 	Debris:AddItem(anchor, 0.80)
 end
 
--- Bangun Joran Pancing 3D Realistis dengan Grip Pivot Weld (agar sentakan joran 100% terlihat dramatis di semua avatar!)
-local function build3DFishingRod(char: Model): (Model?, Attachment?, Weld?, Weld?, Weld?, CFrame)
+-- Bangun Joran Pancing 3D Realistis Bertingkat (Lv.1 Bambu -> Lv.2 Karbon -> Lv.3 Emas Harmoni!)
+local function build3DFishingRod(char: Model, rodLevel: number): (Model?, Attachment?, Weld?, Weld?, Weld?, CFrame)
 	local hand = char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")
 	if not hand or not hand:IsA("BasePart") then
 		return nil, nil, nil, nil, nil, CFrame.identity
@@ -229,11 +229,12 @@ local function build3DFishingRod(char: Model): (Model?, Attachment?, Weld?, Weld
 		then (CFrame.new(0, -0.18, -0.10) * aimCF)
 		else (CFrame.new(0, -0.95, -0.22) * aimCF)
 
-	local corkCol = Color3.fromRGB(192, 152, 102)
-	local rodWood = Color3.fromRGB(118, 76, 44)
-	local tipWood = Color3.fromRGB(174, 132, 82)
-	local brassCol = Color3.fromRGB(224, 184, 84)
-	local chromeCol = Color3.fromRGB(218, 226, 232)
+	local corkCol = if rodLevel >= 3 then Color3.fromRGB(96, 62, 34) elseif rodLevel == 2 then Color3.fromRGB(38, 44, 52) else Color3.fromRGB(192, 152, 102)
+	local rodWood = if rodLevel >= 3 then Color3.fromRGB(238, 194, 68) elseif rodLevel == 2 then Color3.fromRGB(48, 62, 78) else Color3.fromRGB(118, 76, 44)
+	local tipWood = if rodLevel >= 3 then Color3.fromRGB(255, 224, 118) elseif rodLevel == 2 then Color3.fromRGB(92, 168, 214) else Color3.fromRGB(174, 132, 82)
+	local brassCol = if rodLevel >= 3 then Color3.fromRGB(255, 216, 78) elseif rodLevel == 2 then Color3.fromRGB(82, 164, 224) else Color3.fromRGB(224, 184, 84)
+	local chromeCol = if rodLevel >= 3 then Color3.fromRGB(255, 236, 156) else Color3.fromRGB(218, 226, 232)
+	local rodMat = if rodLevel >= 2 then Enum.Material.Metal else Enum.Material.Wood
 
 	local grip = makeRodPart(rod, "CorkGrip", Vector3.new(1.5, 0.25, 0.25), corkCol, Enum.Material.Wood, Enum.PartType.Cylinder)
 	local rodGripWeld = weldPart(hand, grip, baseGripCF)
@@ -244,7 +245,7 @@ local function build3DFishingRod(char: Model): (Model?, Attachment?, Weld?, Weld
 	local reelCrank = makeRodPart(rod, "ReelCrank", Vector3.new(0.10, 0.40, 0.10), chromeCol, Enum.Material.Metal)
 	local reelCrankWeld = weldPart(reelBody, reelCrank, CFrame.new(0.24, 0.12, 0))
 
-	local lowerRod = makeRodPart(rod, "LowerBlank", Vector3.new(4.1, 0.15, 0.15), rodWood, Enum.Material.Wood, Enum.PartType.Cylinder)
+	local lowerRod = makeRodPart(rod, "LowerBlank", Vector3.new(4.1, 0.15, 0.15), rodWood, rodMat, Enum.PartType.Cylinder)
 	weldPart(grip, lowerRod, CFrame.new(2.7, 0, 0))
 
 	for _, gx in ipairs({ 0.2, 1.5, 2.9 }) do
@@ -252,7 +253,7 @@ local function build3DFishingRod(char: Model): (Model?, Attachment?, Weld?, Weld
 		weldPart(lowerRod, ring, CFrame.new(gx - 1.2, -0.13, 0) * CFrame.Angles(0, math.rad(90), 0))
 	end
 
-	local upperTip = makeRodPart(rod, "UpperFlexTip", Vector3.new(4.2, 0.10, 0.10), tipWood, Enum.Material.Wood, Enum.PartType.Cylinder)
+	local upperTip = makeRodPart(rod, "UpperFlexTip", Vector3.new(4.2, 0.10, 0.10), tipWood, if rodLevel >= 3 then Enum.Material.Neon else rodMat, Enum.PartType.Cylinder)
 	local tipFlexWeld = weldPart(lowerRod, upperTip, CFrame.new(2.0, 0, 0))
 	tipFlexWeld.C0 = CFrame.new(2.0, 0, 0)
 	tipFlexWeld.C1 = CFrame.new(-2.05, 0, 0)
@@ -743,7 +744,12 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 		end
 	end
 
-	local rodModel, rodTipAtt, rodGripWeld, tipFlexWeld, reelCrankWeld, baseGripCF = build3DFishingRod(char)
+	local rodLevel = math.clamp(math.floor(tonumber(payload.RodLevel) or 1), 1, 3)
+	local rodLabel = if rodLevel >= 3 then "Joran Emas Lv.3" elseif rodLevel == 2 then "Joran Karbon Lv.2" else "Joran Bambu Lv.1"
+	local pullMult = if rodLevel >= 3 then 1.35 elseif rodLevel == 2 then 1.18 else 1.0
+	local decayRate = if rodLevel >= 3 then 0.055 elseif rodLevel == 2 then 0.070 else 0.085
+
+	local rodModel, rodTipAtt, rodGripWeld, tipFlexWeld, reelCrankWeld, baseGripCF = build3DFishingRod(char, rodLevel)
 	local bobberStart = hrp.Position + lookDir * 3.5 + Vector3.new(0, 2.2, 0)
 	local bobberModel, bobberCore, bobberAtt, splashEmitter, goldSparkEmitter, biteAlertBB = build3DBobber(bobberStart)
 	local waterFishModel = buildStrugglingWaterFish(waterPos)
@@ -754,7 +760,8 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 		b.Name = "FishingLineBeam"
 		b.Attachment0 = rodTipAtt
 		b.Attachment1 = bobberAtt
-		b.Color = ColorSequence.new(Color3.fromRGB(238, 248, 255))
+		local lineCol = if rodLevel >= 3 then Color3.fromRGB(255, 228, 128) elseif rodLevel == 2 then Color3.fromRGB(148, 224, 255) else Color3.fromRGB(238, 248, 255)
+		b.Color = ColorSequence.new(lineCol)
 		b.Transparency = NumberSequence.new(0.12)
 		b.Width0 = 0.065
 		b.Width1 = 0.065
@@ -779,8 +786,8 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 	-- 3. State Mesin Memancing
 	local phase = "WINDUP"
 	local phaseTime = 0
-	local waitDuration = 1.8 + math.random() * 1.8
-	local biteWindow = 2.6
+	local waitDuration = math.max(1.0, (1.8 + math.random() * 1.8) - (rodLevel - 1) * 0.45)
+	local biteWindow = 2.6 + (rodLevel - 1) * 0.45
 	local reelCrankAngle = 0
 	local rodBendAngle = 0
 	local rodWhipAngle = 0
@@ -855,7 +862,7 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 		cleanupSession(true)
 	end
 
-	hud = buildFishingHUD(spotName, function()
+	hud = buildFishingHUD(spotName .. " • " .. rodLabel, function()
 		AudioController.PlaySFX("Click")
 		cleanupSession(true)
 	end)
@@ -948,26 +955,29 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 			local distFromCenter = math.abs(needlePos - 0.5)
 			if distFromCenter <= 0.11 then
 				goldenHits += 1
-				catchProgress = math.min(1, catchProgress + 0.25)
+				local gain = math.min(0.36, 0.25 * pullMult)
+				catchProgress = math.min(1, catchProgress + gain)
 				splashEmitter:Emit(32)
 				goldSparkEmitter:Emit(26)
 				spawnWaterRippleRing(bobberPos, true)
 				AudioController.PlaySFX("Success")
-				spawnWaterPopText(bobberPos, "⭐ TARIK EMAS! +25%", Color3.fromRGB(255, 226, 78))
+				spawnWaterPopText(bobberPos, "⭐ TARIK EMAS! +" .. tostring(math.floor(gain * 100)) .. "%", Color3.fromRGB(255, 226, 78))
 				hud.ActionBtn.BackgroundColor3 = Color3.fromRGB(204, 156, 46)
 			elseif distFromCenter <= 0.25 then
-				catchProgress = math.min(1, catchProgress + 0.17)
+				local gain = math.min(0.25, 0.17 * pullMult)
+				catchProgress = math.min(1, catchProgress + gain)
 				splashEmitter:Emit(24)
 				spawnWaterRippleRing(bobberPos, false)
 				AudioController.PlaySFX("Click")
-				spawnWaterPopText(bobberPos, "TARIK KUAT! +17%", Color3.fromRGB(132, 242, 162))
+				spawnWaterPopText(bobberPos, "TARIK KUAT! +" .. tostring(math.floor(gain * 100)) .. "%", Color3.fromRGB(132, 242, 162))
 				hud.ActionBtn.BackgroundColor3 = Color3.fromRGB(64, 156, 98)
 			else
-				catchProgress = math.min(1, catchProgress + 0.11)
+				local gain = math.min(0.18, 0.11 * pullMult)
+				catchProgress = math.min(1, catchProgress + gain)
 				splashEmitter:Emit(16)
 				spawnWaterRippleRing(bobberPos, false)
 				AudioController.PlaySFX("Compost")
-				spawnWaterPopText(bobberPos, "TARIK! +11%", Color3.fromRGB(178, 232, 255))
+				spawnWaterPopText(bobberPos, "TARIK! +" .. tostring(math.floor(gain * 100)) .. "%", Color3.fromRGB(178, 232, 255))
 				hud.ActionBtn.BackgroundColor3 = Color3.fromRGB(58, 132, 168)
 			end
 
@@ -1158,9 +1168,9 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 			end
 			hud.Needle.Position = UDim2.fromScale(needlePos, 0.5)
 
-			-- Perlawanan ikan halus (tidak mengurangi saat baru ditarik!)
+			-- Perlawanan ikan halus (makin ringan dengan Joran Karbon Lv.2 / Emas Lv.3!)
 			if pullImpulse <= 0.15 then
-				catchProgress = math.max(0, catchProgress - cdt * 0.085)
+				catchProgress = math.max(0, catchProgress - cdt * decayRate)
 			end
 			hud.ProgFill.Size = UDim2.fromScale(math.max(0.02, catchProgress), 1)
 			hud.ProgFill.BackgroundColor3 = if catchProgress >= 0.72
