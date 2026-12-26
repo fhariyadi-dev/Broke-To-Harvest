@@ -16,6 +16,14 @@ local ToolVisualService = {}
 local currentTool: { [number]: string? } = {}
 local playerToolLevels: { [number]: { Cangkul: number, Penyiram: number } } = {}
 local glovedPlayers: { [number]: boolean } = {}
+local farmActionRemoteRef: RemoteEvent? = nil
+
+function ToolVisualService.SetRemotes(remotes: Folder)
+	local rem = remotes:FindFirstChild("FarmActionFX")
+	if rem and rem:IsA("RemoteEvent") then
+		farmActionRemoteRef = rem
+	end
+end
 
 local function newPart(parent: Instance, name: string, size: Vector3, color: Color3, material: Enum.Material?, shape: Enum.PartType?): Part
 	local p = Instance.new("Part")
@@ -381,7 +389,7 @@ function ToolVisualService.ApplyGloves(player: Player)
 	end
 end
 
-function ToolVisualService.Swing(player: Player)
+function ToolVisualService.Swing(player: Player, actionKind: string?)
 	local char = player.Character
 	local tool = if char then char:FindFirstChildWhichIsA("Tool") else nil
 	if tool then
@@ -390,16 +398,22 @@ function ToolVisualService.Swing(player: Player)
 		anim.Value = "Slash"
 		anim.Parent = tool
 	end
+	if farmActionRemoteRef then
+		farmActionRemoteRef:FireClient(player, {
+			Kind = actionKind or "Till",
+		})
+	end
 end
 
-local FX_STYLES: { [string]: { Color: Color3, Count: number, Gravity: boolean, TextColor: Color3 } } = {
-	Till = { Color = Color3.fromRGB(122, 90, 58), Count = 14, Gravity = true, TextColor = Color3.fromRGB(236, 214, 176) },
-	Water = { Color = Color3.fromRGB(120, 196, 238), Count = 18, Gravity = true, TextColor = Color3.fromRGB(176, 228, 255) },
-	Plant = { Color = Color3.fromRGB(122, 208, 112), Count = 12, Gravity = false, TextColor = Color3.fromRGB(190, 255, 176) },
-	Fertilize = { Color = Color3.fromRGB(184, 150, 102), Count = 12, Gravity = true, TextColor = Color3.fromRGB(240, 220, 170) },
-	Cure = { Color = Color3.fromRGB(150, 236, 170), Count = 22, Gravity = false, TextColor = Color3.fromRGB(190, 255, 200) },
-	Harvest = { Color = Color3.fromRGB(255, 226, 110), Count = 24, Gravity = false, TextColor = Color3.fromRGB(255, 240, 160) },
-	Fail = { Color = Color3.fromRGB(232, 96, 84), Count = 16, Gravity = true, TextColor = Color3.fromRGB(255, 176, 168) },
+local FX_STYLES: { [string]: { Color: Color3, Accent: Color3, Count: number, Gravity: boolean, TextColor: Color3, Glow: number } } = {
+	Till = { Color = Color3.fromRGB(134, 96, 62), Accent = Color3.fromRGB(186, 148, 102), Count = 22, Gravity = true, TextColor = Color3.fromRGB(246, 224, 184), Glow = 0.05 },
+	Water = { Color = Color3.fromRGB(98, 198, 248), Accent = Color3.fromRGB(218, 246, 255), Count = 30, Gravity = true, TextColor = Color3.fromRGB(168, 232, 255), Glow = 0.25 },
+	Plant = { Color = Color3.fromRGB(102, 214, 108), Accent = Color3.fromRGB(188, 248, 152), Count = 18, Gravity = false, TextColor = Color3.fromRGB(186, 255, 174), Glow = 0.35 },
+	Fertilize = { Color = Color3.fromRGB(146, 218, 96), Accent = Color3.fromRGB(252, 218, 102), Count = 24, Gravity = false, TextColor = Color3.fromRGB(246, 232, 146), Glow = 0.55 },
+	Cure = { Color = Color3.fromRGB(122, 244, 178), Accent = Color3.fromRGB(234, 255, 244), Count = 32, Gravity = false, TextColor = Color3.fromRGB(178, 255, 206), Glow = 0.70 },
+	Harvest = { Color = Color3.fromRGB(255, 216, 78), Accent = Color3.fromRGB(255, 248, 186), Count = 38, Gravity = false, TextColor = Color3.fromRGB(255, 238, 128), Glow = 0.85 },
+	Heart = { Color = Color3.fromRGB(255, 102, 148), Accent = Color3.fromRGB(255, 188, 212), Count = 18, Gravity = false, TextColor = Color3.fromRGB(255, 192, 216), Glow = 0.65 },
+	Fail = { Color = Color3.fromRGB(232, 96, 84), Accent = Color3.fromRGB(255, 172, 148), Count = 18, Gravity = true, TextColor = Color3.fromRGB(255, 176, 168), Glow = 0.15 },
 }
 
 function ToolVisualService.FX(position: Vector3, kind: string, text: string?)
@@ -411,52 +425,88 @@ function ToolVisualService.FX(position: Vector3, kind: string, text: string?)
 	anchor.CanCollide = false
 	anchor.Transparency = 1
 	anchor.Size = Vector3.new(1, 1, 1)
-	anchor.Position = position + Vector3.new(0, 1.6, 0)
+	anchor.Position = position + Vector3.new(0, 1.5, 0)
 	anchor.Parent = Workspace
 
+	-- Lapisan 1: Partikel utama aksi (gumpalan tanah / cipratan air / kilau daun / bintang panen)
 	local emitter = Instance.new("ParticleEmitter")
-	emitter.Color = ColorSequence.new(style.Color)
+	emitter.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, style.Accent),
+		ColorSequenceKeypoint.new(1, style.Color),
+	})
+	emitter.LightEmission = style.Glow
 	emitter.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.55),
+		NumberSequenceKeypoint.new(0, if kind == "Water" then 0.34 else 0.58),
+		NumberSequenceKeypoint.new(0.6, if kind == "Water" then 0.24 else 0.32),
 		NumberSequenceKeypoint.new(1, 0),
 	})
-	emitter.Lifetime = NumberRange.new(0.5, 0.95)
-	emitter.Speed = NumberRange.new(5, 10)
-	emitter.SpreadAngle = Vector2.new(70, 70)
-	emitter.Acceleration = if style.Gravity then Vector3.new(0, -26, 0) else Vector3.new(0, 4, 0)
+	emitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.05),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	emitter.Lifetime = NumberRange.new(0.55, 1.05)
+	emitter.Speed = if kind == "Water" then NumberRange.new(7, 13) elseif kind == "Harvest" then NumberRange.new(6, 12) else NumberRange.new(4.5, 9.5)
+	emitter.SpreadAngle = if kind == "Water" then Vector2.new(42, 42) else Vector2.new(75, 75)
+	emitter.Acceleration = if style.Gravity then Vector3.new(0, -28, 0) else Vector3.new(0, 5.5, 0)
 	emitter.Rate = 0
 	emitter.Parent = anchor
 	emitter:Emit(style.Count)
 
+	-- Lapisan 2: Gelombang cincin lembut di permukaan tanah (terasa super "juicy" saat siram/pupuk/panen/obati!)
+	if kind == "Water" or kind == "Harvest" or kind == "Cure" or kind == "Fertilize" then
+		local ring = Instance.new("Part")
+		ring.Name = "ActionPulseRing"
+		ring.Anchored = true
+		ring.CanCollide = false
+		ring.CastShadow = false
+		ring.Shape = Enum.PartType.Cylinder
+		ring.Material = Enum.Material.Neon
+		ring.Color = style.Accent
+		ring.Transparency = 0.45
+		ring.Size = Vector3.new(0.12, 1.4, 1.4)
+		ring.CFrame = CFrame.new(position + Vector3.new(0, 0.55, 0)) * CFrame.Angles(0, 0, math.rad(90))
+		ring.Parent = Workspace
+		TweenService:Create(ring, TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Size = Vector3.new(0.06, 7.6, 7.6),
+			Transparency = 1,
+		}):Play()
+		Debris:AddItem(ring, 0.65)
+	end
+
+	-- Lapisan 3: Teks Melayang 3D (Floating Pop Text) yang tajam & memantul naik!
 	if text and text ~= "" then
 		local bb = Instance.new("BillboardGui")
-		bb.Size = UDim2.fromOffset(190, 36)
-		bb.StudsOffset = Vector3.new(0, 1.5, 0)
+		bb.Size = UDim2.fromOffset(250, 44)
+		bb.StudsOffset = Vector3.new(0, 1.4, 0)
 		bb.AlwaysOnTop = true
-		bb.MaxDistance = 90
+		bb.MaxDistance = 95
 		bb.Parent = anchor
 
 		local label = Instance.new("TextLabel")
 		label.Size = UDim2.fromScale(1, 1)
 		label.BackgroundTransparency = 1
-		label.Font = Enum.Font.GothamBold
+		label.Font = Enum.Font.GothamBlack
 		label.TextScaled = true
 		label.Text = text
 		label.TextColor3 = style.TextColor
-		label.TextStrokeColor3 = Color3.fromRGB(40, 32, 24)
-		label.TextStrokeTransparency = 0.35
+		label.TextStrokeColor3 = Color3.fromRGB(22, 18, 14)
+		label.TextStrokeTransparency = 0.18
 		label.Parent = bb
 
-		TweenService:Create(bb, TweenInfo.new(1.4, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {
-			StudsOffset = Vector3.new(0, 5.5, 0),
+		TweenService:Create(bb, TweenInfo.new(1.65, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
+			StudsOffset = Vector3.new(0, 6.2, 0),
 		}):Play()
-		TweenService:Create(label, TweenInfo.new(1.4, Enum.EasingStyle.Sine, Enum.EasingDirection.In), {
-			TextTransparency = 1,
-			TextStrokeTransparency = 1,
-		}):Play()
+		task.delay(0.75, function()
+			if label.Parent then
+				TweenService:Create(label, TweenInfo.new(0.85, Enum.EasingStyle.Sine, Enum.EasingDirection.In), {
+					TextTransparency = 1,
+					TextStrokeTransparency = 1,
+				}):Play()
+			end
+		end)
 	end
 
-	Debris:AddItem(anchor, 1.8)
+	Debris:AddItem(anchor, 1.9)
 end
 
 function ToolVisualService.Init()

@@ -92,6 +92,11 @@ end)
 
 local notifyRemote = remotes:WaitForChild("NotifyPlayer") :: RemoteEvent
 notifyRemote.OnClientEvent:Connect(function(payload)
+	if type(payload) == "table" and payload.Kind == "Achievement" then
+		UIController.ShowAchievementUnlock(payload)
+		AudioController.PlaySFX("LevelUp")
+		return
+	end
 	UIController.ShowToast(payload)
 	local titleStr = tostring(if type(payload) == "table" then payload.Title else "")
 	if string.find(titleStr, "Naik ke Level", 1, true) then
@@ -105,6 +110,68 @@ notifyRemote.OnClientEvent:Connect(function(payload)
 	elseif payload.Kind == "Success" then
 		AudioController.PlaySFX("Success")
 	end
+end)
+
+-- Animasi ayunan lengan kanan halus (R15 & R6) + SFX saat mencangkul, menyiram, menanam, memupuk, mengobati, & panen!
+local farmActionBusy = false
+local farmActionRemote = remotes:WaitForChild("FarmActionFX") :: RemoteEvent
+farmActionRemote.OnClientEvent:Connect(function(payload)
+	local kind = if type(payload) == "table" and type(payload.Kind) == "string" then payload.Kind else "Till"
+	if kind == "Harvest" then
+		AudioController.PlaySFX("Success")
+	elseif kind == "Water" or kind == "Fertilize" or kind == "Plant" then
+		AudioController.PlaySFX("Compost")
+	elseif kind == "Cure" then
+		AudioController.PlaySFX("Education")
+	else
+		AudioController.PlaySFX("Click")
+	end
+
+	if farmActionBusy then
+		return
+	end
+	local char = localPlayer.Character
+	if not char then
+		return
+	end
+	local shoulder: Motor6D? = nil
+	for _, d in ipairs(char:GetDescendants()) do
+		if d:IsA("Motor6D") and (d.Name == "RightShoulder" or d.Name == "Right Shoulder") then
+			shoulder = d
+			break
+		end
+	end
+	if not shoulder then
+		return
+	end
+
+	farmActionBusy = true
+	local origC0 = shoulder.C0
+	local upAngle = if kind == "Water" then CFrame.Angles(math.rad(68), math.rad(-14), 0) else CFrame.Angles(math.rad(96), 0, math.rad(-10))
+	local downAngle = if kind == "Water" then CFrame.Angles(math.rad(42), math.rad(12), math.rad(16)) else CFrame.Angles(math.rad(-22), 0, math.rad(6))
+
+	task.spawn(function()
+		local twUp = TweenService:Create(shoulder, TweenInfo.new(0.11, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			C0 = origC0 * upAngle,
+		})
+		twUp:Play()
+		twUp.Completed:Wait()
+		if shoulder and shoulder.Parent then
+			local twDown = TweenService:Create(shoulder, TweenInfo.new(0.13, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+				C0 = origC0 * downAngle,
+			})
+			twDown:Play()
+			twDown.Completed:Wait()
+		end
+		if shoulder and shoulder.Parent then
+			local twBack = TweenService:Create(shoulder, TweenInfo.new(0.14, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {
+				C0 = origC0,
+			})
+			twBack:Play()
+			twBack.Completed:Wait()
+		end
+		farmActionBusy = false
+	end)
 end)
 
 local weatherRemote = remotes:WaitForChild("WeatherChanged") :: RemoteEvent

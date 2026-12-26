@@ -12,6 +12,7 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local AchievementConfig = require(ReplicatedStorage.Configs.AchievementConfig)
 local CropConfig = require(ReplicatedStorage.Configs.CropConfig)
 local DiseaseConfig = require(ReplicatedStorage.Configs.DiseaseConfig)
 local QuestConfig = require(ReplicatedStorage.Configs.QuestConfig)
@@ -2498,6 +2499,168 @@ function UIController.UpdateWeather(info: { WeatherId: string, DisplayName: stri
 	weatherDescLbl.Text = info.Description
 end
 
+function UIController.ShowAchievementUnlock(payload: { Title: string?, Message: string? })
+	if not toastContainer then
+		return
+	end
+	local banner = Instance.new("Frame")
+	banner.Size = UDim2.new(1, 0, 0, 74)
+	banner.BackgroundColor3 = Color3.fromRGB(42, 32, 14)
+	banner.BackgroundTransparency = 0.06
+	banner.BorderSizePixel = 0
+	banner.Parent = toastContainer
+	addCorner(banner, 14)
+	addStroke(banner, Color3.fromRGB(252, 206, 74), 2.2)
+	addGradient(banner, Color3.fromRGB(78, 56, 20), Color3.fromRGB(36, 26, 12), 90)
+
+	local sc = Instance.new("UIScale")
+	sc.Scale = 0.82
+	sc.Parent = banner
+	TweenService:Create(sc, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
+
+	local tLbl = Instance.new("TextLabel")
+	tLbl.Size = UDim2.new(1, -24, 0, 24)
+	tLbl.Position = UDim2.fromOffset(12, 8)
+	tLbl.BackgroundTransparency = 1
+	tLbl.Font = Enum.Font.GothamBlack
+	tLbl.TextSize = 14
+	tLbl.TextXAlignment = Enum.TextXAlignment.Left
+	tLbl.TextColor3 = Color3.fromRGB(255, 226, 108)
+	tLbl.Text = tostring(payload.Title or "🏆 Lencana Terbuka!")
+	tLbl.Parent = banner
+
+	local mLbl = Instance.new("TextLabel")
+	mLbl.Size = UDim2.new(1, -24, 0, 34)
+	mLbl.Position = UDim2.fromOffset(12, 34)
+	mLbl.BackgroundTransparency = 1
+	mLbl.Font = Enum.Font.GothamMedium
+	mLbl.TextSize = 11
+	mLbl.TextWrapped = true
+	mLbl.TextXAlignment = Enum.TextXAlignment.Left
+	mLbl.TextYAlignment = Enum.TextYAlignment.Top
+	mLbl.TextColor3 = Color3.fromRGB(250, 244, 224)
+	mLbl.Text = tostring(payload.Message or "")
+	mLbl.Parent = banner
+
+	task.delay(4.5, function()
+		if banner and banner.Parent then
+			local tw = TweenService:Create(banner, TweenInfo.new(0.4), { BackgroundTransparency = 1 })
+			tw:Play()
+			TweenService:Create(tLbl, TweenInfo.new(0.35), { TextTransparency = 1 }):Play()
+			TweenService:Create(mLbl, TweenInfo.new(0.35), { TextTransparency = 1 }):Play()
+			tw.Completed:Wait()
+			if banner.Parent then
+				banner:Destroy()
+			end
+		end
+	end)
+end
+
+function UIController.OpenAchievements()
+	local profile = currentProfile
+	local unlockedMap = if profile and profile.Achievements then profile.Achievements else {}
+	local unlockedCount = 0
+	for _, ach in ipairs(AchievementConfig) do
+		if unlockedMap[ach.Id] then
+			unlockedCount += 1
+		end
+	end
+
+	local scroll = createModalWindow(
+		"🏆 Lencana Pencapaian Desa Harmoni",
+		string.format("Terkumpul %d / %d Lencana • Setiap lencana memberi bonus Koin & XP!", unlockedCount, #AchievementConfig)
+	)
+
+	for idx, ach in ipairs(AchievementConfig) do
+		local isDone = unlockedMap[ach.Id] == true
+		local curVal = 0
+		if profile then
+			if ach.Metric == "Level" then
+				curVal = profile.Level or 1
+			elseif ach.Metric == "Money" then
+				curVal = profile.Money or 0
+			elseif profile.Stats and profile.Stats[ach.Metric] then
+				curVal = tonumber(profile.Stats[ach.Metric]) or 0
+			end
+		end
+		local clamped = math.min(ach.Target, curVal)
+		local ratio = if isDone then 1 else math.clamp(clamped / math.max(1, ach.Target), 0, 1)
+
+		local card = Instance.new("Frame")
+		card.LayoutOrder = idx
+		card.Size = UDim2.new(1, -8, 0, 84)
+		card.BackgroundColor3 = if isDone then Color3.fromRGB(246, 252, 236) else Color3.fromRGB(250, 244, 230)
+		card.BorderSizePixel = 0
+		card.Parent = scroll
+		addCorner(card, 14)
+		addStroke(card, if isDone then Color3.fromRGB(116, 184, 96) else Color3.fromRGB(212, 194, 154), 1.8)
+
+		local iconBox = Instance.new("Frame")
+		iconBox.Size = UDim2.fromOffset(54, 54)
+		iconBox.Position = UDim2.fromOffset(14, 15)
+		iconBox.BackgroundColor3 = if isDone then Color3.fromRGB(242, 194, 64) else Color3.fromRGB(212, 202, 182)
+		iconBox.BorderSizePixel = 0
+		iconBox.Parent = card
+		addCorner(iconBox, 27)
+
+		local ic = Instance.new("TextLabel")
+		ic.Size = UDim2.fromScale(1, 1)
+		ic.BackgroundTransparency = 1
+		ic.TextSize = 26
+		ic.Text = ach.Icon
+		ic.Parent = iconBox
+
+		local titleL = Instance.new("TextLabel")
+		titleL.Size = UDim2.new(1, -196, 0, 22)
+		titleL.Position = UDim2.fromOffset(80, 10)
+		titleL.BackgroundTransparency = 1
+		titleL.Font = Enum.Font.GothamBold
+		titleL.TextSize = 14
+		titleL.TextXAlignment = Enum.TextXAlignment.Left
+		titleL.TextColor3 = Color3.fromRGB(46, 56, 44)
+		titleL.Text = ach.Title
+		titleL.Parent = card
+
+		local statusBadge = Instance.new("TextLabel")
+		statusBadge.Size = UDim2.fromOffset(102, 22)
+		statusBadge.Position = UDim2.new(1, -114, 0, 10)
+		statusBadge.BackgroundColor3 = if isDone then Color3.fromRGB(66, 158, 92) else Color3.fromRGB(168, 148, 114)
+		statusBadge.Font = Enum.Font.GothamBold
+		statusBadge.TextSize = 10
+		statusBadge.TextColor3 = Color3.fromRGB(255, 255, 255)
+		statusBadge.Text = if isDone then "✅ TERBUKA" else string.format("%d / %d", clamped, ach.Target)
+		statusBadge.Parent = card
+		addCorner(statusBadge, 11)
+
+		local descL = Instance.new("TextLabel")
+		descL.Size = UDim2.new(1, -92, 0, 20)
+		descL.Position = UDim2.fromOffset(80, 33)
+		descL.BackgroundTransparency = 1
+		descL.Font = Enum.Font.Nunito
+		descL.TextSize = 13
+		descL.TextTruncate = Enum.TextTruncate.AtEnd
+		descL.TextXAlignment = Enum.TextXAlignment.Left
+		descL.TextColor3 = Color3.fromRGB(92, 82, 68)
+		descL.Text = ach.Description .. string.format(" (+%d Koin, +%d XP)", ach.RewardMoney, ach.RewardXP)
+		descL.Parent = card
+
+		local track = Instance.new("Frame")
+		track.Size = UDim2.new(1, -96, 0, 10)
+		track.Position = UDim2.fromOffset(80, 62)
+		track.BackgroundColor3 = Color3.fromRGB(224, 214, 194)
+		track.BorderSizePixel = 0
+		track.Parent = card
+		addCorner(track, 5)
+
+		local fill = Instance.new("Frame")
+		fill.Size = UDim2.fromScale(math.max(0.03, ratio), 1)
+		fill.BackgroundColor3 = if isDone then Color3.fromRGB(78, 188, 108) else Color3.fromRGB(226, 166, 62)
+		fill.BorderSizePixel = 0
+		fill.Parent = track
+		addCorner(fill, 5)
+	end
+end
+
 function UIController.OpenDemoPanel()
 	local allowed = RunService:IsStudio() or (localPlayer:GetAttribute("CanUseDemoPanel") == true)
 	if not allowed then
@@ -2876,7 +3039,7 @@ function UIController.Init(remotes: Folder)
 
 	-- Drawer Popover Menu Pintasan (Hanya muncul saat tombol "☰ Menu Pintasan" diklik -> layar tetap super lega!)
 	local menuDrawer = Instance.new("Frame")
-	menuDrawer.Size = UDim2.fromOffset(276, 214)
+	menuDrawer.Size = UDim2.fromOffset(276, 254)
 	menuDrawer.Position = UDim2.fromOffset(14, 158)
 	menuDrawer.BackgroundColor3 = Color3.fromRGB(14, 22, 28)
 	menuDrawer.BackgroundTransparency = 0.16
@@ -3035,6 +3198,9 @@ function UIController.Init(remotes: Folder)
 	end)
 	addQuickCard(10, "📖", "Kitab Tani", Color3.fromRGB(178, 138, 224), function()
 		UIController.OpenEducationBook()
+	end)
+	addQuickCard(11, "🏆", "Lencana", Color3.fromRGB(246, 194, 58), function()
+		UIController.OpenAchievements()
 	end)
 
 	-- === 3. KIRI BAWAH: Kapsul Koin Emas & Tenaga Frosted-Glass Minimalis ===

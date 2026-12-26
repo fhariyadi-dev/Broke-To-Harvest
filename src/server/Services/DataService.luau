@@ -3,8 +3,12 @@
 -- Manajemen data pemain (uang, energi, inventaris, area terbuka, quest, statistik)
 -- dengan DataStoreService + fallback aman untuk pengujian lokal di Roblox Studio.
 
+local BadgeService = game:GetService("BadgeService")
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local AchievementConfig = require(ReplicatedStorage.Configs.AchievementConfig)
 
 local DataService = {}
 
@@ -101,8 +105,10 @@ local function createDefaultProfile()
 			ResearchChecks = 0,
 			CompostCollected = 0,
 			FishCaught = 0,
+			AnimalsPetted = 0,
 			EndingReady = 0,
 		},
+		Achievements = {},
 	}
 end
 
@@ -194,10 +200,73 @@ function DataService.LoadPlayer(player: Player)
 	profile.XP = math.max(0, tonumber(profile.XP) or 0)
 	profile.NextLevelXP = 75 + profile.Level * 30
 	profile.FarmerTitle = DataService.GetFarmerTitle(profile.Level)
+	profile.Achievements = profile.Achievements or {}
+	profile.Stats.AnimalsPetted = profile.Stats.AnimalsPetted or 0
 
 	profiles[player.UserId] = profile
 	DataService.Sync(player)
 	return profile
+end
+
+local checkingAchievements: { [number]: boolean } = {}
+
+function DataService.CheckAchievements(player: Player)
+	if checkingAchievements[player.UserId] then
+		return
+	end
+	local profile = profiles[player.UserId]
+	if not profile then
+		return
+	end
+	checkingAchievements[player.UserId] = true
+	profile.Achievements = profile.Achievements or {}
+
+	local newlyUnlocked = false
+	for _, ach in ipairs(AchievementConfig) do
+		if not profile.Achievements[ach.Id] then
+			local curVal = 0
+			if ach.Metric == "Level" then
+				curVal = profile.Level or 1
+			elseif ach.Metric == "Money" then
+				curVal = profile.Money or 0
+			elseif profile.Stats and profile.Stats[ach.Metric] then
+				curVal = tonumber(profile.Stats[ach.Metric]) or 0
+			end
+			if curVal >= ach.Target then
+				profile.Achievements[ach.Id] = true
+				profile.Money = (profile.Money or 0) + ach.RewardMoney
+				newlyUnlocked = true
+
+				-- Jika creator sudah memasang RobloxBadgeId di AchievementConfig, anugerahkan Badge Roblox otomatis!
+				if ach.RobloxBadgeId and ach.RobloxBadgeId > 0 then
+					task.spawn(function()
+						pcall(function()
+							if not BadgeService:UserHasBadgeAsync(player.UserId, ach.RobloxBadgeId) then
+								BadgeService:AwardBadge(player.UserId, ach.RobloxBadgeId)
+							end
+						end)
+					end)
+				end
+
+				DataService.Notify(
+					player,
+					"🏆 Lencana Terbuka: " .. ach.Icon .. " " .. ach.Title,
+					ach.Description .. " (+" .. tostring(ach.RewardMoney) .. " Koin • +" .. tostring(ach.RewardXP) .. " XP)",
+					"Achievement"
+				)
+				if ach.RewardXP > 0 then
+					profile.XP = (tonumber(profile.XP) or 0) + ach.RewardXP
+				end
+			end
+		end
+	end
+
+	checkingAchievements[player.UserId] = nil
+	if newlyUnlocked then
+		-- Proses kenaikan level bila bonus XP dari lencana cukup menaikkan level!
+		DataService.AddXP(player, 0)
+		DataService.Sync(player)
+	end
 end
 
 function DataService.GetFarmerTitle(level: number): string
@@ -214,7 +283,7 @@ function DataService.GetFarmerTitle(level: number): string
 end
 
 function DataService.AddXP(player: Player, amount: number)
-	if amount <= 0 then
+	if amount < 0 then
 		return
 	end
 	local profile = DataService.Get(player)
@@ -319,6 +388,7 @@ function DataService.Sync(player: Player)
 	if not profile or not remotesFolder then
 		return
 	end
+	DataService.CheckAchievements(player)
 	local syncRemote = remotesFolder:FindFirstChild("SyncState")
 	if syncRemote and syncRemote:IsA("RemoteEvent") then
 		syncRemote:FireClient(player, profile)

@@ -9,6 +9,7 @@ local TweenService = game:GetService("TweenService")
 
 local WeatherConfig = require(ReplicatedStorage.Configs.WeatherConfig)
 local DataService = require(script.Parent:WaitForChild("DataService"))
+local VillageDetailBuilder = require(script.Parent:WaitForChild("VillageDetailBuilder"))
 
 local WeatherService = {}
 
@@ -97,13 +98,43 @@ local function applyLightingForWeather(weatherId: string)
 	end
 end
 
+local function getNextWeatherId(): string
+	local nextIdx = (currentIndex % #WeatherConfig.Sequence) + 1
+	return WeatherConfig.Sequence[nextIdx] or "Cerah"
+end
+
+local function getCropAdviceForWeather(wId: string): string
+	if wId == "Hujan" then
+		return "Rekomendasi: Tanam Padi & Stroberi! Hujan menyiram otomatis, tapi siapkan Fungisida untuk cegah jamur."
+	elseif wId == "Berangin" then
+		return "Rekomendasi: Tanam Stroberi & Jagung! Angin sejuk mempercepat pertumbuhan & menekan hama."
+	end
+	return "Rekomendasi: Tanam Tomat, Cabai, & Jagung! Sinar matahari cerah optimal untuk fotosintesis."
+end
+
+local function updateForecastBoard()
+	local curCfg = WeatherConfig.Weathers[currentWeatherId]
+	local nextId = getNextWeatherId()
+	local nextCfg = WeatherConfig.Weathers[nextId]
+	if curCfg and nextCfg then
+		VillageDetailBuilder.UpdateWeatherBoard(
+			"Sekarang: " .. curCfg.Icon .. " " .. curCfg.DisplayName,
+			"Prediksi Berikutnya: " .. nextCfg.Icon .. " " .. nextCfg.DisplayName,
+			getCropAdviceForWeather(nextId)
+		)
+	end
+end
+
 local function broadcastWeather()
+	updateForecastBoard()
 	if not remotesFolder then
 		return
 	end
 	local weatherRemote = remotesFolder:FindFirstChild("WeatherChanged")
 	if weatherRemote and weatherRemote:IsA("RemoteEvent") then
 		local cfg = WeatherConfig.Weathers[currentWeatherId]
+		local nextId = getNextWeatherId()
+		local nextCfg = WeatherConfig.Weathers[nextId]
 		local phase, _ = getTimePhaseInfo(Lighting.ClockTime)
 		weatherRemote:FireAllClients({
 			WeatherId = currentWeatherId,
@@ -112,6 +143,10 @@ local function broadcastWeather()
 			Description = cfg.Description,
 			ClockTime = Lighting.ClockTime,
 			TimePhase = phase,
+			NextWeatherId = nextId,
+			NextWeatherName = if nextCfg then nextCfg.DisplayName else nextId,
+			NextWeatherIcon = if nextCfg then nextCfg.Icon else "☀️",
+			NextWeatherTip = getCropAdviceForWeather(nextId),
 		})
 	end
 end
@@ -122,6 +157,7 @@ function WeatherService.Init(remotes: Folder, mapBuilder: any)
 
 	Lighting.ClockTime = 8.25 -- Pagi cerah hangat seperti gambar referensi Ghibli
 	applyLightingForWeather(currentWeatherId)
+	updateForecastBoard()
 
 	Players.PlayerAdded:Connect(function(player)
 		task.delay(1.5, function()
@@ -184,11 +220,24 @@ function WeatherService.GetWeatherConfig()
 	return WeatherConfig.Weathers[currentWeatherId]
 end
 
+function WeatherService.GetForecastSummary(): (string, string)
+	local nextId = getNextWeatherId()
+	local nextCfg = WeatherConfig.Weathers[nextId]
+	local title = "🌦️ Prediksi Berikutnya: " .. (if nextCfg then (nextCfg.Icon .. " " .. nextCfg.DisplayName) else nextId)
+	return title, getCropAdviceForWeather(nextId)
+end
+
 function WeatherService.SetWeather(weatherId: string)
 	if not WeatherConfig.Weathers[weatherId] then
 		return
 	end
 	currentWeatherId = weatherId
+	for idx, seqId in ipairs(WeatherConfig.Sequence) do
+		if seqId == weatherId then
+			currentIndex = idx
+			break
+		end
+	end
 	applyLightingForWeather(weatherId)
 	for _, plr in ipairs(Players:GetPlayers()) do
 		DataService.RecordJournalWeather(plr, weatherId)

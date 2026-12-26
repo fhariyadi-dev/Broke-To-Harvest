@@ -644,7 +644,7 @@ local function applyCure(player: Player, plotId: any, cureId: any)
 	end
 
 	DataServiceRef.AddCount(profile.Items, cureId, -1)
-	ToolVisualService.Swing(player)
+	ToolVisualService.Swing(player, "Cure")
 
 	if cureId == disease.CureItemId then
 		local curedDiseaseId = plot.DiseaseId
@@ -658,7 +658,7 @@ local function applyCure(player: Player, plotId: any, cureId: any)
 		end
 		DataServiceRef.AddXP(player, 35)
 		DataServiceRef.Sync(player)
-		ToolVisualService.FX(plot.Soil.Position, "Cure", "Sembuh!")
+		ToolVisualService.FX(plot.Soil.Position, "Cure", "✨ Sembuh! +35 XP")
 		DataServiceRef.Notify(
 			player,
 			"Tanaman Sembuh! 🌿",
@@ -703,8 +703,8 @@ local function handlePlotInteraction(player: Player, plot: PlotState)
 			return
 		end
 		plot.State = "Dicangkul"
-		ToolVisualService.Swing(player)
-		ToolVisualService.FX(plot.Soil.Position, "Till", "Tanah digemburkan")
+		ToolVisualService.Swing(player, "Till")
+		ToolVisualService.FX(plot.Soil.Position, "Till", "⛏️ Tanah Gembur!")
 		plot.OwnerUserId = player.UserId
 		local weatherCfg = WeatherServiceRef.GetWeatherConfig()
 		plot.Watered = weatherCfg and weatherCfg.AutoWater or false
@@ -753,9 +753,10 @@ local function handlePlotInteraction(player: Player, plot: PlotState)
 		DataServiceRef.AddXP(player, 18)
 		DataServiceRef.Sync(player)
 
+		ToolVisualService.Swing(player, "Plant")
 		if QuestCallback then
 			QuestCallback(player, "CropsPlanted", 1)
-			ToolVisualService.FX(plot.Soil.Position, "Plant", "Ditanam: " .. crop.DisplayName)
+			ToolVisualService.FX(plot.Soil.Position, "Plant", "🌱 " .. crop.DisplayName .. " • +18 XP")
 		end
 
 		-- Info kecocokan cuaca musiman (nilai edukasi!)
@@ -793,8 +794,8 @@ local function handlePlotInteraction(player: Player, plot: PlotState)
 			end
 			plot.Watered = true
 			updatePlotPrompt(plot)
-			ToolVisualService.Swing(player)
-			ToolVisualService.FX(plot.Soil.Position, "Water", "Disiram")
+			ToolVisualService.Swing(player, "Water")
+			ToolVisualService.FX(plot.Soil.Position, "Water", "💧 Disiram! +8 XP")
 
 			-- Bonus Penyiram Tembaga (Lv.2: +1 petak tetangga) & Penyiram Emas (Lv.3: +3 petak tetangga)!
 			local waterLv = getToolLevel(profile, "Penyiram")
@@ -848,8 +849,8 @@ local function handlePlotInteraction(player: Player, plot: PlotState)
 			plot.Fertilized = true
 			updatePlotPrompt(plot)
 			DataServiceRef.Sync(player)
-			ToolVisualService.Swing(player)
-			ToolVisualService.FX(plot.Soil.Position, "Fertilize", "+35% tumbuh")
+			ToolVisualService.Swing(player, "Fertilize")
+			ToolVisualService.FX(plot.Soil.Position, "Fertilize", "🌿 Pupuk Organik (+35%)")
 			DataServiceRef.Notify(player, "Pupuk Organik Diberikan!", "Pertumbuhan tanaman meningkat +35% dan tanah semakin subur.", "Success")
 			return
 		else
@@ -870,12 +871,12 @@ local function handlePlotInteraction(player: Player, plot: PlotState)
 
 		if isPremium then
 			DataServiceRef.AddCount(profile.PremiumHarvests, cropId, 1)
-			ToolVisualService.Swing(player)
-			ToolVisualService.FX(plot.Soil.Position, "Harvest", "⭐ +1 " .. (if crop then crop.DisplayName else cropId) .. " Unggul!")
+			ToolVisualService.Swing(player, "Harvest")
+			ToolVisualService.FX(plot.Soil.Position, "Harvest", "⭐ +1 " .. (if crop then crop.DisplayName else cropId) .. " Unggul • +45 XP")
 		else
 			DataServiceRef.AddCount(profile.Harvests, cropId, 1)
-			ToolVisualService.Swing(player)
-			ToolVisualService.FX(plot.Soil.Position, "Harvest", "+1 " .. (if crop then crop.DisplayName else cropId))
+			ToolVisualService.Swing(player, "Harvest")
+			ToolVisualService.FX(plot.Soil.Position, "Harvest", "🧺 +1 " .. (if crop then crop.DisplayName else cropId) .. " • +32 XP")
 		end
 
 		-- Reset petak ke kosong

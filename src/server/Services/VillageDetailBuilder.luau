@@ -12,6 +12,9 @@ local CustomAssetService = require(script.Parent:WaitForChild("CustomAssetServic
 local VillageDetailBuilder = {}
 local compostPromptRef: ProximityPrompt? = nil
 local fishingPromptsRef: { { Prompt: ProximityPrompt, SpotName: string, StandPos: Vector3, WaterPos: Vector3 } } = {}
+local animalPromptsRef: { { Prompt: ProximityPrompt, Id: string, Name: string, Kind: string, Model: Model, Fact: string } } = {}
+local weatherBoardPromptRef: ProximityPrompt? = nil
+local weatherBoardLabels: { Current: TextLabel?, Next: TextLabel?, Tip: TextLabel? } = {}
 
 function VillageDetailBuilder.GetCompostPrompt(): ProximityPrompt?
 	return compostPromptRef
@@ -19,6 +22,26 @@ end
 
 function VillageDetailBuilder.GetFishingPrompts(): { { Prompt: ProximityPrompt, SpotName: string, StandPos: Vector3, WaterPos: Vector3 } }
 	return fishingPromptsRef
+end
+
+function VillageDetailBuilder.GetAnimalPrompts(): { { Prompt: ProximityPrompt, Id: string, Name: string, Kind: string, Model: Model, Fact: string } }
+	return animalPromptsRef
+end
+
+function VillageDetailBuilder.GetWeatherBoardPrompt(): ProximityPrompt?
+	return weatherBoardPromptRef
+end
+
+function VillageDetailBuilder.UpdateWeatherBoard(curText: string, nextText: string, tipText: string)
+	if weatherBoardLabels.Current then
+		weatherBoardLabels.Current.Text = curText
+	end
+	if weatherBoardLabels.Next then
+		weatherBoardLabels.Next.Text = nextText
+	end
+	if weatherBoardLabels.Tip then
+		weatherBoardLabels.Tip.Text = tipText
+	end
 end
 
 local function makePart(props: {
@@ -1251,9 +1274,42 @@ local function buildLiveVillageLivestockAndButterflies(parent: Instance)
 		return m
 	end
 
+	table.clear(animalPromptsRef)
+	local function attachAnimalPrompt(model: Model, id: string, displayName: string, kind: string, fact: string)
+		local host: BasePart? = model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart", true)
+		if not host then
+			return
+		end
+		local pr = Instance.new("ProximityPrompt")
+		pr.Name = "PetAnimalPrompt"
+		pr.ActionText = "Elus & Beri Pakan"
+		pr.ObjectText = displayName
+		pr.HoldDuration = 0
+		pr.MaxActivationDistance = 10
+		pr.RequiresLineOfSight = false
+		pr.Parent = host
+		table.insert(animalPromptsRef, {
+			Prompt = pr,
+			Id = id,
+			Name = displayName,
+			Kind = kind,
+			Model = model,
+			Fact = fact,
+		})
+	end
+
 	local chickenCols = { Color3.fromRGB(248, 242, 228), Color3.fromRGB(196, 118, 62), Color3.fromRGB(236, 212, 162), Color3.fromRGB(142, 86, 52), Color3.fromRGB(246, 238, 224) }
 	for i = 1, 5 do
 		local cModel, by = buildChicken(i, chickenCols[i])
+		if i <= 2 then
+			attachAnimalPrompt(
+				cModel,
+				"Chicken_" .. tostring(i),
+				"🐓 Ayam Kampung #" .. tostring(i),
+				"Chicken",
+				"Kotoran ayam kaya Nitrogen (N) yang sangat baik untuk mempercepat pertumbuhan daun sayuran!"
+			)
+		end
 		table.insert(animals, {
 			Model = cModel,
 			Center = penCenter + Vector3.new(-6 + i * 3.2, by, 5.2 - (i % 2) * 3.8),
@@ -1268,6 +1324,13 @@ local function buildLiveVillageLivestockAndButterflies(parent: Instance)
 
 	for i = 1, 3 do
 		local shModel, by = buildSheep(i)
+		attachAnimalPrompt(
+			shModel,
+			"Sheep_" .. tostring(i),
+			"🐑 Domba Wol #" .. tostring(i),
+			"Sheep",
+			"Pupuk kandang domba mengandung Kalium (K) tinggi yang membuat buah tomat, cabai, dan stroberi lebih manis!"
+		)
 		table.insert(animals, {
 			Model = shModel,
 			Center = penCenter + Vector3.new(-8 + i * 5.8, by, -1.5 + (i % 2) * 4.5),
@@ -1283,6 +1346,13 @@ local function buildLiveVillageLivestockAndButterflies(parent: Instance)
 	local cowSpots = { Color3.fromRGB(48, 44, 42), Color3.fromRGB(132, 78, 44), Color3.fromRGB(58, 54, 52) }
 	for i = 1, 3 do
 		local cowModel, by = buildCow(i, cowSpots[i])
+		attachAnimalPrompt(
+			cowModel,
+			"Cow_" .. tostring(i),
+			"🐄 Sapi Perah #" .. tostring(i),
+			"Cow",
+			"Sistem integrasi ternak-tanaman memanfaatkan kompos sapi untuk memperbaiki struktur tanah & mengurangi pupuk kimia!"
+		)
 		table.insert(animals, {
 			Model = cowModel,
 			Center = penCenter + Vector3.new(-9 + i * 6.5, by, 1.5 - (i % 2) * 5.5),
@@ -1456,6 +1526,120 @@ function VillageDetailBuilder.Build(root: Instance)
 	buildAnimatedRiverFish(folder)
 	buildLiveVillageLivestockAndButterflies(folder)
 	buildFishingPiers(folder)
+
+	-- 10. PAPAN PREDIKSI CUACA & REKOMENDASI TANAM (di tepi timur Kebun Utama, X = -18, Z = 42)
+	local boardPos = Vector3.new(-18, 0, 42)
+	local boardModel = Instance.new("Model")
+	boardModel.Name = "PapanPrediksiCuacaDesa"
+	boardModel.Parent = folder
+	local boardCF = CFrame.lookAt(boardPos, Vector3.new(0, 0, 42))
+
+	for _, px in ipairs({ -3.1, 3.1 }) do
+		makePart({
+			Name = "ForecastPost",
+			Size = Vector3.new(0.45, 7.6, 0.45),
+			CFrame = boardCF * CFrame.new(px, 3.6, 0),
+			Color = Color3.fromRGB(102, 68, 40),
+			Material = Enum.Material.Wood,
+			Parent = boardModel,
+		})
+	end
+	makePart({
+		Name = "ForecastRoof",
+		Size = Vector3.new(8.2, 0.45, 2.2),
+		CFrame = boardCF * CFrame.new(0, 7.6, 0) * CFrame.Angles(math.rad(-10), 0, 0),
+		Color = Color3.fromRGB(136, 76, 48),
+		Material = Enum.Material.WoodPlanks,
+		Parent = boardModel,
+	})
+	local panel = makePart({
+		Name = "ForecastPanel",
+		Size = Vector3.new(6.8, 4.1, 0.36),
+		CFrame = boardCF * CFrame.new(0, 5.1, 0),
+		Color = Color3.fromRGB(30, 44, 38),
+		Material = Enum.Material.Wood,
+		Parent = boardModel,
+	})
+
+	local sgui = Instance.new("SurfaceGui")
+	sgui.Face = Enum.NormalId.Front
+	sgui.CanvasSize = Vector2.new(680, 410)
+	sgui.LightInfluence = 0.25
+	sgui.Parent = panel
+
+	local bg = Instance.new("Frame")
+	bg.Size = UDim2.fromScale(1, 1)
+	bg.BackgroundColor3 = Color3.fromRGB(24, 38, 34)
+	bg.BorderSizePixel = 0
+	bg.Parent = sgui
+
+	local header = Instance.new("TextLabel")
+	header.Size = UDim2.new(1, -24, 0, 62)
+	header.Position = UDim2.fromOffset(12, 12)
+	header.BackgroundColor3 = Color3.fromRGB(48, 96, 68)
+	header.Font = Enum.Font.Fondamento
+	header.TextSize = 36
+	header.TextColor3 = Color3.fromRGB(255, 244, 206)
+	header.Text = "🌦️ Stasiun Prediksi Cuaca Kebun"
+	header.Parent = bg
+	local hc = Instance.new("UICorner")
+	hc.CornerRadius = UDim.new(0, 14)
+	hc.Parent = header
+
+	local curLbl = Instance.new("TextLabel")
+	curLbl.Size = UDim2.new(1, -36, 0, 66)
+	curLbl.Position = UDim2.fromOffset(18, 90)
+	curLbl.BackgroundColor3 = Color3.fromRGB(34, 54, 48)
+	curLbl.Font = Enum.Font.GothamBold
+	curLbl.TextSize = 30
+	curLbl.TextColor3 = Color3.fromRGB(244, 252, 246)
+	curLbl.Text = "Sekarang: ☀️ Cerah Hangat"
+	curLbl.Parent = bg
+	local cc = Instance.new("UICorner")
+	cc.CornerRadius = UDim.new(0, 12)
+	cc.Parent = curLbl
+
+	local nextLbl = Instance.new("TextLabel")
+	nextLbl.Size = UDim2.new(1, -36, 0, 66)
+	nextLbl.Position = UDim2.fromOffset(18, 170)
+	nextLbl.BackgroundColor3 = Color3.fromRGB(44, 68, 56)
+	nextLbl.Font = Enum.Font.GothamBold
+	nextLbl.TextSize = 30
+	nextLbl.TextColor3 = Color3.fromRGB(255, 228, 124)
+	nextLbl.Text = "Prediksi Berikutnya: 🍃 Sejuk Berangin"
+	nextLbl.Parent = bg
+	local nc = Instance.new("UICorner")
+	nc.CornerRadius = UDim.new(0, 12)
+	nc.Parent = nextLbl
+
+	local tipLbl = Instance.new("TextLabel")
+	tipLbl.Size = UDim2.new(1, -36, 0, 138)
+	tipLbl.Position = UDim2.fromOffset(18, 250)
+	tipLbl.BackgroundColor3 = Color3.fromRGB(250, 244, 224)
+	tipLbl.Font = Enum.Font.GothamMedium
+	tipLbl.TextSize = 24
+	tipLbl.TextWrapped = true
+	tipLbl.TextColor3 = Color3.fromRGB(42, 54, 44)
+	tipLbl.Text = "Rekomendasi Bibit: Siapkan Stroberi & Jagung untuk cuaca berikutnya!"
+	tipLbl.Parent = bg
+	local tc = Instance.new("UICorner")
+	tc.CornerRadius = UDim.new(0, 12)
+	tc.Parent = tipLbl
+
+	weatherBoardLabels = {
+		Current = curLbl,
+		Next = nextLbl,
+		Tip = tipLbl,
+	}
+
+	local wPrompt = Instance.new("ProximityPrompt")
+	wPrompt.ActionText = "Baca Ramalan Cuaca & Bibit"
+	wPrompt.ObjectText = "Papan Prediksi Cuaca"
+	wPrompt.HoldDuration = 0
+	wPrompt.MaxActivationDistance = 11
+	wPrompt.RequiresLineOfSight = false
+	wPrompt.Parent = panel
+	weatherBoardPromptRef = wPrompt
 end
 
 return VillageDetailBuilder

@@ -6,9 +6,51 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
+local TeleportService = game:GetService("TeleportService")
 
 -- Matikan Shift Lock bawaan Roblox agar kursor mouse selalu normal & tombol [Shift] 100% dipakai untuk Lari!
 StarterPlayer.EnableMouseLockOption = false
+
+-- === MODE SOLO (1 PEMAIN PER SERVER — ANTI TERCAMPUR PEMAIN LAIN!) ===
+-- Jika lebih dari 1 pemain masuk ke server yang sama di Roblox Live (bukan Studio),
+-- pemain tambahan otomatis dipindahkan ke server Solo pribadinya sendiri.
+local soloOwnerUserId: number? = nil
+local function enforceSoloServer(player: Player): boolean
+	if RunService:IsStudio() then
+		return true
+	end
+	if soloOwnerUserId == nil then
+		soloOwnerUserId = player.UserId
+		return true
+	end
+	if player.UserId == soloOwnerUserId then
+		return true
+	end
+	-- Pindahkan pemain kedua ke server Solo miliknya sendiri secara otomatis!
+	task.spawn(function()
+		local okReserve, accessCode = pcall(function()
+			return TeleportService:ReserveServer(game.PlaceId)
+		end)
+		if okReserve and accessCode then
+			local okTp = pcall(function()
+				TeleportService:TeleportToPrivateServer(game.PlaceId, accessCode, { player })
+			end)
+			if okTp then
+				return
+			end
+		end
+		pcall(function()
+			TeleportService:Teleport(game.PlaceId, player)
+		end)
+	end)
+	return false
+end
+
+Players.PlayerRemoving:Connect(function(player)
+	if soloOwnerUserId == player.UserId then
+		soloOwnerUserId = nil
+	end
+end)
 
 local Services = script.Parent:WaitForChild("Services")
 local DataService = require(Services:WaitForChild("DataService"))
@@ -57,6 +99,7 @@ local remoteNames = {
 	"PlayRealmTransition",
 	"FishingState",
 	"DemoAction",
+	"FarmActionFX",
 }
 
 for _, rName in ipairs(remoteNames) do
@@ -91,6 +134,7 @@ FarmService.Init(
 )
 
 EnergyService.SetFarmService(FarmService)
+ToolVisualService.SetRemotes(remotes)
 ToolVisualService.Init()
 
 -- 4. Hubungkan ProximityPrompt Toko, Rumah Pemain (Tidur), dan Papan Ekspansi Lahan
@@ -240,6 +284,55 @@ if compostPrompt then
 			"Kamu mengambil 1x Pupuk Kompos Organik dari Kandang Ternak Desa. Gunakan pada tanaman untuk hasil Kualitas Unggul (+25%)!",
 			"Success"
 		)
+	end)
+end
+
+-- Hubungkan Interaksi Hewan Ternak (Sapi, Domba, Ayam -> ❤️ +15 XP + percepat kompos 25 detik + Lencana Sahabat Ternak!)
+local animalPetCooldown: { [string]: number } = {}
+for _, animalInfo in ipairs(VillageDetailBuilder.GetAnimalPrompts()) do
+	animalInfo.Prompt.Triggered:Connect(function(player)
+		local cdKey = tostring(player.UserId) .. "_" .. animalInfo.Id
+		local now = os.clock()
+		local last = animalPetCooldown[cdKey] or 0
+		if now - last < 25 then
+			local rem = math.ceil(25 - (now - last))
+			DataService.Notify(
+				player,
+				animalInfo.Name .. " Masih Kenyang",
+				"Hewan ini baru saja disapa! Tunggu " .. tostring(rem) .. " detik lagi atau sapa hewan ternak lainnya.",
+				"Info"
+			)
+			return
+		end
+		animalPetCooldown[cdKey] = now
+
+		local pos = animalInfo.Model:GetPivot().Position
+		ToolVisualService.Swing(player, "Plant")
+		ToolVisualService.FX(pos + Vector3.new(0, 1.4, 0), "Heart", "❤️ Senang! +15 XP")
+
+		local profile = DataService.Get(player)
+		profile.Stats.AnimalsPetted = (profile.Stats.AnimalsPetted or 0) + 1
+		-- Merawat ternak mempercepat fermentasi Kotak Kompos Organik sebesar 25 detik!
+		if compostCooldown[player.UserId] then
+			compostCooldown[player.UserId] = math.max(0, compostCooldown[player.UserId] - 25)
+		end
+		DataService.AddXP(player, 15)
+		DataService.Sync(player)
+		DataService.Notify(
+			player,
+			"❤️ " .. animalInfo.Name .. " Terasa Bahagia!",
+			animalInfo.Fact .. " (+15 XP • Waktu kompos dipercepat 25 detik!)",
+			"Education"
+		)
+	end)
+end
+
+-- Hubungkan Papan Prediksi Cuaca di Tepi Kebun Utama (Rekomendasi Bibit Agronomi!)
+local weatherBoardPrompt = VillageDetailBuilder.GetWeatherBoardPrompt()
+if weatherBoardPrompt then
+	weatherBoardPrompt.Triggered:Connect(function(player)
+		local title, tip = WeatherService.GetForecastSummary()
+		DataService.Notify(player, title, tip, "Education")
 	end)
 end
 
@@ -410,6 +503,9 @@ local function isDemoAuthorized(player: Player): boolean
 end
 
 local function bindPlayerCharacter(player: Player)
+	if not enforceSoloServer(player) then
+		return
+	end
 	player.DevEnableMouseLock = false
 	player:SetAttribute("CanUseDemoPanel", isDemoAuthorized(player))
 	player.CharacterAdded:Connect(function(char)
@@ -575,13 +671,15 @@ requestSyncRemote.OnServerEvent:Connect(function(player)
 	end
 end)
 
--- 6. Map siap: izinkan client minta sinkronisasi & spawn karakter
+-- 6. Map siap: izinkan client minta sinkronisasi & spawn karakter (hanya pemilik server Solo!)
 ReplicatedStorage:SetAttribute("MapReady", true)
 Players.CharacterAutoLoads = true
 for _, plr in ipairs(Players:GetPlayers()) do
-	task.spawn(function()
-		plr:LoadCharacter()
-	end)
+	if RunService:IsStudio() or soloOwnerUserId == nil or plr.UserId == soloOwnerUserId then
+		task.spawn(function()
+			plr:LoadCharacter()
+		end)
+	end
 end
 
 print("[Desa Harmoni PKM] Server berhasil diinisialisasi! Selamat bertani di Desa Harmoni.")
