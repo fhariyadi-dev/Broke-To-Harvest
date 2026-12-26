@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CropConfig = require(ReplicatedStorage.Configs.CropConfig)
 local DiseaseConfig = require(ReplicatedStorage.Configs.DiseaseConfig)
 local ShopConfig = require(ReplicatedStorage.Configs.ShopConfig)
+local SoilConfig = require(ReplicatedStorage.Configs.SoilConfig)
 local CustomAssetService = require(script.Parent:WaitForChild("CustomAssetService"))
 local ToolVisualService = require(script.Parent:WaitForChild("ToolVisualService"))
 
@@ -31,6 +32,17 @@ type PlotState = {
 	PlantVisual: Model?,
 	Health: number,
 	DiseaseLabel: TextLabel?,
+	-- Tanah: tetap ada walau petak sudah kosong
+	Fertility: number, -- 10 sampai 100
+	LastCropId: string?,
+	Streak: number, -- berapa kali berturut-turut ditanami keluarga yang sama (0 = belum mengulang)
+	Rotated: boolean, -- tanaman sekarang beda keluarga dengan sebelumnya
+	-- Pencegahan
+	Symptom: string?, -- gejala awal; belum menjadi serangan penuh
+	SymptomTicks: number,
+	SickTicks: number,
+	Cleaned: boolean,
+	Inspected: boolean,
 }
 
 local plotsById: { [string]: PlotState } = {}
@@ -45,6 +57,40 @@ local remotesRef: Folder? = nil
 local COLOR_SOIL_DRY = Color3.fromRGB(148, 118, 86)
 local COLOR_SOIL_TILLED = Color3.fromRGB(122, 90, 58)
 local COLOR_SOIL_WET = Color3.fromRGB(82, 58, 38)
+
+local SYMPTOM_TICKS = 8 -- 8 x 2 detik: waktu untuk menangani gejala sebelum menjadi serangan penuh
+local SPREAD_AFTER_TICKS = 5 -- tanaman sakit baru menular setelah 10 detik dibiarkan
+local SPREAD_CHANCE = 0.02
+local SPREAD_RADIUS = 19
+local INSPECT_DISTANCE = 30
+
+-- Tanah subur berwarna lebih gelap, tanah miskin hara lebih pucat
+local function soilColor(plot: PlotState): Color3
+	local base = if plot.State == "Kosong" then COLOR_SOIL_DRY elseif plot.Watered then COLOR_SOIL_WET else COLOR_SOIL_TILLED
+	local f = 1.22 - 0.0032 * plot.Fertility
+	return Color3.new(math.min(1, base.R * f), math.min(1, base.G * f), math.min(1, base.B * f))
+end
+
+local function clearCrop(plot: PlotState)
+	plot.State = "Kosong"
+	plot.CropId = nil
+	plot.Watered = false
+	plot.Fertilized = false
+	plot.Progress = 0
+	plot.VisualStage = 0
+	plot.DiseaseId = nil
+	plot.Health = 100
+	plot.Rotated = false
+	plot.Symptom = nil
+	plot.SymptomTicks = 0
+	plot.SickTicks = 0
+	plot.Cleaned = false
+	plot.Inspected = false
+end
+
+local function changeFertility(plot: PlotState, delta: number)
+	plot.Fertility = math.clamp(plot.Fertility + delta, SoilConfig.MIN, SoilConfig.MAX)
+end
 
 local function getSelection(player: Player)
 	local sel = playerSelection[player.UserId]
@@ -165,6 +211,10 @@ local function renderPlantVisual(plot: PlotState)
 		leafColor = diseaseCfg.TintColor
 		leafDark = Color3.new(leafColor.R * 0.78, leafColor.G * 0.78, leafColor.B * 0.78)
 		leafLight = leafColor
+	elseif plot.Symptom and DiseaseConfig.Diseases[plot.Symptom] then
+		-- Gejala awal: baru ujung-ujung daun yang berubah warna, jadi perlu diperhatikan
+		local tint = DiseaseConfig.Diseases[plot.Symptom].TintColor
+		leafLight = Color3.new(leafLight.R * 0.3 + tint.R * 0.7, leafLight.G * 0.3 + tint.G * 0.7, leafLight.B * 0.3 + tint.B * 0.7)
 	end
 
 	local stage = plot.VisualStage
@@ -461,12 +511,40 @@ local function renderPlantVisual(plot: PlotState)
 		lbl.BackgroundColor3 = Color3.fromRGB(178, 48, 42)
 		lbl.BackgroundTransparency = 0.1
 		lbl.TextColor3 = Color3.fromRGB(255, 248, 240)
-		lbl.Font = Enum.Font.GothamBold
+		lbl.Font = Enum.Font.BuilderSansBold
 		lbl.TextScaled = true
-		lbl.Text = "⚠️ " .. diseaseCfg.DisplayName
+		lbl.Text = diseaseCfg.DisplayName
 		lbl.Parent = bb
 		plot.DiseaseLabel = lbl
 
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0, 8)
+		corner.Parent = lbl
+	elseif plot.Symptom then
+		local anchor = Instance.new("Part")
+		anchor.Name = "SymptomAnchor"
+		anchor.Anchored = true
+		anchor.CanCollide = false
+		anchor.CanQuery = false
+		anchor.Transparency = 1
+		anchor.Size = Vector3.new(1, 1, 1)
+		anchor.Position = basePos + Vector3.new(0, 3.4, 0)
+		anchor.Parent = vis
+
+		local bb = Instance.new("BillboardGui")
+		bb.Size = UDim2.fromOffset(150, 30)
+		bb.StudsOffset = Vector3.new(0, 1.2, 0)
+		bb.MaxDistance = 42
+		bb.Parent = anchor
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.fromScale(1, 1)
+		lbl.BackgroundColor3 = Color3.fromRGB(196, 142, 52)
+		lbl.BackgroundTransparency = 0.12
+		lbl.TextColor3 = Color3.fromRGB(255, 250, 236)
+		lbl.Font = Enum.Font.BuilderSansBold
+		lbl.TextScaled = true
+		lbl.Text = "Daunnya berubah..."
+		lbl.Parent = bb
 		local corner = Instance.new("UICorner")
 		corner.CornerRadius = UDim.new(0, 8)
 		corner.Parent = lbl
@@ -495,21 +573,21 @@ end
 
 local function updatePlotPrompt(plot: PlotState)
 	if plot.State == "Kosong" then
-		plot.Soil.Color = COLOR_SOIL_DRY
-		plot.Prompt.ObjectText = "Petak Kosong"
+		plot.Soil.Color = soilColor(plot)
+		plot.Prompt.ObjectText = "Petak Kosong • Kesuburan " .. tostring(math.floor(plot.Fertility)) .. "%"
 		plot.Prompt.ActionText = "Cangkul Tanah (Alat #2)"
 	elseif plot.State == "Dicangkul" then
-		plot.Soil.Color = if plot.Watered then COLOR_SOIL_WET else COLOR_SOIL_TILLED
-		plot.Prompt.ObjectText = "Tanah Gembur"
+		plot.Soil.Color = soilColor(plot)
+		plot.Prompt.ObjectText = "Tanah Gembur • Kesuburan " .. tostring(math.floor(plot.Fertility)) .. "%"
 		plot.Prompt.ActionText = "Tanam Bibit (Alat #3)"
 	elseif plot.State == "Terserang" and plot.DiseaseId then
 		local d = DiseaseConfig.Diseases[plot.DiseaseId]
-		plot.Prompt.ObjectText = "⚠️ " .. (if d then d.DisplayName else "Sakit")
+		plot.Prompt.ObjectText = (if d then d.DisplayName else "Sakit")
 		plot.Prompt.ActionText = "Periksa & Obati Tanaman (Kesehatan " .. tostring(math.floor(plot.Health)) .. "%)"
 	elseif plot.State == "Tumbuh" and plot.CropId then
 		local crop = CropConfig.Crops[plot.CropId]
 		local pct = math.floor(plot.Progress * 100)
-		plot.Soil.Color = if plot.Watered then COLOR_SOIL_WET else COLOR_SOIL_TILLED
+		plot.Soil.Color = soilColor(plot)
 		plot.Prompt.ObjectText = (if crop then crop.DisplayName else plot.CropId) .. " (" .. tostring(pct) .. "%)"
 		if not plot.Watered then
 			plot.Prompt.ActionText = "Siram Tanaman (Alat #1)"
@@ -520,7 +598,7 @@ local function updatePlotPrompt(plot: PlotState)
 		end
 	elseif plot.State == "SiapPanen" and plot.CropId then
 		local crop = CropConfig.Crops[plot.CropId]
-		plot.Prompt.ObjectText = "✨ " .. (if crop then crop.DisplayName else plot.CropId) .. " Siap Panen!"
+		plot.Prompt.ObjectText = (if crop then crop.DisplayName else plot.CropId) .. " Siap Panen!"
 		plot.Prompt.ActionText = "Panen Hasil Kebun"
 	end
 end
@@ -571,7 +649,7 @@ local function refreshDiseaseLabel(plot: PlotState)
 	if plot.DiseaseLabel and plot.DiseaseId then
 		local d = DiseaseConfig.Diseases[plot.DiseaseId]
 		if d then
-			plot.DiseaseLabel.Text = "⚠️ " .. d.DisplayName .. " (" .. tostring(math.floor(plot.Health)) .. "%)"
+			plot.DiseaseLabel.Text = d.DisplayName .. " (" .. tostring(math.floor(plot.Health)) .. "%)"
 		end
 	end
 end
@@ -579,21 +657,87 @@ end
 local function killPlot(plot: PlotState, reason: string)
 	local ownerId = plot.OwnerUserId
 	clearPlantVisual(plot)
-	plot.State = "Kosong"
-	plot.CropId = nil
-	plot.Watered = false
-	plot.Fertilized = false
-	plot.Progress = 0
-	plot.VisualStage = 0
-	plot.DiseaseId = nil
-	plot.Health = 100
+	clearCrop(plot)
+	changeFertility(plot, -6)
 	updatePlotPrompt(plot)
 	ToolVisualService.FX(plot.Soil.Position, "Fail", "Tanaman mati")
 	if ownerId then
 		local owner = Players:GetPlayerByUserId(ownerId)
 		if owner then
-			DataServiceRef.Notify(owner, "💀 Tanaman Mati", reason, "Danger")
+			DataServiceRef.Notify(owner, "Tanaman Mati", reason, "Danger")
 		end
+	end
+end
+
+-- Gejala awal berubah menjadi serangan penuh (butuh obat dari toko)
+local function becomeSick(plot: PlotState, diseaseId: string, notify: boolean)
+	plot.Symptom = nil
+	plot.SymptomTicks = 0
+	plot.SickTicks = 0
+	plot.DiseaseId = diseaseId
+	plot.State = "Terserang"
+	plot.Health = 100
+	renderPlantVisual(plot)
+	updatePlotPrompt(plot)
+	local owner = if plot.OwnerUserId then Players:GetPlayerByUserId(plot.OwnerUserId) else nil
+	local dCfg = DiseaseConfig.Diseases[diseaseId]
+	if owner and dCfg then
+		if DataServiceRef.RecordJournalDisease then
+			DataServiceRef.RecordJournalDisease(owner, diseaseId, false)
+			DataServiceRef.Sync(owner)
+		end
+		if notify then
+			DataServiceRef.Notify(owner, "Tantangan: " .. dCfg.DisplayName, dCfg.AlertMessage, "Danger")
+		end
+	end
+end
+
+local function startSymptom(plot: PlotState, diseaseId: string)
+	plot.Symptom = diseaseId
+	plot.SymptomTicks = 0
+	plot.Inspected = false
+	renderPlantVisual(plot)
+	updatePlotPrompt(plot)
+end
+
+-- Tanaman sakit yang dibiarkan menulari satu tetangga yang rentan
+local function trySpread(plot: PlotState, weatherFactor: number)
+	local diseaseId = plot.DiseaseId
+	if not diseaseId or plot.SickTicks < SPREAD_AFTER_TICKS or math.random() >= SPREAD_CHANCE * weatherFactor then
+		return
+	end
+	local targets: { PlotState } = {}
+	for _, other in pairs(plotsById) do
+		if
+			other ~= plot
+			and other.AreaId == plot.AreaId
+			and other.State == "Tumbuh"
+			and other.CropId
+			and not other.Symptom
+			and other.Progress > 0.1
+			and other.Progress < 0.85
+			and (other.Soil.Position - plot.Soil.Position).Magnitude <= SPREAD_RADIUS
+		then
+			local crop = CropConfig.Crops[other.CropId]
+			if crop and table.find(crop.PossibleDiseases, diseaseId) and (not other.Cleaned or math.random() < 0.5) then
+				table.insert(targets, other)
+			end
+		end
+	end
+	if #targets == 0 then
+		return
+	end
+	local victim = targets[math.random(1, #targets)]
+	startSymptom(victim, diseaseId)
+	local owner = if victim.OwnerUserId then Players:GetPlayerByUserId(victim.OwnerUserId) else nil
+	local dCfg = DiseaseConfig.Diseases[diseaseId]
+	if owner and dCfg then
+		DataServiceRef.Notify(
+			owner,
+			"Penyakit Mulai Menular",
+			dCfg.DisplayName .. " menyebar ke petak sebelah! Obati atau cabut tanaman yang sakit, lalu periksa tetangganya.",
+			"Danger"
+		)
 	end
 end
 
@@ -686,6 +830,7 @@ local function applyCure(player: Player, plotId: any, cureId: any)
 	if cureId == disease.CureItemId then
 		local curedDiseaseId = plot.DiseaseId
 		plot.DiseaseId = nil
+		plot.SickTicks = 0
 		plot.State = "Tumbuh"
 		plot.Health = 100
 		renderPlantVisual(plot)
@@ -695,10 +840,10 @@ local function applyCure(player: Player, plotId: any, cureId: any)
 		end
 		DataServiceRef.AddXP(player, 35)
 		DataServiceRef.Sync(player)
-		ToolVisualService.FX(plot.Soil.Position, "Cure", "✨ Sembuh! +35 XP")
+		ToolVisualService.FX(plot.Soil.Position, "Cure", "Sembuh! +35 XP")
 		DataServiceRef.Notify(
 			player,
-			"Tanaman Sembuh! 🌿",
+			"Tanaman Sembuh!",
 			"Diagnosa tepat! " .. disease.DisplayName .. " berhasil diatasi dengan " .. disease.CureItemName .. ". " .. disease.EducationNote,
 			"Success"
 		)
@@ -711,7 +856,7 @@ local function applyCure(player: Player, plotId: any, cureId: any)
 		ToolVisualService.FX(plot.Soil.Position, "Fail", "Salah obat! -20%")
 		DataServiceRef.Notify(
 			player,
-			"Obat Kurang Tepat ❌",
+			"Obat Kurang Tepat",
 			cureCfg.DisplayName .. " ditujukan untuk " .. describeCureTarget(cureId) .. ", sedangkan tanamanmu terserang " .. disease.DisplayName .. " (" .. disease.Category .. "). Gunakan " .. disease.CureItemName .. ". Kesehatan tanaman -20%.",
 			"Education"
 		)
@@ -741,7 +886,7 @@ local function handlePlotInteraction(player: Player, plot: PlotState)
 		end
 		plot.State = "Dicangkul"
 		ToolVisualService.Swing(player, "Till")
-		ToolVisualService.FX(plot.Soil.Position, "Till", "⛏️ Tanah Gembur!")
+		ToolVisualService.FX(plot.Soil.Position, "Till", "Tanah Gembur!")
 		plot.OwnerUserId = player.UserId
 		local weatherCfg = WeatherServiceRef.GetWeatherConfig()
 		plot.Watered = weatherCfg and weatherCfg.AutoWater or false
@@ -776,6 +921,21 @@ local function handlePlotInteraction(player: Player, plot: PlotState)
 		plot.VisualStage = 1
 		plot.Fertilized = false
 		plot.DiseaseId = nil
+		plot.Symptom = nil
+		plot.Cleaned = false
+		plot.Inspected = false
+
+		-- Rotasi: bandingkan KELUARGA tanaman dengan yang ditanam sebelumnya di petak ini
+		local previousFamily = SoilConfig.FamilyOf(plot.LastCropId)
+		local family = SoilConfig.FamilyOf(seedId)
+		if previousFamily and previousFamily == family then
+			plot.Streak += 1
+			plot.Rotated = false
+		else
+			plot.Streak = 0
+			plot.Rotated = previousFamily ~= nil
+		end
+		plot.LastCropId = seedId
 
 		local weatherCfg = WeatherServiceRef.GetWeatherConfig()
 		if weatherCfg and weatherCfg.AutoWater then
@@ -793,7 +953,7 @@ local function handlePlotInteraction(player: Player, plot: PlotState)
 		ToolVisualService.Swing(player, "Plant")
 		if QuestCallback then
 			QuestCallback(player, "CropsPlanted", 1)
-			ToolVisualService.FX(plot.Soil.Position, "Plant", "🌱 " .. crop.DisplayName .. " • +18 XP")
+			ToolVisualService.FX(plot.Soil.Position, "Plant", crop.DisplayName .. " • +18 XP")
 		end
 
 		-- Info kecocokan cuaca musiman (nilai edukasi!)
@@ -811,6 +971,30 @@ local function handlePlotInteraction(player: Player, plot: PlotState)
 				"Bibit " .. crop.DisplayName .. " Ditanam",
 				"Tips Musiman: " .. crop.DisplayName .. " tumbuh paling optimal saat cuaca " .. crop.SeasonLabel .. ".",
 				"Education"
+			)
+		end
+
+		if plot.Streak > 0 then
+			DataServiceRef.Notify(
+				player,
+				"Petak Ini Butuh Rotasi",
+				"Keluarga " .. tostring(family) .. " ditanam " .. tostring(plot.Streak + 1) .. "x berturut-turut. Penyakit lebih mudah datang. Lain kali ganti keluarga tanaman.",
+				"Warning"
+			)
+		elseif plot.Rotated then
+			DataServiceRef.Notify(
+				player,
+				"Rotasi Tanaman Bagus!",
+				"Dari " .. tostring(previousFamily) .. " ke " .. tostring(family) .. ": siklus penyakit terputus, risikonya turun 30%.",
+				"Success"
+			)
+		end
+		if plot.Fertility < 60 then
+			DataServiceRef.Notify(
+				player,
+				"Tanah " .. SoilConfig.Label(plot.Fertility) .. " (" .. tostring(math.floor(plot.Fertility)) .. "%)",
+				"Tanaman akan tumbuh lebih lambat. Beri kompos agar kesuburannya naik +" .. tostring(SoilConfig.COMPOST_GAIN) .. "%.",
+				"Warning"
 			)
 		end
 		return
@@ -832,7 +1016,7 @@ local function handlePlotInteraction(player: Player, plot: PlotState)
 			plot.Watered = true
 			updatePlotPrompt(plot)
 			ToolVisualService.Swing(player, "Water")
-			ToolVisualService.FX(plot.Soil.Position, "Water", "💧 Disiram! +8 XP")
+			ToolVisualService.FX(plot.Soil.Position, "Water", "Disiram! +8 XP")
 
 			-- Bonus Penyiram Tembaga (Lv.2: +1 petak tetangga) & Penyiram Emas (Lv.3: +3 petak tetangga)!
 			local waterLv = getToolLevel(profile, "Penyiram")
@@ -869,13 +1053,13 @@ local function handlePlotInteraction(player: Player, plot: PlotState)
 				DataServiceRef.AddXP(player, 12)
 				DataServiceRef.Notify(
 					player,
-					"Siram Ganda (Lv." .. tostring(waterLv) .. ") 💧",
+					"Siram Ganda (Lv." .. tostring(waterLv) .. ")",
 					"Berhasil menyiram petak ini + " .. tostring(extraWatered) .. " petak tetangga sekaligus!",
 					"Success"
 				)
 			else
 				DataServiceRef.AddXP(player, 8)
-				DataServiceRef.Notify(player, "Tanaman Disiram 💧", "Tanah kini lembap dan tanaman mulai menyerap nutrisi.", "Info")
+				DataServiceRef.Notify(player, "Tanaman Disiram", "Tanah kini lembap dan tanaman mulai menyerap nutrisi.", "Info")
 			end
 			return
 		elseif not plot.Fertilized and (profile.Items.PupukOrganik or 0) > 0 then
@@ -884,11 +1068,12 @@ local function handlePlotInteraction(player: Player, plot: PlotState)
 			end
 			DataServiceRef.AddCount(profile.Items, "PupukOrganik", -1)
 			plot.Fertilized = true
+			changeFertility(plot, SoilConfig.COMPOST_GAIN)
 			updatePlotPrompt(plot)
 			DataServiceRef.Sync(player)
 			ToolVisualService.Swing(player, "Fertilize")
-			ToolVisualService.FX(plot.Soil.Position, "Fertilize", "🌿 Pupuk Organik (+35%)")
-			DataServiceRef.Notify(player, "Pupuk Organik Diberikan!", "Pertumbuhan tanaman meningkat +35% dan tanah semakin subur.", "Success")
+			ToolVisualService.FX(plot.Soil.Position, "Fertilize", "Pupuk Organik (+35%)")
+			DataServiceRef.Notify(player, "Pupuk Organik Diberikan!", "Pertumbuhan tanaman meningkat +35%. Kesuburan tanah kini " .. tostring(math.floor(plot.Fertility)) .. "%.", "Success")
 			return
 		else
 			DataServiceRef.Notify(player, "Sedang Tumbuh", "Tanaman sudah disiram! Tunggu hingga matang untuk dipanen.", "Info")
@@ -913,23 +1098,19 @@ local function handlePlotInteraction(player: Player, plot: PlotState)
 		if isPremium then
 			DataServiceRef.AddCount(profile.PremiumHarvests, cropId, 1)
 			ToolVisualService.Swing(player, "Harvest")
-			ToolVisualService.FX(plot.Soil.Position, "Harvest", "⭐ +1 " .. (if crop then crop.DisplayName else cropId) .. " Unggul • +45 XP")
+			ToolVisualService.FX(plot.Soil.Position, "Harvest", "+1 " .. (if crop then crop.DisplayName else cropId) .. " Unggul • +45 XP")
 		else
 			DataServiceRef.AddCount(profile.Harvests, cropId, 1)
 			ToolVisualService.Swing(player, "Harvest")
-			ToolVisualService.FX(plot.Soil.Position, "Harvest", "🧺 +1 " .. (if crop then crop.DisplayName else cropId) .. " • +32 XP")
+			ToolVisualService.FX(plot.Soil.Position, "Harvest", "+1 " .. (if crop then crop.DisplayName else cropId) .. " • +32 XP")
 		end
 
 		-- Reset petak ke kosong
 		clearPlantVisual(plot)
-		plot.State = "Kosong"
-		plot.CropId = nil
-		plot.Watered = false
-		plot.Fertilized = false
-		plot.Progress = 0
-		plot.VisualStage = 0
-		plot.DiseaseId = nil
-		plot.Health = 100
+		clearCrop(plot)
+		-- Hasil panen membawa pergi unsur hara dari tanah
+		changeFertility(plot, -(if SoilConfig.Crops[cropId] then SoilConfig.Crops[cropId].Use else 16))
+		local soilNote = " Kesuburan tanah kini " .. tostring(math.floor(plot.Fertility)) .. "%."
 		if DataServiceRef.RecordJournalCrop then
 			DataServiceRef.RecordJournalCrop(player, cropId, "Harvested")
 		end
@@ -940,15 +1121,15 @@ local function handlePlotInteraction(player: Player, plot: PlotState)
 		if isPremium then
 			DataServiceRef.Notify(
 				player,
-				"⭐ Panen Kualitas Unggul! (+25%)",
-				"Berkat Pupuk Organik & perawatan sehat, kamu memanen 1x " .. (if crop then crop.DisplayName else cropId) .. " Kualitas Unggul! Harga jual +25% di Pasar Desa.",
+				"Panen Kualitas Unggul! (+25%)",
+				"Berkat Pupuk Organik & perawatan sehat, kamu memanen 1x " .. (if crop then crop.DisplayName else cropId) .. " Unggul! Harga jual +25%." .. soilNote,
 				"Success"
 			)
 		else
 			DataServiceRef.Notify(
 				player,
-				"Panen Berhasil! 🧺",
-				"Kamu memanen 1x " .. (if crop then crop.DisplayName else cropId) .. "! Tips: beri Pupuk Organik untuk meraih Kualitas Unggul (+25% harga jual).",
+				"Panen Berhasil!",
+				"Kamu memanen 1x " .. (if crop then crop.DisplayName else cropId) .. "! Tips: beri Pupuk Organik untuk Kualitas Unggul (+25%)." .. soilNote,
 				"Success"
 			)
 		end
@@ -959,10 +1140,250 @@ local function handlePlotInteraction(player: Player, plot: PlotState)
 	end
 end
 
+-- === PERIKSA PETAK: kondisi tanah, saran rotasi, gejala awal, & tindakan pencegahan ===
+-- Penanganan gejala awal. Ulat dan bercak ringan bisa ditangani tanpa obat; layu bakteri tidak,
+-- karena bakterinya sudah ada di dalam batang.
+local EARLY_ACTIONS: { [string]: { Label: string, Desc: string, Done: string, Item: string? } } = {
+	UlatBuah = {
+		Label = "Ambil Ulatnya",
+		Desc = "Ulatnya masih sedikit, cukup diambil dengan tangan. Tidak butuh obat.",
+		Done = "Ulat diambil sebelum sempat berkembang biak. Rajin memeriksa daun menghemat pestisida!",
+	},
+	JamurDaun = {
+		Label = "Pangkas Daun Bercak",
+		Desc = "Buang daun yang berbercak supaya jamurnya tidak menyebar. Tidak butuh obat.",
+		Done = "Daun berbercak dibuang jauh dari kebun, jadi sporanya tidak menyebar ke tanaman lain.",
+	},
+	LayuBakteri = {
+		Label = "Kocor Bakterisida Hayati",
+		Desc = "Butuh 1 Bakterisida Hayati. Hanya mempan selagi gejalanya masih awal.",
+		Done = "Bakteri baik menekan bakteri layu selagi masih awal. Kalau sudah parah, di lapangan tanaman biasanya harus dicabut.",
+		Item = "Bakterisida",
+	},
+}
+
+local function suggestRotation(cropId: string): string
+	local family = SoilConfig.FamilyOf(cropId)
+	local names: { string } = {}
+	for _, id in ipairs(CropConfig.Order) do
+		if SoilConfig.FamilyOf(id) ~= family then
+			table.insert(names, CropConfig.Crops[id].DisplayName)
+		end
+	end
+	return table.concat(names, ", ")
+end
+
+local function canReachPlot(player: Player, plot: PlotState): boolean
+	local char = player.Character
+	local hrp = if char then char:FindFirstChild("HumanoidRootPart") else nil
+	return hrp ~= nil and hrp:IsA("BasePart") and (hrp.Position - plot.Soil.Position).Magnitude <= INSPECT_DISTANCE
+end
+
+function FarmService.Inspect(player: Player, plotId: string)
+	local plot = plotsById[plotId]
+	local remote = if remotesRef then remotesRef:FindFirstChild("OpenPlotInspect") else nil
+	if not plot or not remote or not remote:IsA("RemoteEvent") or not canReachPlot(player, plot) then
+		return
+	end
+	local profile = DataServiceRef.Get(player)
+	if not profile.UnlockedAreas[plot.AreaId] then
+		return
+	end
+
+	local crop = if plot.CropId then CropConfig.Crops[plot.CropId] else nil
+	local compost = profile.Items.PupukOrganik or 0
+	local actions: { any } = {}
+	local leafTitle, leafText, leafKind = "Belum ada tanaman", "Tidak ada daun yang bisa diperiksa di petak ini.", "Netral"
+
+	if plot.State == "Tumbuh" and plot.Symptom then
+		local d: any = DiseaseConfig.Diseases[plot.Symptom]
+		local early = EARLY_ACTIONS[plot.Symptom]
+		leafTitle = "Gejala awal: " .. d.DisplayName
+		leafText = d.Symptom .. " Tangani sekarang sebelum menjadi serangan penuh!"
+		leafKind = "Bahaya"
+		local stock = if early.Item then (profile.Items[early.Item] or 0) else 1
+		table.insert(actions, {
+			Id = "TreatEarly",
+			Label = early.Label,
+			Desc = early.Desc .. (if early.Item then " (Stok: " .. tostring(stock) .. ")" else ""),
+			Enabled = stock > 0,
+		})
+	elseif plot.State == "Terserang" and plot.DiseaseId then
+		local d: any = DiseaseConfig.Diseases[plot.DiseaseId]
+		leafTitle = d.DisplayName .. " (kesehatan " .. tostring(math.floor(plot.Health)) .. "%)"
+		leafText = d.Symptom .. " Bila dibiarkan bisa menular ke petak sebelah."
+		leafKind = "Bahaya"
+		table.insert(actions, { Id = "Diagnose", Label = "Pilih Obat", Desc = "Buka diagnosa dan pilih obat yang tepat.", Enabled = true })
+	elseif plot.State == "Tumbuh" then
+		leafTitle = "Daun sehat"
+		leafText = if plot.Cleaned
+			then "Gulma dan daun tua sudah dibersihkan. Risiko penyakit tinggal setengahnya."
+			else "Tidak ada lubang atau bercak. Bersihkan gulma dan daun tua supaya tetap sehat."
+		leafKind = "Sehat"
+		if not plot.Cleaned then
+			table.insert(actions, { Id = "Clean", Label = "Bersihkan Gulma", Desc = "Memotong risiko penyakit menjadi setengah untuk tanaman ini.", Enabled = true })
+		end
+	elseif plot.State == "SiapPanen" then
+		leafTitle, leafText, leafKind = "Siap dipanen", "Tanaman sudah matang dan sehat.", "Sehat"
+	end
+
+	if plot.State ~= "SiapPanen" and plot.State ~= "Terserang" and plot.Fertility < SoilConfig.MAX and not plot.Fertilized then
+		table.insert(actions, {
+			Id = "Compost",
+			Label = "Beri Kompos",
+			Desc = "Kesuburan +" .. tostring(SoilConfig.COMPOST_GAIN) .. "%" .. (if plot.State == "Tumbuh" then " dan tumbuh +35%" else "") .. ". (Stok: " .. tostring(compost) .. ")",
+			Enabled = compost > 0,
+		})
+	end
+	if plot.State == "Tumbuh" or plot.State == "Terserang" then
+		table.insert(actions, {
+			Id = "Uproot",
+			Label = "Cabut Tanaman",
+			Desc = if plot.State == "Terserang" then "Memutus penularan. Bibitnya hilang, tapi petak lain selamat." else "Kosongkan petak. Bibitnya tidak kembali.",
+			Enabled = true,
+			Confirm = true,
+		})
+	end
+
+	local rotation = "Belum ada riwayat tanam. Bebas menanam apa saja."
+	if plot.LastCropId then
+		local lastCrop = CropConfig.Crops[plot.LastCropId]
+		rotation = (if crop then "Sedang ditanami: " else "Terakhir ditanami: ") .. lastCrop.DisplayName .. " (keluarga " .. tostring(SoilConfig.FamilyOf(plot.LastCropId)) .. ")"
+			.. (if plot.Streak > 0 then ", sudah " .. tostring(plot.Streak + 1) .. "x berturut-turut" else "")
+			.. ".\nSaran berikutnya: " .. suggestRotation(plot.LastCropId) .. "."
+	end
+
+	-- Kebiasaan memeriksa daun dihargai sekali untuk setiap keadaan tanaman
+	if plot.State == "Tumbuh" and not plot.Inspected then
+		plot.Inspected = true
+		profile.Stats.LeafChecks = (profile.Stats.LeafChecks or 0) + 1
+		DataServiceRef.AddXP(player, 5)
+	end
+
+	remote:FireClient(player, {
+		PlotId = plot.PlotId,
+		CropName = if crop then crop.DisplayName else nil,
+		Progress = math.floor(plot.Progress * 100),
+		Fertility = math.floor(plot.Fertility),
+		FertilityLabel = SoilConfig.Label(plot.Fertility),
+		Rotation = rotation,
+		LeafTitle = leafTitle,
+		LeafText = leafText,
+		LeafKind = leafKind,
+		Actions = actions,
+	})
+end
+
+function FarmService.PlotAction(player: Player, plotId: string, action: string)
+	local plot = plotsById[plotId]
+	if not plot then
+		return
+	end
+	local profile = DataServiceRef.Get(player)
+	if not profile.UnlockedAreas[plot.AreaId] then
+		return
+	end
+	if not canReachPlot(player, plot) then
+		DataServiceRef.Notify(player, "Terlalu Jauh", "Dekati petaknya terlebih dahulu.", "Warning")
+		return
+	end
+
+	if action == "Diagnose" then
+		if plot.State == "Terserang" then
+			openDiagnosis(player, plot)
+		end
+	elseif action == "Compost" then
+		if plot.State == "SiapPanen" or plot.State == "Terserang" or plot.Fertilized or plot.Fertility >= SoilConfig.MAX then
+			return
+		end
+		if (profile.Items.PupukOrganik or 0) <= 0 then
+			DataServiceRef.Notify(player, "Kompos Habis", "Ambil gratis di kandang ternak atau beli di Toko Peralatan.", "Warning")
+			return
+		end
+		if not EnergyServiceRef.Consume(player, 3) then
+			return
+		end
+		DataServiceRef.AddCount(profile.Items, "PupukOrganik", -1)
+		plot.OwnerUserId = player.UserId
+		if plot.State == "Tumbuh" then
+			plot.Fertilized = true
+		end
+		changeFertility(plot, SoilConfig.COMPOST_GAIN)
+		updatePlotPrompt(plot)
+		DataServiceRef.Sync(player)
+		ToolVisualService.Swing(player, "Fertilize")
+		ToolVisualService.FX(plot.Soil.Position, "Fertilize", "Kesuburan " .. tostring(math.floor(plot.Fertility)) .. "%")
+	elseif action == "Clean" then
+		if plot.State ~= "Tumbuh" or plot.Cleaned or plot.Symptom or not EnergyServiceRef.Consume(player, 2) then
+			return
+		end
+		plot.Cleaned = true
+		DataServiceRef.AddXP(player, 8)
+		ToolVisualService.Swing(player, "Harvest")
+		ToolVisualService.FX(plot.Soil.Position, "Cure", "Bersih! +8 XP")
+	elseif action == "TreatEarly" then
+		local symptom = plot.Symptom
+		local early = if symptom then EARLY_ACTIONS[symptom] else nil
+		if plot.State ~= "Tumbuh" or not symptom or not early then
+			DataServiceRef.Notify(player, "Keadaan Sudah Berubah", "Periksa lagi petaknya. Gejala tadi sudah berkembang.", "Warning")
+			return
+		end
+		if early.Item and (profile.Items[early.Item] or 0) <= 0 then
+			DataServiceRef.Notify(player, "Bakterisida Habis", "Beli di Toko Pestisida, atau cabut tanamannya supaya tidak menular.", "Warning")
+			return
+		end
+		if not EnergyServiceRef.Consume(player, 3) then
+			return
+		end
+		if early.Item then
+			DataServiceRef.AddCount(profile.Items, early.Item, -1)
+		end
+		plot.Symptom = nil
+		plot.SymptomTicks = 0
+		renderPlantVisual(plot)
+		updatePlotPrompt(plot)
+		profile.Stats.DiseasesPrevented = (profile.Stats.DiseasesPrevented or 0) + 1
+		DataServiceRef.RecordJournalDisease(player, symptom, true)
+		DataServiceRef.AddXP(player, 25)
+		ToolVisualService.Swing(player, "Cure")
+		ToolVisualService.FX(plot.Soil.Position, "Cure", "Tercegah! +25 XP")
+		DataServiceRef.Notify(player, "Ketahuan Sejak Awal!", early.Done, "Success")
+		if QuestCallback then
+			QuestCallback(player, "DiseasesCured", 1)
+		end
+	elseif action == "Uproot" then
+		if (plot.State ~= "Tumbuh" and plot.State ~= "Terserang") or not EnergyServiceRef.Consume(player, 3) then
+			return
+		end
+		local wasSick = plot.State == "Terserang" or plot.Symptom ~= nil
+		clearPlantVisual(plot)
+		clearCrop(plot)
+		updatePlotPrompt(plot)
+		DataServiceRef.Sync(player)
+		ToolVisualService.Swing(player, "Till")
+		ToolVisualService.FX(plot.Soil.Position, "Till", "Tanaman dicabut")
+		if wasSick then
+			DataServiceRef.AddXP(player, 10)
+			DataServiceRef.Notify(
+				player,
+				"Sumber Penyakit Disingkirkan",
+				"Buang atau kubur tanaman sakit jauh dari kebun, jangan dijadikan kompos. Lalu tanam keluarga lain di petak ini.",
+				"Education"
+			)
+		end
+	end
+end
+
 -- Dipanggil saat pemain tidur: tanaman yang sudah disiram tumbuh semalam, tanah mengering lagi
 function FarmService.AdvanceDay(): number
 	local grown = 0
 	for _, plot in pairs(plotsById) do
+		if plot.State == "Kosong" and plot.Fertility < SoilConfig.FALLOW_CAP then
+			plot.Fertility = math.min(SoilConfig.FALLOW_CAP, plot.Fertility + SoilConfig.FALLOW_PER_DAY)
+		end
+		if plot.State == "Tumbuh" and plot.Symptom then
+			becomeSick(plot, plot.Symptom, true) -- gejala yang ditinggal tidur menjadi serangan penuh
+		end
 		if plot.State == "Tumbuh" and plot.CropId and plot.Watered then
 			plot.Progress = math.min(1, plot.Progress + 0.3)
 			grown += 1
@@ -998,15 +1419,11 @@ local restoredFor: { [number]: boolean } = {}
 
 local function resetPlot(plot: PlotState)
 	clearPlantVisual(plot)
-	plot.State = "Kosong"
-	plot.CropId = nil
+	clearCrop(plot)
 	plot.OwnerUserId = nil
-	plot.Watered = false
-	plot.Fertilized = false
-	plot.Progress = 0
-	plot.VisualStage = 0
-	plot.DiseaseId = nil
-	plot.Health = 100
+	plot.Fertility = SoilConfig.START
+	plot.LastCropId = nil
+	plot.Streak = 0
 	updatePlotPrompt(plot)
 end
 
@@ -1017,7 +1434,8 @@ function FarmService.SnapshotPlots(player: Player): { [string]: any }?
 	end
 	local snapshot: { [string]: any } = {}
 	for plotId, plot in pairs(plotsById) do
-		if plot.OwnerUserId == player.UserId and plot.State ~= "Kosong" then
+		local soilUsed = plot.LastCropId ~= nil or plot.Fertility ~= SoilConfig.START
+		if plot.OwnerUserId == player.UserId and (plot.State ~= "Kosong" or soilUsed) then
 			snapshot[plotId] = {
 				State = plot.State,
 				CropId = plot.CropId,
@@ -1026,19 +1444,36 @@ function FarmService.SnapshotPlots(player: Player): { [string]: any }?
 				Progress = plot.Progress,
 				Health = plot.Health,
 				DiseaseId = plot.DiseaseId,
+				Fertility = plot.Fertility,
+				LastCropId = plot.LastCropId,
+				Streak = plot.Streak,
+				Rotated = plot.Rotated,
+				Symptom = plot.Symptom,
+				Cleaned = plot.Cleaned,
 			}
 		end
 	end
 	return snapshot
 end
 
-function FarmService.RestorePlots(player: Player, saved: any): number
+-- Pertumbuhan selama pemain tidak bermain. Jauh lebih lambat daripada saat dimainkan, hanya untuk tanaman
+-- yang sudah disiram, dan tidak pernah memunculkan penyakit baru.
+local OFFLINE_MIN_SECONDS = 60
+local OFFLINE_SLOWDOWN = 60 -- tomat (40 detik saat bermain) butuh 40 menit saat ditinggal
+local OFFLINE_MAX_PROGRESS = 0.6 -- paling banyak 60% per kali ditinggal
+local OFFLINE_DRY_SECONDS = 2 * 3600 -- setelah 2 jam tanah kering dan perlu disiram lagi
+
+export type OfflineReport = { Grown: number, Ready: number, Dry: number }
+
+function FarmService.RestorePlots(player: Player, saved: any, offlineSeconds: number?): (number, OfflineReport)
+	local away = math.max(0, offlineSeconds or 0)
+	local report: OfflineReport = { Grown = 0, Ready = 0, Dry = 0 }
 	if restoredFor[player.UserId] then
-		return 0
+		return 0, report
 	end
 	restoredFor[player.UserId] = true
 	if type(saved) ~= "table" then
-		return 0
+		return 0, report
 	end
 
 	local profile = DataServiceRef.Get(player)
@@ -1048,12 +1483,17 @@ function FarmService.RestorePlots(player: Player, saved: any): number
 		if not plot or type(data) ~= "table" or plot.State ~= "Kosong" or not profile.UnlockedAreas[plot.AreaId] then
 			continue
 		end
+		-- Kondisi tanah dipulihkan lebih dulu, termasuk untuk petak yang sedang kosong
+		plot.OwnerUserId = player.UserId
+		plot.Fertility = math.clamp(tonumber(data.Fertility) or SoilConfig.START, SoilConfig.MIN, SoilConfig.MAX)
+		plot.LastCropId = if type(data.LastCropId) == "string" and CropConfig.Crops[data.LastCropId] then data.LastCropId else nil
+		plot.Streak = math.clamp(math.floor(tonumber(data.Streak) or 0), 0, 99)
+		updatePlotPrompt(plot)
 		local hasCrop = type(data.CropId) == "string" and CropConfig.Crops[data.CropId] ~= nil
 		if data.State ~= "Dicangkul" and not hasCrop then
 			continue -- tanaman sudah tidak ada di CropConfig
 		end
 
-		plot.OwnerUserId = player.UserId
 		plot.Watered = data.Watered == true
 		if data.State == "Dicangkul" then
 			plot.State = "Dicangkul"
@@ -1061,6 +1501,25 @@ function FarmService.RestorePlots(player: Player, saved: any): number
 			local progress = math.clamp(tonumber(data.Progress) or 0.05, 0.05, 1)
 			plot.CropId = data.CropId
 			plot.Fertilized = data.Fertilized == true
+			plot.Rotated = data.Rotated == true
+			plot.Cleaned = data.Cleaned == true
+			plot.LastCropId = plot.LastCropId or data.CropId -- simpanan lama belum mencatat riwayat tanam
+			local symptom = if data.State == "Tumbuh" and type(data.Symptom) == "string" and DiseaseConfig.Diseases[data.Symptom] then data.Symptom else nil
+			if away >= OFFLINE_MIN_SECONDS and data.State == "Tumbuh" and plot.Watered and not symptom and progress < 1 then
+				local speed = math.max(0.4, 1 + SoilConfig.GrowthBonus(plot.Fertility) + (if plot.Fertilized then 0.35 else 0))
+				local gain = away / (CropConfig.Crops[data.CropId].GrowTimeSeconds * OFFLINE_SLOWDOWN) * speed
+				progress = math.min(1, progress + math.min(OFFLINE_MAX_PROGRESS, gain))
+				if progress >= 1 then
+					report.Ready += 1
+				else
+					report.Grown += 1
+					if away >= OFFLINE_DRY_SECONDS then
+						plot.Watered = false
+						report.Dry += 1
+					end
+				end
+			end
+			plot.Symptom = if progress < 1 then symptom else nil
 			plot.Progress = progress
 			plot.Health = math.clamp(tonumber(data.Health) or 100, 1, 100)
 			if data.State == "Terserang" and type(data.DiseaseId) == "string" and DiseaseConfig.Diseases[data.DiseaseId] then
@@ -1078,7 +1537,7 @@ function FarmService.RestorePlots(player: Player, saved: any): number
 		updatePlotPrompt(plot)
 		restored += 1
 	end
-	return restored
+	return restored, report
 end
 
 -- Kosongkan petak milik pemain yang keluar agar tidak tertinggal untuk pemilik server berikutnya
@@ -1112,6 +1571,15 @@ function FarmService.Init(
 		end)
 	end
 
+	local plotActionRemote = remotes:FindFirstChild("PlotAction")
+	if plotActionRemote and plotActionRemote:IsA("RemoteEvent") then
+		plotActionRemote.OnServerEvent:Connect(function(player, plotId, action)
+			if type(plotId) == "string" and type(action) == "string" then
+				FarmService.PlotAction(player, plotId, action)
+			end
+		end)
+	end
+
 	for _, model in ipairs(plotModels) do
 		local plotId = model:GetAttribute("PlotId") :: string
 		local areaId = model:GetAttribute("AreaId") :: string
@@ -1135,6 +1603,15 @@ function FarmService.Init(
 			PlantVisual = nil,
 			Health = 100,
 			DiseaseLabel = nil,
+			Fertility = SoilConfig.START,
+			LastCropId = nil,
+			Streak = 0,
+			Rotated = false,
+			Symptom = nil,
+			SymptomTicks = 0,
+			SickTicks = 0,
+			Cleaned = false,
+			Inspected = false,
 		}
 		plotsById[plotId] = plotState
 		updatePlotPrompt(plotState)
@@ -1142,6 +1619,12 @@ function FarmService.Init(
 		prompt.Triggered:Connect(function(player)
 			handlePlotInteraction(player, plotState)
 		end)
+		local inspectPrompt = soil:FindFirstChild("InspectPrompt")
+		if inspectPrompt and inspectPrompt:IsA("ProximityPrompt") then
+			inspectPrompt.Triggered:Connect(function(player)
+				FarmService.Inspect(player, plotId)
+			end)
+		end
 	end
 
 	-- Sinkronkan pilihan tool & bibit aktif dari client hotbar
@@ -1182,7 +1665,16 @@ function FarmService.Init(
 			local weatherCfg = WeatherServiceRef.GetWeatherConfig()
 
 			for _, plot in pairs(plotsById) do
+				if plot.State == "Tumbuh" and plot.Symptom then
+					plot.SymptomTicks += 1
+					if plot.SymptomTicks >= SYMPTOM_TICKS then
+						becomeSick(plot, plot.Symptom, true)
+						continue
+					end
+				end
 				if plot.State == "Terserang" then
+					plot.SickTicks += 1
+					trySpread(plot, if weatherCfg then weatherCfg.DiseaseMultiplier else 1)
 					plot.Health = plot.Health - 1.5
 					if plot.Health <= 0 then
 						killPlot(plot, "Tanaman mati karena hama/penyakit tidak segera diobati. Segera tangani lebih cepat lain kali!")
@@ -1209,6 +1701,7 @@ function FarmService.Init(
 							if plot.Fertilized then
 								speedMult += 0.35
 							end
+							speedMult += SoilConfig.GrowthBonus(plot.Fertility)
 							-- Bonus Cangkul Baja (Lv.2: +20%) & Cangkul Emas (Lv.3: +40%)
 							if plot.OwnerUserId then
 								local ownerPlr = Players:GetPlayerByUserId(plot.OwnerUserId)
@@ -1223,37 +1716,19 @@ function FarmService.Init(
 							end
 
 							local delta = (2 / crop.GrowTimeSeconds) * math.max(0.4, speedMult)
+							if plot.Symptom then
+								delta *= 0.25 -- tanaman yang mulai sakit hampir berhenti tumbuh
+							end
 							plot.Progress = math.min(1, plot.Progress + delta)
 
 							-- Cek serangan hama/bakteri/penyakit saat pertumbuhan 25%-80%
 							local diseaseChance = 0.032 * (if weatherCfg then weatherCfg.DiseaseMultiplier else 1)
-							if plot.Progress > 0.25 and plot.Progress < 0.80 and math.random() < diseaseChance then
+							diseaseChance *= SoilConfig.DiseaseFactor(plot.Streak, plot.Rotated) * (if plot.Cleaned then 0.5 else 1)
+							if not plot.Symptom and plot.Progress > 0.25 and plot.Progress < 0.80 and math.random() < diseaseChance then
 								local possible = crop.PossibleDiseases
 								if possible and #possible > 0 then
 									local chosenDisease = possible[math.random(1, #possible)]
-									plot.DiseaseId = chosenDisease
-									plot.State = "Terserang"
-									plot.Health = 100
-									renderPlantVisual(plot)
-									updatePlotPrompt(plot)
-
-									-- Kirim notifikasi tantangan ke pemilik petak!
-									if plot.OwnerUserId then
-										local owner = Players:GetPlayerByUserId(plot.OwnerUserId)
-										local dCfg = DiseaseConfig.Diseases[chosenDisease]
-										if owner and dCfg then
-											if DataServiceRef.RecordJournalDisease then
-												DataServiceRef.RecordJournalDisease(owner, chosenDisease, false)
-												DataServiceRef.Sync(owner)
-											end
-											DataServiceRef.Notify(
-												owner,
-												"⚠️ Tantangan: " .. dCfg.DisplayName,
-												dCfg.AlertMessage,
-												"Danger"
-											)
-										end
-									end
+									startSymptom(plot, chosenDisease)
 									continue
 								end
 							end
@@ -1263,6 +1738,7 @@ function FarmService.Init(
 							if plot.Progress >= 1 then
 								newStage = 4
 								plot.State = "SiapPanen"
+								plot.Symptom = nil
 							elseif plot.Progress >= 0.66 then
 								newStage = 3
 							elseif plot.Progress >= 0.33 then
@@ -1288,6 +1764,7 @@ function FarmService.DemoRipenAll(player: Player): number
 	for _, plot in pairs(plotsById) do
 		if (plot.State == "Tumbuh" or plot.State == "Terserang") and plot.CropId then
 			plot.DiseaseId = nil
+			plot.Symptom = nil
 			plot.Health = 100
 			plot.Watered = true
 			plot.Progress = 1
@@ -1358,17 +1835,9 @@ function FarmService.DemoTriggerDisease(player: Player): (boolean, string)
 	local crop = CropConfig.Crops[targetPlot.CropId]
 	local possible = if crop then crop.PossibleDiseases else nil
 	local chosenDisease = if possible and #possible > 0 then possible[math.random(1, #possible)] else "UlatBuah"
-	targetPlot.DiseaseId = chosenDisease
-	targetPlot.State = "Terserang"
-	targetPlot.Health = 100
-	renderPlantVisual(targetPlot)
-	updatePlotPrompt(targetPlot)
+	becomeSick(targetPlot, chosenDisease, false)
 
 	local dCfg = DiseaseConfig.Diseases[chosenDisease]
-	if DataServiceRef and DataServiceRef.RecordJournalDisease then
-		DataServiceRef.RecordJournalDisease(player, chosenDisease, false)
-		DataServiceRef.Sync(player)
-	end
 	local dName = if dCfg then dCfg.DisplayName else chosenDisease
 	return true, dName
 end

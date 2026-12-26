@@ -18,11 +18,11 @@ local playerGui = localPlayer:WaitForChild("PlayerGui")
 local RESEARCH_EXIT_TARGET = { Name = "Jalan Pulang (Arah Utara)", Pos = Vector3.new(0, 4, 1778) }
 
 local QUEST_TARGETS = {
-	[1] = { Name = "Kebun Riset — Periksa 3 Titik Riset", Pos = Vector3.new(0, 4, 2110) },
-	[2] = { Name = "TANIRO — Tepi Hutan Belantara", Pos = Vector3.new(-19, 4, 926) },
-	[3] = { Name = "Gubuk Tua — Bersihkan 5 Kotoran", Pos = Vector3.new(68, 4, 640) },
-	[4] = { Name = "Peti Kayu Gubuk — Sarung Tangan", Pos = Vector3.new(68, 4, 640) },
-	[5] = { Name = "Toko Bibit — Desa Harmoni", Pos = Vector3.new(-66, 4, -42) },
+	[1] = { Name = "Kebun Riset, Periksa 3 Titik Riset", Pos = Vector3.new(0, 4, 2110) },
+	[2] = { Name = "TANIRO, Tepi Hutan Belantara", Pos = Vector3.new(-19, 4, 926) },
+	[3] = { Name = "Gubuk Tua, Bersihkan 5 Kotoran", Pos = Vector3.new(68, 4, 640) },
+	[4] = { Name = "Peti Kayu Gubuk, Sarung Tangan", Pos = Vector3.new(68, 4, 640) },
+	[5] = { Name = "Toko Bibit, Desa Harmoni", Pos = Vector3.new(-66, 4, -42) },
 	[6] = { Name = "Kebun Utama Desa", Pos = Vector3.new(-48, 4, 55) },
 	[7] = { Name = "Pasar Desa", Pos = Vector3.new(26, 4, -47) },
 	[8] = { Name = "Toko Obat Tanaman", Pos = Vector3.new(66, 4, -42) },
@@ -31,7 +31,7 @@ local QUEST_TARGETS = {
 }
 
 local currentQuestIndex = 1
-local gpsEnabled = false -- Nonaktif saat awal; dibuka dari Menu Pintasan -> Panah Arah
+local gpsEnabled = false -- Nonaktif saat awal; dibuka dari Menu -> Panah Arah
 local hudHidden = false
 local activeTarget: { Name: string, Pos: Vector3 }? = QUEST_TARGETS[1]
 
@@ -80,9 +80,9 @@ local function ensureWayfinder3D()
 		local lbl = Instance.new("TextLabel")
 		lbl.Size = UDim2.fromScale(1, 1)
 		lbl.BackgroundTransparency = 1
-		lbl.Font = Enum.Font.GothamBold
-		lbl.TextSize = 13
-		lbl.TextColor3 = Color3.fromRGB(246, 238, 206)
+		lbl.Font = Enum.Font.BuilderSansBold
+		lbl.TextSize = 15
+		lbl.TextColor3 = Color3.fromRGB(238, 240, 231)
 		lbl.TextStrokeColor3 = Color3.fromRGB(16, 22, 19)
 		lbl.TextStrokeTransparency = 0.20
 		lbl.Text = "◆ Tujuan"
@@ -180,19 +180,19 @@ local function createCompassBar()
 	host.Size = UDim2.fromOffset(336, 48)
 	host.AnchorPoint = Vector2.new(0.5, 0)
 	host.Position = UDim2.new(0.5, 0, 0, 10)
-	host.BackgroundColor3 = Color3.fromRGB(20, 28, 25)
+	host.BackgroundColor3 = Color3.fromRGB(29, 36, 30)
 	host.BackgroundTransparency = 0.18
 	host.BorderSizePixel = 0
 	host.Visible = false
 	host.Parent = gui
 
 	local hc = Instance.new("UICorner")
-	hc.CornerRadius = UDim.new(0, 14)
+	hc.CornerRadius = UDim.new(0, 8)
 	hc.Parent = host
 
 	local hs = Instance.new("UIStroke")
 	hs.Color = Color3.fromRGB(194, 180, 142)
-	hs.Transparency = 0.48
+	hs.Transparency = 0.78
 	hs.Thickness = 1.2
 	hs.Parent = host
 
@@ -200,7 +200,7 @@ local function createCompassBar()
 	local strip = Instance.new("Frame")
 	strip.Size = UDim2.new(1, -46, 0, 22)
 	strip.Position = UDim2.fromOffset(10, 4)
-	strip.BackgroundColor3 = Color3.fromRGB(14, 20, 18)
+	strip.BackgroundColor3 = Color3.fromRGB(29, 36, 30)
 	strip.BackgroundTransparency = 0.35
 	strip.ClipsDescendants = true
 	strip.BorderSizePixel = 0
@@ -214,7 +214,7 @@ local function createCompassBar()
 	local midTick = Instance.new("Frame")
 	midTick.Size = UDim2.fromOffset(1, 14)
 	midTick.Position = UDim2.new(0.5, 0, 0.5, -7)
-	midTick.BackgroundColor3 = Color3.fromRGB(224, 204, 142)
+	midTick.BackgroundColor3 = Color3.fromRGB(176, 142, 82)
 	midTick.BackgroundTransparency = 0.55
 	midTick.BorderSizePixel = 0
 	midTick.Parent = strip
@@ -235,9 +235,9 @@ local function createCompassBar()
 		lbl.AnchorPoint = Vector2.new(0.5, 0.5)
 		lbl.Position = UDim2.fromScale(0.5, 0.5)
 		lbl.BackgroundTransparency = 1
-		lbl.Font = if cd.Deg % 90 == 0 then Enum.Font.GothamBold else Enum.Font.Gotham
-		lbl.TextSize = if cd.Deg % 90 == 0 then 11 else 9
-		lbl.TextColor3 = if cd.Deg == 0 then Color3.fromRGB(238, 206, 122) else Color3.fromRGB(174, 190, 180)
+		lbl.Font = if cd.Deg % 90 == 0 then Enum.Font.BuilderSansBold else Enum.Font.BuilderSans
+		lbl.TextSize = if cd.Deg % 90 == 0 then 13 else 12
+		lbl.TextColor3 = if cd.Deg == 0 then Color3.fromRGB(214, 190, 134) else Color3.fromRGB(182, 190, 176)
 		lbl.Text = cd.Label
 		lbl.Parent = strip
 		table.insert(cardinalNodes, { Deg = cd.Deg, Lbl = lbl })
@@ -249,9 +249,9 @@ local function createCompassBar()
 	pin.AnchorPoint = Vector2.new(0.5, 0.5)
 	pin.Position = UDim2.fromScale(0.5, 0.5)
 	pin.BackgroundTransparency = 1
-	pin.Font = Enum.Font.GothamBlack
-	pin.TextSize = 15
-	pin.TextColor3 = Color3.fromRGB(244, 212, 114)
+	pin.Font = Enum.Font.BuilderSansBold
+	pin.TextSize = 17
+	pin.TextColor3 = Color3.fromRGB(214, 190, 134)
 	pin.TextStrokeColor3 = Color3.fromRGB(16, 22, 18)
 	pin.TextStrokeTransparency = 0.15
 	pin.Text = "◆"
@@ -263,11 +263,11 @@ local function createCompassBar()
 	sub.Size = UDim2.new(1, -46, 0, 18)
 	sub.Position = UDim2.fromOffset(10, 27)
 	sub.BackgroundTransparency = 1
-	sub.Font = Enum.Font.GothamMedium
-	sub.TextSize = 10
+	sub.Font = Enum.Font.BuilderSansMedium
+	sub.TextSize = 12
 	sub.TextTruncate = Enum.TextTruncate.AtEnd
 	sub.TextXAlignment = Enum.TextXAlignment.Center
-	sub.TextColor3 = Color3.fromRGB(234, 232, 220)
+	sub.TextColor3 = Color3.fromRGB(238, 240, 231)
 	sub.Text = "◆ Kebun Riset  •  0 m"
 	sub.Parent = host
 
@@ -275,15 +275,15 @@ local function createCompassBar()
 	local closeBtn = Instance.new("TextButton")
 	closeBtn.Size = UDim2.fromOffset(24, 24)
 	closeBtn.Position = UDim2.new(1, -30, 0.5, -12)
-	closeBtn.BackgroundColor3 = Color3.fromRGB(154, 62, 56)
-	closeBtn.Font = Enum.Font.GothamBlack
-	closeBtn.TextSize = 12
-	closeBtn.TextColor3 = Color3.fromRGB(252, 246, 240)
+	closeBtn.BackgroundColor3 = Color3.fromRGB(112, 62, 50)
+	closeBtn.Font = Enum.Font.BuilderSansBold
+	closeBtn.TextSize = 14
+	closeBtn.TextColor3 = Color3.fromRGB(238, 240, 231)
 	closeBtn.Text = "X"
 	closeBtn.Parent = host
 
 	local cc = Instance.new("UICorner")
-	cc.CornerRadius = UDim.new(0, 12)
+	cc.CornerRadius = UDim.new(0, 8)
 	cc.Parent = closeBtn
 
 	closeBtn.MouseButton1Click:Connect(function()

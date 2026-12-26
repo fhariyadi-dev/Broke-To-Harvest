@@ -70,7 +70,7 @@ local function spawnWaterPopText(pos: Vector3, text: string, color: Color3)
 	local lbl = Instance.new("TextLabel")
 	lbl.Size = UDim2.fromScale(1, 1)
 	lbl.BackgroundTransparency = 1
-	lbl.Font = Enum.Font.GothamBlack
+	lbl.Font = Enum.Font.BuilderSansBold
 	lbl.TextScaled = true
 	lbl.TextColor3 = color
 	lbl.TextStrokeColor3 = Color3.fromRGB(16, 22, 26)
@@ -213,9 +213,9 @@ local function build3DBobber(startPos: Vector3): (Model, BasePart, Attachment, P
 	local alertLbl = Instance.new("TextLabel")
 	alertLbl.Size = UDim2.fromScale(1, 1)
 	alertLbl.BackgroundTransparency = 1
-	alertLbl.Font = Enum.Font.GothamBlack
+	alertLbl.Font = Enum.Font.BuilderSansBold
 	alertLbl.TextScaled = true
-	alertLbl.TextColor3 = Color3.fromRGB(255, 224, 72)
+	alertLbl.TextColor3 = Color3.fromRGB(214, 190, 134)
 	alertLbl.TextStrokeColor3 = Color3.fromRGB(148, 36, 28)
 	alertLbl.TextStrokeTransparency = 0.05
 	alertLbl.Text = "!"
@@ -336,7 +336,7 @@ local function buildFishingHUD(spotName: string, onCancel: () -> ())
 	card.Size = UDim2.fromOffset(436, 122)
 	card.AnchorPoint = Vector2.new(0.5, 1)
 	card.Position = UDim2.new(0.5, 0, 1, -86)
-	card.BackgroundColor3 = Color3.fromRGB(22, 30, 28)
+	card.BackgroundColor3 = Color3.fromRGB(29, 36, 30)
 	card.BackgroundTransparency = 0.14
 	card.BorderSizePixel = 0
 	card.Parent = sg
@@ -348,7 +348,7 @@ local function buildFishingHUD(spotName: string, onCancel: () -> ())
 	hudScale.Parent = card
 
 	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, 16)
+	c.CornerRadius = UDim.new(0, 8)
 	c.Parent = card
 	local st = Instance.new("UIStroke")
 	st.Color = Color3.fromRGB(198, 182, 138)
@@ -360,24 +360,24 @@ local function buildFishingHUD(spotName: string, onCancel: () -> ())
 	titleLbl.Size = UDim2.new(1, -92, 0, 24)
 	titleLbl.Position = UDim2.fromOffset(14, 10)
 	titleLbl.BackgroundTransparency = 1
-	titleLbl.Font = Enum.Font.GothamBold
-	titleLbl.TextSize = 14
+	titleLbl.Font = Enum.Font.BuilderSansBold
+	titleLbl.TextSize = 16
 	titleLbl.TextXAlignment = Enum.TextXAlignment.Left
-	titleLbl.TextColor3 = Color3.fromRGB(242, 238, 224)
-	titleLbl.Text = "🎣 " .. spotName .. " — Melempar Kail..."
+	titleLbl.TextColor3 = Color3.fromRGB(238, 240, 231)
+	titleLbl.Text = spotName .. ", Melempar Kail..."
 	titleLbl.Parent = card
 
 	local cancelBtn = Instance.new("TextButton")
 	cancelBtn.Size = UDim2.fromOffset(66, 26)
 	cancelBtn.Position = UDim2.new(1, -78, 0, 9)
-	cancelBtn.BackgroundColor3 = Color3.fromRGB(168, 62, 56)
-	cancelBtn.Font = Enum.Font.GothamBlack
-	cancelBtn.TextSize = 12
-	cancelBtn.TextColor3 = Color3.fromRGB(252, 248, 244)
+	cancelBtn.BackgroundColor3 = Color3.fromRGB(112, 62, 50)
+	cancelBtn.Font = Enum.Font.BuilderSansBold
+	cancelBtn.TextSize = 14
+	cancelBtn.TextColor3 = Color3.fromRGB(238, 240, 231)
 	cancelBtn.Text = "X Batal"
 	cancelBtn.Parent = card
 	local cc = Instance.new("UICorner")
-	cc.CornerRadius = UDim.new(0, 10)
+	cc.CornerRadius = UDim.new(0, 8)
 	cc.Parent = cancelBtn
 	cancelBtn.MouseButton1Click:Connect(onCancel)
 
@@ -385,10 +385,10 @@ local function buildFishingHUD(spotName: string, onCancel: () -> ())
 	hintLbl.Size = UDim2.new(1, -28, 0, 18)
 	hintLbl.Position = UDim2.fromOffset(14, 34)
 	hintLbl.BackgroundTransparency = 1
-	hintLbl.Font = Enum.Font.GothamMedium
-	hintLbl.TextSize = 11
+	hintLbl.Font = Enum.Font.BuilderSansMedium
+	hintLbl.TextSize = 13
 	hintLbl.TextXAlignment = Enum.TextXAlignment.Left
-	hintLbl.TextColor3 = Color3.fromRGB(178, 202, 192)
+	hintLbl.TextColor3 = Color3.fromRGB(182, 190, 176)
 	hintLbl.Text = "Perhatikan pelampung di sungai..."
 	hintLbl.Parent = card
 
@@ -396,28 +396,28 @@ local function buildFishingHUD(spotName: string, onCancel: () -> ())
 	local timingTrack = Instance.new("Frame")
 	timingTrack.Size = UDim2.new(1, -28, 0, 24)
 	timingTrack.Position = UDim2.fromOffset(14, 56)
-	timingTrack.BackgroundColor3 = Color3.fromRGB(14, 22, 26)
+	timingTrack.BackgroundColor3 = Color3.fromRGB(29, 36, 30)
 	timingTrack.BorderSizePixel = 0
 	timingTrack.Visible = false
 	timingTrack.Parent = card
 	local tc = Instance.new("UICorner")
-	tc.CornerRadius = UDim.new(0, 12)
+	tc.CornerRadius = UDim.new(0, 8)
 	tc.Parent = timingTrack
 
 	local greenZone = Instance.new("Frame")
 	greenZone.Size = UDim2.fromScale(0.48, 1)
 	greenZone.Position = UDim2.fromScale(0.26, 0)
-	greenZone.BackgroundColor3 = Color3.fromRGB(72, 162, 108)
+	greenZone.BackgroundColor3 = Color3.fromRGB(96, 140, 86)
 	greenZone.BorderSizePixel = 0
 	greenZone.Parent = timingTrack
 	local gzc = Instance.new("UICorner")
-	gzc.CornerRadius = UDim.new(0, 10)
+	gzc.CornerRadius = UDim.new(0, 8)
 	gzc.Parent = greenZone
 
 	local goldZone = Instance.new("Frame")
 	goldZone.Size = UDim2.fromScale(0.18, 1)
 	goldZone.Position = UDim2.fromScale(0.41, 0)
-	goldZone.BackgroundColor3 = Color3.fromRGB(218, 174, 62)
+	goldZone.BackgroundColor3 = Color3.fromRGB(176, 142, 82)
 	goldZone.BorderSizePixel = 0
 	goldZone.Parent = timingTrack
 	local glc = Instance.new("UICorner")
@@ -444,29 +444,29 @@ local function buildFishingHUD(spotName: string, onCancel: () -> ())
 	local progBg = Instance.new("Frame")
 	progBg.Size = UDim2.new(1, -28, 0, 18)
 	progBg.Position = UDim2.fromOffset(14, 88)
-	progBg.BackgroundColor3 = Color3.fromRGB(12, 18, 20)
+	progBg.BackgroundColor3 = Color3.fromRGB(29, 36, 30)
 	progBg.BorderSizePixel = 0
 	progBg.Visible = false
 	progBg.Parent = card
 	local pc = Instance.new("UICorner")
-	pc.CornerRadius = UDim.new(0, 9)
+	pc.CornerRadius = UDim.new(0, 8)
 	pc.Parent = progBg
 
 	local progFill = Instance.new("Frame")
 	progFill.Size = UDim2.fromScale(0.24, 1)
-	progFill.BackgroundColor3 = Color3.fromRGB(78, 174, 114)
+	progFill.BackgroundColor3 = Color3.fromRGB(96, 140, 86)
 	progFill.BorderSizePixel = 0
 	progFill.Parent = progBg
 	local pfc = Instance.new("UICorner")
-	pfc.CornerRadius = UDim.new(0, 9)
+	pfc.CornerRadius = UDim.new(0, 8)
 	pfc.Parent = progFill
 
 	local progLbl = Instance.new("TextLabel")
 	progLbl.Size = UDim2.fromScale(1, 1)
 	progLbl.BackgroundTransparency = 1
-	progLbl.Font = Enum.Font.GothamBold
-	progLbl.TextSize = 11
-	progLbl.TextColor3 = Color3.fromRGB(246, 250, 246)
+	progLbl.Font = Enum.Font.BuilderSansBold
+	progLbl.TextSize = 13
+	progLbl.TextColor3 = Color3.fromRGB(238, 240, 231)
 	progLbl.Text = "Tarik Ikan: 24%"
 	progLbl.Parent = progBg
 
@@ -474,15 +474,15 @@ local function buildFishingHUD(spotName: string, onCancel: () -> ())
 	local actionBtn = Instance.new("TextButton")
 	actionBtn.Size = UDim2.new(1, -28, 0, 44)
 	actionBtn.Position = UDim2.fromOffset(14, 64)
-	actionBtn.BackgroundColor3 = Color3.fromRGB(54, 118, 146)
-	actionBtn.Font = Enum.Font.GothamBlack
-	actionBtn.TextSize = 14
-	actionBtn.TextColor3 = Color3.fromRGB(248, 250, 248)
+	actionBtn.BackgroundColor3 = Color3.fromRGB(92, 106, 94)
+	actionBtn.Font = Enum.Font.BuilderSansBold
+	actionBtn.TextSize = 16
+	actionBtn.TextColor3 = Color3.fromRGB(238, 240, 231)
 	actionBtn.Text = "Menunggu Ikan Menyambar..."
 	actionBtn.Visible = true
 	actionBtn.Parent = card
 	local ac = Instance.new("UICorner")
-	ac.CornerRadius = UDim.new(0, 12)
+	ac.CornerRadius = UDim.new(0, 8)
 	ac.Parent = actionBtn
 	local actionScale = Instance.new("UIScale")
 	actionScale.Scale = 1
@@ -712,11 +712,11 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 		if hud and hud.Title and hud.Title.Parent then
 			local isSec = fishInfo.Rarity == "SECRET"
 			hud.Title.Text = if isSec
-				then ("🌟 IKAN SECRET! " .. tostring(fishInfo.Icon) .. " " .. tostring(fishInfo.DisplayName))
-				else ("🎒 Masuk Backpack: " .. tostring(fishInfo.Icon) .. " " .. tostring(fishInfo.DisplayName))
+				then ("IKAN SECRET! " .. tostring(fishInfo.Icon) .. " " .. tostring(fishInfo.DisplayName))
+				else ("Masuk Backpack: " .. tostring(fishInfo.Icon) .. " " .. tostring(fishInfo.DisplayName))
 			hud.Hint.Text = string.format("[%s] %.1f kg • Tersimpan di Backpack (Tas)!", tostring(fishInfo.Rarity), tonumber(fishInfo.WeightKg) or 1.0)
-			hud.ActionBtn.BackgroundColor3 = if isSec then Color3.fromRGB(142, 68, 198) else Color3.fromRGB(64, 146, 94)
-			hud.ActionBtn.Text = if isSec then "🌟 IKAN SECRET TERSIMPAN DI TAS!" else "Tersimpan di Backpack (Tas)!"
+			hud.ActionBtn.BackgroundColor3 = if isSec then Color3.fromRGB(92, 106, 94) else Color3.fromRGB(96, 140, 86)
+			hud.ActionBtn.Text = if isSec then "IKAN SECRET TERSIMPAN DI TAS!" else "Tersimpan di Backpack (Tas)!"
 		end
 	end
 
@@ -740,9 +740,9 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 		hud.Card.Size = UDim2.fromOffset(436, 122)
 		hud.ActionBtn.Position = UDim2.fromOffset(14, 64)
 		hud.ActionBtn.Size = UDim2.new(1, -28, 0, 44)
-		hud.ActionBtn.BackgroundColor3 = Color3.fromRGB(64, 146, 94)
+		hud.ActionBtn.BackgroundColor3 = Color3.fromRGB(96, 140, 86)
 		hud.ActionBtn.Text = "Berhasil! Ikan Masuk ke Backpack..."
-		hud.Title.Text = "🎉 Tangkapan Berhasil (100%)!"
+		hud.Title.Text = "Tangkapan Berhasil (100%)!"
 		hud.Hint.Text = "Ikan terangkat dari sungai!"
 		splashEmitter:Emit(48)
 		goldSparkEmitter:Emit(36)
@@ -775,14 +775,14 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 			spawnWaterPopText(bobberPos, "KENA!", Color3.fromRGB(255, 224, 78))
 
 			hud.Card.Size = UDim2.fromOffset(436, 170)
-			hud.Title.Text = "🎣 TARIK IKANNYA! Ketuk di Zona Emas!"
+			hud.Title.Text = "TARIK IKANNYA! Ketuk di Zona Emas!"
 			hud.Hint.Text = "Ketuk tombol TARIK / Klik / Spasi berulang hingga 100%!"
 			hud.TimingTrack.Visible = true
 			hud.ProgBg.Visible = true
 			hud.ActionBtn.Position = UDim2.fromOffset(14, 114)
 			hud.ActionBtn.Size = UDim2.new(1, -28, 0, 44)
-			hud.ActionBtn.BackgroundColor3 = Color3.fromRGB(68, 148, 96)
-			hud.ActionBtn.Text = "🎣 TARIK PANCING! (KLIK / SENTUH / SPASI)"
+			hud.ActionBtn.BackgroundColor3 = Color3.fromRGB(96, 140, 86)
+			hud.ActionBtn.Text = "TARIK PANCING! (KLIK / SENTUH / SPASI)"
 			return
 		end
 
@@ -803,8 +803,8 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 				goldSparkEmitter:Emit(26)
 				spawnWaterRippleRing(bobberPos, true)
 				AudioController.PlaySFX("Success")
-				spawnWaterPopText(bobberPos, "⭐ TARIK EMAS! +" .. tostring(math.floor(gain * 100)) .. "%", Color3.fromRGB(255, 226, 78))
-				hud.ActionBtn.BackgroundColor3 = Color3.fromRGB(204, 156, 46)
+				spawnWaterPopText(bobberPos, "TARIK EMAS! +" .. tostring(math.floor(gain * 100)) .. "%", Color3.fromRGB(255, 226, 78))
+				hud.ActionBtn.BackgroundColor3 = Color3.fromRGB(176, 142, 82)
 			elseif distFromCenter <= 0.25 then
 				local gain = math.min(0.25, 0.17 * pullMult)
 				catchProgress = math.min(1, catchProgress + gain)
@@ -812,7 +812,7 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 				spawnWaterRippleRing(bobberPos, false)
 				AudioController.PlaySFX("Click")
 				spawnWaterPopText(bobberPos, "TARIK KUAT! +" .. tostring(math.floor(gain * 100)) .. "%", Color3.fromRGB(132, 242, 162))
-				hud.ActionBtn.BackgroundColor3 = Color3.fromRGB(64, 156, 98)
+				hud.ActionBtn.BackgroundColor3 = Color3.fromRGB(96, 140, 86)
 			else
 				local gain = math.min(0.18, 0.11 * pullMult)
 				catchProgress = math.min(1, catchProgress + gain)
@@ -820,7 +820,7 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 				spawnWaterRippleRing(bobberPos, false)
 				AudioController.PlaySFX("Compost")
 				spawnWaterPopText(bobberPos, "TARIK! +" .. tostring(math.floor(gain * 100)) .. "%", Color3.fromRGB(178, 232, 255))
-				hud.ActionBtn.BackgroundColor3 = Color3.fromRGB(58, 132, 168)
+				hud.ActionBtn.BackgroundColor3 = Color3.fromRGB(92, 106, 94)
 			end
 
 			-- CEK LANGSUNG 100% SEBELUM DECAY FRAME BERIKUTNYA (FIX STUCK 99%!)
@@ -901,10 +901,10 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 				splashEmitter:Emit(22)
 				spawnWaterRippleRing(waterPos, false)
 				AudioController.PlaySFX("Compost")
-				hud.Title.Text = "🎣 " .. spotName .. " — Menunggu Sambaran"
+				hud.Title.Text = spotName .. ", Menunggu Sambaran"
 				hud.Hint.Text = "Tunggu pelampung tenggelam & tanda ! muncul di sungai!"
 				hud.ActionBtn.Text = "Menunggu Ikan Menyambar..."
-				hud.ActionBtn.BackgroundColor3 = Color3.fromRGB(54, 118, 146)
+				hud.ActionBtn.BackgroundColor3 = Color3.fromRGB(92, 106, 94)
 			end
 		elseif phase == "WAITING" then
 			pose = if phaseTime < 1 then "Settle" else "Hold"
@@ -921,10 +921,10 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 				splashEmitter:Emit(34)
 				spawnWaterRippleRing(bobberPos, true)
 				AudioController.PlaySFX("Alert")
-				hud.Title.Text = "❗ IKAN MENYAMBAR! TARIK SEKARANG!"
+				hud.Title.Text = "IKAN MENYAMBAR! TARIK SEKARANG!"
 				hud.Hint.Text = "Segera ketuk tombol di bawah atau tekan [SPASI]!"
-				hud.ActionBtn.Text = "❗ SENTAK JORAN SEKARANG!"
-				hud.ActionBtn.BackgroundColor3 = Color3.fromRGB(206, 118, 42)
+				hud.ActionBtn.Text = "SENTAK JORAN SEKARANG!"
+				hud.ActionBtn.BackgroundColor3 = Color3.fromRGB(176, 142, 82)
 			end
 		elseif phase == "BITING" then
 			pose = "Bite"
@@ -969,9 +969,9 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 			end
 			hud.ProgFill.Size = UDim2.fromScale(math.max(0.02, catchProgress), 1)
 			hud.ProgFill.BackgroundColor3 = if catchProgress >= 0.72
-				then Color3.fromRGB(224, 178, 56)
-				elseif catchProgress >= 0.35 then Color3.fromRGB(78, 178, 114)
-				else Color3.fromRGB(196, 82, 72)
+				then Color3.fromRGB(176, 142, 82)
+				elseif catchProgress >= 0.35 then Color3.fromRGB(96, 140, 86)
+				else Color3.fromRGB(112, 62, 50)
 			hud.ProgLbl.Text = "Tarik Ikan: " .. tostring(math.min(100, math.floor(catchProgress * 100 + 0.5))) .. "%"
 
 			-- Ikan berenang melawan ke kiri-kanan; badan & joran condong melawannya

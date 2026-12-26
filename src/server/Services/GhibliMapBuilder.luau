@@ -16,6 +16,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local BuildingShellConfig = require(ReplicatedStorage.Configs.BuildingShellConfig)
 local TerrainBuilder = require(script.Parent:WaitForChild("TerrainBuilder"))
 local NPCRigFactory = require(script.Parent:WaitForChild("NPCRigFactory"))
 local CustomAssetService = require(script.Parent:WaitForChild("CustomAssetService"))
@@ -44,10 +45,13 @@ local interactivePrompts: {
 	ResearchPortal: ProximityPrompt?,
 	ResearchDesk: ProximityPrompt?,
 	ResearchSamples: { { Prompt: ProximityPrompt, Id: string, Title: string, Note: string } },
+	PlotSigns: { { Prompt: ProximityPrompt, Id: string } },
+	WeatherStation: ProximityPrompt?,
 	OrderBoard: ProximityPrompt?,
 	HutDusts: { { Prompt: ProximityPrompt, Model: Model } },
 	GloveChest: { Prompt: ProximityPrompt, Lid: BasePart, OpenCF: CFrame }?,
 	DialogNPCs: { DialogNPCInfo },
+	TrialStation: { Board: ProximityPrompt, BedA: { Soil: BasePart, Prompt: ProximityPrompt }, BedB: { Soil: BasePart, Prompt: ProximityPrompt } }?,
 } = {
 	Shops = {},
 	Bed = nil,
@@ -55,6 +59,8 @@ local interactivePrompts: {
 	ResearchPortal = nil,
 	ResearchDesk = nil,
 	ResearchSamples = {},
+	PlotSigns = {},
+	WeatherStation = nil,
 	OrderBoard = nil,
 	HutDusts = {},
 	GloveChest = nil,
@@ -160,7 +166,7 @@ local function addCarvedSign(board: BasePart, title: string, subtitle: string?, 
 		titleLbl.Size = UDim2.new(1, -18, if subtitle then 0.56 else 0.86, 0)
 		titleLbl.Position = UDim2.new(0, 9, if subtitle then 0.06 else 0.07, 0)
 		titleLbl.BackgroundTransparency = 1
-		titleLbl.Font = Enum.Font.Fondamento
+		titleLbl.Font = Enum.Font.BuilderSansBold
 		titleLbl.Text = title
 		titleLbl.TextColor3 = mainInk
 		titleLbl.TextStrokeColor3 = Color3.fromRGB(42, 28, 16)
@@ -173,7 +179,7 @@ local function addCarvedSign(board: BasePart, title: string, subtitle: string?, 
 			subLbl.Size = UDim2.new(1, -20, 0.34, 0)
 			subLbl.Position = UDim2.new(0, 10, 0.60, 0)
 			subLbl.BackgroundTransparency = 1
-			subLbl.Font = Enum.Font.Nunito
+			subLbl.Font = Enum.Font.BuilderSans
 			subLbl.Text = subtitle
 			subLbl.TextColor3 = subInk
 			subLbl.TextStrokeColor3 = Color3.fromRGB(36, 24, 14)
@@ -198,7 +204,7 @@ local function addBillboard(parent: BasePart, title: string, subtitle: string?, 
 	titleLabel.Size = UDim2.new(1, 0, if subtitle then 0.60 else 1, 0)
 	titleLabel.Position = UDim2.fromOffset(0, 0)
 	titleLabel.BackgroundTransparency = 1
-	titleLabel.Font = Enum.Font.Fondamento
+	titleLabel.Font = Enum.Font.BuilderSansBold
 	titleLabel.Text = title
 	titleLabel.TextColor3 = Color3.fromRGB(255, 248, 226)
 	titleLabel.TextStrokeColor3 = Color3.fromRGB(34, 24, 16)
@@ -211,7 +217,7 @@ local function addBillboard(parent: BasePart, title: string, subtitle: string?, 
 		subLabel.Size = UDim2.new(1, 0, 0.38, 0)
 		subLabel.Position = UDim2.fromScale(0, 0.60)
 		subLabel.BackgroundTransparency = 1
-		subLabel.Font = Enum.Font.Nunito
+		subLabel.Font = Enum.Font.BuilderSans
 		subLabel.Text = subtitle
 		subLabel.TextColor3 = Color3.fromRGB(238, 224, 188)
 		subLabel.TextStrokeColor3 = Color3.fromRGB(32, 22, 14)
@@ -225,11 +231,12 @@ local function setupGhibliLighting()
 	Lighting.ClockTime = 8.5
 	Lighting.GeographicLatitude = 24
 	Lighting.Brightness = 2.45
-	Lighting.Ambient = Color3.fromRGB(115, 134, 118)
-	Lighting.OutdoorAmbient = Color3.fromRGB(142, 156, 138)
+	-- Cahaya bayangan dibuat netral-hangat; warna kebiruan/kehijauan membuat kayu & tanah tampak kelabu
+	Lighting.Ambient = Color3.fromRGB(124, 120, 110)
+	Lighting.OutdoorAmbient = Color3.fromRGB(146, 140, 126)
 	Lighting.GlobalShadows = true
 	Lighting.ShadowSoftness = 0.35
-	Lighting.EnvironmentDiffuseScale = 0.55
+	Lighting.EnvironmentDiffuseScale = 0.3
 	Lighting.EnvironmentSpecularScale = 0.15
 
 	for _, child in ipairs(Lighting:GetChildren()) do
@@ -248,7 +255,7 @@ local function setupGhibliLighting()
 	local atmosphere = Instance.new("Atmosphere")
 	atmosphere.Density = 0.24
 	atmosphere.Offset = 0.28
-	atmosphere.Color = Color3.fromRGB(224, 240, 228)
+	atmosphere.Color = Color3.fromRGB(216, 222, 226)
 	atmosphere.Decay = Color3.fromRGB(238, 226, 198)
 	atmosphere.Glare = 0.14
 	atmosphere.Haze = 0.9
@@ -303,7 +310,7 @@ local TREE_BLOCKED_POINTS = {
 	{ -102, 104, 30 }, -- Kandang Ternak Besar (bebas pohon!)
 	{ -124, 14, 22 }, -- Kincir Air
 	{ -60, -295, 24 }, -- Kincir Angin
-	{ 43, 2132, 30 }, -- Greenhouse Penelitian
+	{ 50, 2136, 36 }, -- Greenhouse Penelitian
 	{ 0, 2134, 20 }, -- Gazebo Penelitian
 	{ -72, 2141, 28 }, -- Laboratorium Lapangan
 }
@@ -400,6 +407,65 @@ local function isClearForTree(x: number, z: number): boolean
 	return true
 end
 
+-- Pohon lokal (mesh sendiri): batang tabrakan mengikuti bentuk batangnya. Isi: jari-jari, lalu titik-titik batang (x, y, z).
+local LOCAL_TREES: { [string]: { Radius: number, Height: number, Crown: Color3, Points: { Vector3 } } } = {
+	PohonMangga = { Radius = 0.95, Height = 12, Crown = Color3.fromRGB(62, 112, 48), Points = { Vector3.new(0, -1, 0), Vector3.new(0, 6, 0) } },
+	PohonJambu = { Radius = 0.55, Height = 9, Crown = Color3.fromRGB(96, 140, 70), Points = { Vector3.new(0, -1, 0), Vector3.new(0, 5, 0) } },
+	PohonTrembesi = { Radius = 1.4, Height = 17, Crown = Color3.fromRGB(86, 126, 58), Points = { Vector3.new(0, -1, 0), Vector3.new(0, 9, 0) } },
+	PohonRandu = { Radius = 0.95, Height = 18, Crown = Color3.fromRGB(116, 148, 74), Points = { Vector3.new(0, -1, 0), Vector3.new(0, 13, 0) } },
+	PohonPisang = { Radius = 0.7, Height = 8, Crown = Color3.fromRGB(104, 156, 66), Points = { Vector3.new(0, -1, 0), Vector3.new(0, 7, 0) } },
+	PohonKelapa = { Radius = 0.6, Height = 19, Crown = Color3.fromRGB(92, 138, 60), Points = { Vector3.new(0, -1, 0), Vector3.new(0.7, 6, 0.3), Vector3.new(2, 13, 0.6) } },
+	PohonMahoni = { Radius = 0.9, Height = 21, Crown = Color3.fromRGB(74, 118, 52), Points = { Vector3.new(0, -1, 0), Vector3.new(0, 9, 0) } },
+	PohonBeringin = { Radius = 1.9, Height = 15, Crown = Color3.fromRGB(66, 106, 48), Points = { Vector3.new(0, -1, 0), Vector3.new(0, 6, 0) } },
+	PohonPinus = { Radius = 0.7, Height = 24, Crown = Color3.fromRGB(58, 96, 58), Points = { Vector3.new(0, -1, 0), Vector3.new(0, 12, 0) } },
+	PohonCemara = { Radius = 0.5, Height = 22, Crown = Color3.fromRGB(66, 104, 66), Points = { Vector3.new(0, -1, 0), Vector3.new(0, 11, 0) } },
+	PohonPepaya = { Radius = 0.5, Height = 9, Crown = Color3.fromRGB(84, 140, 60), Points = { Vector3.new(0, -1, 0), Vector3.new(0.1, 8, 0.1) } },
+}
+-- Gaya lama "Oak" / "Pine" dipecah menjadi beberapa jenis supaya hutannya campuran
+local TREE_MIX: { [string]: { string } } = {
+	Oak = { "PohonMahoni", "PohonTrembesi", "PohonMangga", "PohonRandu", "PohonBeringin", "PohonJambu", "PohonMahoni", "PohonKelapa", "PohonRandu", "PohonPisang" },
+	Pine = { "PohonPinus", "PohonCemara", "PohonPinus", "PohonMahoni", "PohonCemara" },
+}
+local WIDE_TREES: { [string]: number } = { PohonTrembesi = 11.5, PohonBeringin = 9.5, PohonMangga = 7 } -- jari-jari tajuk
+local SMALL_TREES: { [string]: boolean } = { PohonMangga = true, PohonJambu = true, PohonPisang = true, PohonPepaya = true }
+local recentTrees: { { Kind: string, X: number, Z: number } } = {}
+
+-- Pilih jenis pohon yang berbeda dari tetangganya; pohon bertajuk lebar dijauhkan dari bangunan
+local function pickTreeKind(style: string, x: number, z: number, scale: number, seed: number): string
+	local mix = TREE_MIX[style] or TREE_MIX.Oak
+	local pick, farthest = mix[1], -1
+	for offset = 0, #mix - 1 do
+		local kind = mix[(seed * 7 + offset) % #mix + 1]
+		local fits = true
+		local crown = WIDE_TREES[kind]
+		if crown then
+			for _, bp in ipairs(TREE_BLOCKED_POINTS) do
+				local reach = bp[3] * 0.72 + crown * scale
+				if (x - bp[1]) ^ 2 + (z - bp[2]) ^ 2 < reach * reach then
+					fits = false
+					break
+				end
+			end
+		end
+		if fits then
+			local nearest = 90 * 90
+			for index = #recentTrees, math.max(1, #recentTrees - 60), -1 do
+				local other = recentTrees[index]
+				if other.Kind == kind then
+					nearest = math.min(nearest, (other.X - x) ^ 2 + (other.Z - z) ^ 2)
+				end
+			end
+			if nearest > farthest then
+				pick, farthest = kind, nearest
+			end
+		end
+	end
+	table.insert(recentTrees, { Kind = pick, X = x, Z = z })
+	return pick
+end
+
+local placeLocalTree: (parent: Instance, kind: string, basePos: Vector3, scale: number, seed: number) -> ()
+
 local function buildRealisticTree(parent: Instance, pos: Vector3, scale: number, style: string?)
 	if not isClearForTree(pos.X, pos.Z) then
 		return
@@ -425,240 +491,9 @@ local function buildRealisticTree(parent: Instance, pos: Vector3, scale: number,
 	treeSeedCounter += 1
 	local seed = treeSeedCounter
 	local basePos = Vector3.new(pos.X, minGY, pos.Z)
-	local kind = style or (if seed % 3 == 0 then "Pine" else "Oak")
-	local slotName = if kind == "Pine" then "PohonCemara" else "Pohon"
-
-	local tree = Instance.new("Model")
-	tree.Name = if kind == "Pine" then "RealisticPineTree" else "RealisticOakTree"
-	tree:SetAttribute("AssetSlot", slotName)
-	tree:SetAttribute("SlotCFrame", CFrame.new(basePos))
-	tree:SetAttribute("SlotSize", Vector3.new(7 * scale, 16 * scale, 7 * scale))
-	tree.Parent = parent
-
-	-- OPTIMASI SUPER CEPAT: Bila model pohon 3D PBR resmi sudah siap, JANGAN bangun 25 part procedural yang langsung dihapus!
-	if CustomAssetService.HasSlot(slotName) then
-		return
-	end
-
-	local yawBase = math.rad((seed * 53) % 360)
-
-	local function makeTreeFoliage(name: string, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material)
-		local p = Instance.new("Part")
-		p.Name = name
-		p.Size = size
-		p.CFrame = cf
-		p.Color = color
-		p.Material = material
-		p.Anchored = true
-		p.CanCollide = false
-		p.CastShadow = false
-		p.TopSurface = Enum.SurfaceType.Smooth
-		p.BottomSurface = Enum.SurfaceType.Smooth
-		local sm = Instance.new("SpecialMesh")
-		sm.MeshType = Enum.MeshType.Sphere
-		sm.Parent = p
-		p.Parent = tree
-	end
-
-	if kind == "Pine" then
-		-- POHON CEMARA / PINUS REALISTIS TINGGI BERLAPIS RINDANG (Siluet mirip Mesh_AlpTrees4 & Realistic Tree!)
-		local trunkH = 16.5 * scale
-		local barkCol = Color3.fromRGB(92, 64, 44)
-		local leanX = math.sin(seed * 1.3) * 0.35 * scale
-		local leanZ = math.cos(seed * 1.9) * 0.35 * scale
-
-		-- Batang bawah & atas meruncing alami dengan akar menancap kuat
-		makePart({
-			Name = "PineTrunkLower",
-			Size = Vector3.new(trunkH * 0.56 + 2.4, 1.45 * scale, 1.45 * scale),
-			CFrame = CFrame.new(basePos + Vector3.new(leanX * 0.25, trunkH * 0.28 - 0.9, leanZ * 0.25))
-				* CFrame.Angles(0, yawBase, math.rad(90)),
-			Color = barkCol,
-			Material = Enum.Material.Wood,
-			Shape = Enum.PartType.Cylinder,
-			Parent = tree,
-		})
-		makePart({
-			Name = "PineTrunkUpper",
-			Size = Vector3.new(trunkH * 0.54, 0.85 * scale, 0.85 * scale),
-			CFrame = CFrame.new(basePos + Vector3.new(leanX * 0.75, trunkH * 0.72, leanZ * 0.75))
-				* CFrame.Angles(0, yawBase, math.rad(90)),
-			Color = Color3.fromRGB(102, 72, 50),
-			Material = Enum.Material.Wood,
-			Shape = Enum.PartType.Cylinder,
-			CanCollide = false,
-			Parent = tree,
-		})
-		for r = 1, 3 do
-			local rAng = yawBase + math.rad(r * 120)
-			local rDir = Vector3.new(math.cos(rAng), 0, math.sin(rAng))
-			makeWedge({
-				Name = "PineRoot",
-				Size = Vector3.new(0.65 * scale, 1.9 * scale, 1.8 * scale),
-				CFrame = CFrame.lookAt(basePos + rDir * (0.9 * scale) + Vector3.new(0, 0.2 * scale, 0), basePos + rDir * (2.6 * scale) + Vector3.new(0, 0.2 * scale, 0)),
-				Color = barkCol,
-				Material = Enum.Material.Wood,
-				CanCollide = false,
-				Parent = tree,
-			})
-		end
-
-		-- 9 tingkat dahan jarum cemara organik berbulu lembut (SpecialMesh melengkung, BUKAN segitiga/kotak kaku!)
-		local pinePalette = {
-			Color3.fromRGB(40, 74, 44),
-			Color3.fromRGB(48, 86, 50),
-			Color3.fromRGB(56, 98, 54),
-			Color3.fromRGB(64, 110, 58),
-			Color3.fromRGB(74, 122, 62),
-		}
-		for tier = 1, 9 do
-			local t = (tier - 1) / 8
-			local y = basePos.Y + (4.8 + t * 13.4) * scale
-			local radius = (5.8 * (1 - t * 0.76)) * scale
-			local boughCount = if tier <= 4 then 6 elseif tier <= 7 then 5 else 4
-			local tierCol = pinePalette[math.min(#pinePalette, 1 + math.floor(t * 4.5))]
-			for b = 1, boughCount do
-				local ang = yawBase + math.rad(tier * 41 + (b / boughCount) * 360 + ((seed + b) % 13))
-				local lenJitter = 0.88 + ((seed + tier * 3 + b * 7) % 5) * 0.06
-				local bLen = radius * lenJitter
-				local bCF = CFrame.new(basePos.X + leanX * t, y, basePos.Z + leanZ * t)
-					* CFrame.Angles(0, ang, 0)
-					* CFrame.Angles(math.rad(-22 - (tier % 3) * 4), 0, 0)
-					* CFrame.new(0, 0, -bLen * 0.56)
-				makeTreeFoliage(
-					"PineBough",
-					Vector3.new(bLen * 0.56, 0.95 * scale, bLen * 1.15),
-					bCF,
-					tierCol,
-					Enum.Material.LeafyGrass
-				)
-			end
-		end
-		-- Pucuk cemara runcing alami
-		makeTreeFoliage(
-			"PineSpire",
-			Vector3.new(1.8 * scale, 4.4 * scale, 1.8 * scale),
-			CFrame.new(basePos + Vector3.new(leanX, 19.2 * scale, leanZ)),
-			Color3.fromRGB(68, 116, 60),
-			Enum.Material.LeafyGrass
-		)
-	else
-		-- POHON HUTAN REALISTIS DAUN ORGANIK (0% KOTAK! Akar Banir + Batang Miring + 5 Cabang + 18 Rumpun SpecialMesh!)
-		local barkDark = Color3.fromRGB(92, 66, 46)
-		local barkMid = Color3.fromRGB(108, 78, 54)
-		local trunkH = 8.4 * scale
-		local leanX = math.sin(seed * 1.7) * 0.45 * scale
-		local leanZ = math.cos(seed * 2.3) * 0.45 * scale
-
-		-- 4 Akar banir mencengkeram tanah (menancap ke bawah Y-1.6 agar anti-melayang!)
-		for r = 1, 4 do
-			local rAng = yawBase + math.rad(r * 90 + (seed % 25))
-			local rDir = Vector3.new(math.cos(rAng), 0, math.sin(rAng))
-			makeWedge({
-				Name = "RootButtress",
-				Size = Vector3.new(0.95 * scale, 2.6 * scale, 2.5 * scale),
-				CFrame = CFrame.lookAt(basePos + rDir * (1.15 * scale) + Vector3.new(0, 0.4 * scale, 0), basePos + rDir * (3.5 * scale) + Vector3.new(0, 0.4 * scale, 0)),
-				Color = barkDark,
-				Material = Enum.Material.Wood,
-				CanCollide = false,
-				Parent = tree,
-			})
-		end
-
-		-- Batang bawah tebal & batang atas sedikit melengkung alami
-		local lowerTop = basePos + Vector3.new(leanX * 0.4, trunkH * 0.55, leanZ * 0.4)
-		local upperTop = basePos + Vector3.new(leanX, trunkH, leanZ)
-		makePart({
-			Name = "TrunkLower",
-			Size = Vector3.new(trunkH * 0.65 + 2.0, 2.05 * scale, 2.05 * scale),
-			CFrame = CFrame.lookAt(basePos + Vector3.new(0, -1.0, 0), lowerTop)
-				* CFrame.new(0, 0, -(trunkH * 0.32 + 0.5))
-				* CFrame.Angles(0, math.rad(90), 0),
-			Color = barkDark,
-			Material = Enum.Material.Wood,
-			Shape = Enum.PartType.Cylinder,
-			Parent = tree,
-		})
-		makePart({
-			Name = "TrunkUpper",
-			Size = Vector3.new(trunkH * 0.52, 1.45 * scale, 1.45 * scale),
-			CFrame = CFrame.lookAt(lowerTop, upperTop)
-				* CFrame.new(0, 0, -(trunkH * 0.24))
-				* CFrame.Angles(0, math.rad(90), 0),
-			Color = barkMid,
-			Material = Enum.Material.Wood,
-			Shape = Enum.PartType.Cylinder,
-			CanCollide = false,
-			Parent = tree,
-		})
-
-		-- 5 Dahan utama bercabang + 3 lapisan rumpun daun organik SpecialMesh per dahan (0% blok kotak!)
-		local foliagePalette = {
-			Color3.fromRGB(54, 108, 52),
-			Color3.fromRGB(68, 128, 60),
-			Color3.fromRGB(84, 146, 70),
-			Color3.fromRGB(102, 162, 78),
-		}
-
-		local branchCount = 5
-		for b = 1, branchCount do
-			local bAng = yawBase + math.rad((b / branchCount) * 360 + (b % 2) * 16)
-			local reach = (3.6 + (b % 2) * 1.1) * scale
-			local bStart = upperTop - Vector3.new(0, 1.0 * scale, 0)
-			local bEnd = upperTop + Vector3.new(math.cos(bAng) * reach, (1.9 + (b % 2) * 0.9) * scale, math.sin(bAng) * reach)
-			local bLen = (bEnd - bStart).Magnitude
-
-			makePart({
-				Name = "Branch_" .. tostring(b),
-				Size = Vector3.new(bLen, 0.72 * scale, 0.72 * scale),
-				CFrame = CFrame.lookAt(bStart, bEnd)
-					* CFrame.new(0, 0, -bLen * 0.5)
-					* CFrame.Angles(0, math.rad(90), 0),
-				Color = barkMid,
-				Material = Enum.Material.Wood,
-				Shape = Enum.PartType.Cylinder,
-				CanCollide = false,
-				Parent = tree,
-			})
-
-			-- 3 gugusan daun organik lembut di ujung & sekitar tiap cabang
-			for layer = 1, 3 do
-				local spreadAng = bAng + (layer - 2) * 0.55
-				local lOffset = Vector3.new(
-					math.cos(spreadAng) * (1.15 * scale),
-					(layer * 0.72 - 0.45) * scale,
-					math.sin(spreadAng) * (1.15 * scale)
-				)
-				local w = (5.0 - layer * 0.55) * scale
-				local h = (2.8 + (b % 2) * 0.4) * scale
-				local d = (4.6 + (layer % 2) * 0.5) * scale
-				makeTreeFoliage(
-					"FoliageCluster",
-					Vector3.new(w, h, d),
-					CFrame.new(bEnd + lOffset)
-						* CFrame.Angles(math.rad((b * 7 - 12)), spreadAng, math.rad((layer * 9 - 12))),
-					foliagePalette[((b + layer + seed) % #foliagePalette) + 1],
-					if layer == 1 then Enum.Material.LeafyGrass else Enum.Material.Grass
-				)
-			end
-		end
-
-		-- 3 lapisan mahkota puncak organik rindang
-		local crownLayers = {
-			{ Vector3.new(0, 2.5 * scale, 0), Vector3.new(7.4, 3.8, 6.8), foliagePalette[2], 10 },
-			{ Vector3.new(0.9 * scale, 4.1 * scale, -0.7 * scale), Vector3.new(5.8, 3.3, 5.4), foliagePalette[3], -12 },
-			{ Vector3.new(-0.8 * scale, 5.2 * scale, 0.6 * scale), Vector3.new(4.4, 2.6, 4.2), foliagePalette[4], 15 },
-		}
-		for idx, cl in ipairs(crownLayers) do
-			makeTreeFoliage(
-				"CrownOrganic_" .. tostring(idx),
-				cl[2] * scale,
-				CFrame.new(upperTop + cl[1]) * CFrame.Angles(math.rad(cl[4] * 0.4), yawBase + math.rad(idx * 48), math.rad(-cl[4] * 0.3)),
-				cl[3],
-				if idx == 1 then Enum.Material.LeafyGrass else Enum.Material.Grass
-			)
-		end
-	end
+	local species = if style and LOCAL_TREES[style] then style else pickTreeKind(style or (if seed % 3 == 0 then "Pine" else "Oak"), pos.X, pos.Z, scale, seed)
+	-- Pohon buah aslinya kecil; di hutan pun jangan dibesarkan berlebihan
+	placeLocalTree(parent, species, basePos, if SMALL_TREES[species] then math.min(scale, 1.25) else scale * 0.92, seed)
 end
 
 -- === MODEL DETAIL (TANIRO & BANGKU TAMAN) ===
@@ -703,6 +538,7 @@ local CROP_SPARE_COLORS: { [string]: { Color3 } } = {
 	BarisCabai = { Color3.fromRGB(66, 124, 54), Color3.fromRGB(206, 48, 40) },
 	BarisPadi = { Color3.fromRGB(136, 172, 72), Color3.fromRGB(214, 188, 96) },
 	BarisStroberi = { Color3.fromRGB(70, 132, 58), Color3.fromRGB(214, 44, 52) },
+	BarisTomat = { Color3.fromRGB(78, 138, 62), Color3.fromRGB(206, 58, 42) },
 }
 local function placeCropStrip(parent: Instance, kind: string, cf: CFrame)
 	local spareFolder = getSpareFolder()
@@ -710,7 +546,7 @@ local function placeCropStrip(parent: Instance, kind: string, cf: CFrame)
 		local spare = Instance.new("Model")
 		spare.Name = kind
 		local cols = CROP_SPARE_COLORS[kind]
-		local tall = if kind == "BarisJagung" then 4.6 elseif kind == "BarisPadi" then 2.2 else 1.3
+		local tall = if kind == "BarisJagung" or kind == "BarisTomat" then 4.6 elseif kind == "BarisPadi" then 2.2 else 1.3
 		for i = 0, 5 do
 			local x = -5 + i * 2
 			for part = 1, 2 do
@@ -744,6 +580,117 @@ local function placeCropStrip(parent: Instance, kind: string, cf: CFrame)
 	anchor:SetAttribute("Model", kind)
 	anchor:SetAttribute("Cadangan", kind)
 	CollectionService:AddTag(anchor, "ModelDetail")
+end
+
+-- Titik penanda model yang cadangannya dipakai bersama (satu cadangan untuk banyak titik)
+local function placeSharedAnchor(parent: Instance, kind: string, cf: CFrame, scale: number): BasePart
+	local anchor = makePart({
+		Name = "Titik" .. kind,
+		Size = Vector3.new(0.2, 0.2, 0.2),
+		CFrame = cf,
+		Transparency = 1,
+		CanCollide = false,
+		Parent = parent,
+	})
+	anchor.CanQuery = false
+	anchor.CanTouch = false
+	anchor:SetAttribute("Model", kind)
+	anchor:SetAttribute("Cadangan", kind)
+	anchor:SetAttribute("Skala", scale)
+	CollectionService:AddTag(anchor, "ModelDetail")
+	return anchor
+end
+
+local function addSpareBall(spare: Instance, size: Vector3, pos: Vector3, color: Color3)
+	local p = makePart({ Name = "Daun", Size = size, Position = pos, Color = color, Material = Enum.Material.Grass, CanCollide = false, Parent = spare })
+	local sm = Instance.new("SpecialMesh")
+	sm.MeshType = Enum.MeshType.Sphere
+	sm.Parent = p
+end
+
+placeLocalTree = function(parent: Instance, kind: string, basePos: Vector3, scale: number, seed: number)
+	local info = LOCAL_TREES[kind]
+	local spareFolder = getSpareFolder()
+	if not spareFolder:FindFirstChild(kind) then
+		local spare = Instance.new("Model")
+		spare.Name = kind
+		local top = info.Points[#info.Points]
+		-- Cadangan terbaik: pohon resmi Roblox. Bila itu pun tidak termuat, baru bentuk sederhana.
+		local official = CustomAssetService.CloneSlot("Pohon", info.Height * 1.1, true)
+		if official then
+			local box, size = official:GetBoundingBox()
+			official:PivotTo(CFrame.new(-box.Position.X, size.Y / 2 - box.Position.Y - 1.6, -box.Position.Z) * official:GetPivot())
+			official.Parent = spare
+		else
+			makePart({ Name = "Batang", Size = Vector3.new(info.Height, info.Radius * 2, info.Radius * 2), CFrame = CFrame.new(0, info.Height / 2 - 0.6, 0) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(110, 88, 66), Material = Enum.Material.Wood, Shape = Enum.PartType.Cylinder, CanCollide = false, Parent = spare })
+			for k = 0, 4 do
+			local a = k * 2.4
+			local reach = if k == 0 then 0 else info.Height * 0.16
+			addSpareBall(spare, Vector3.new(1, 0.62, 1) * info.Height * 0.42, Vector3.new(top.X + math.cos(a) * reach, info.Height * (0.92 + (k % 2) * 0.12), top.Z + math.sin(a) * reach), info.Crown)
+			end
+		end
+		spare.WorldPivot = CFrame.identity
+		spare.Parent = spareFolder
+	end
+
+	local tree = Instance.new("Model")
+	tree.Name = kind
+	tree.Parent = parent
+	-- Tiap pohon punya ukuran, arah hadap, dan kemiringan sendiri
+	local size = scale * (0.84 + (seed * 37 % 33) / 100)
+	local cf = CFrame.new(basePos - Vector3.new(0, 0.15, 0))
+		* CFrame.Angles(math.rad((seed * 13 % 7) - 3) * 0.7, math.rad(seed * 137 % 360), math.rad((seed * 29 % 7) - 3) * 0.7)
+	local anchor = placeSharedAnchor(tree, kind, cf, size)
+	-- Warna daun sedikit berbeda tiap pohon: lebih tua, lebih muda, atau agak kekuningan
+	local shade = 0.82 + (seed * 53 % 19) / 100
+	local warm = (seed * 31 % 11) / 100
+	anchor:SetAttribute("Warna", Color3.new(math.min(1, shade + warm), math.min(1, shade + warm * 0.35), shade - warm * 0.6))
+	for i = 1, #info.Points - 1 do
+		local a = cf * (info.Points[i] * size)
+		local b = cf * (info.Points[i + 1] * size)
+		local trunk = makePart({
+			Name = "SlimTrunkCollider",
+			Size = Vector3.new((b - a).Magnitude + 0.3, info.Radius * 2 * size, info.Radius * 2 * size),
+			CFrame = CFrame.lookAt((a + b) / 2, b, Vector3.xAxis) * CFrame.Angles(0, math.rad(90), 0),
+			Transparency = 1,
+			Shape = Enum.PartType.Cylinder,
+			Parent = tree,
+		})
+		trunk.CastShadow = false
+	end
+end
+
+-- Bangunan dari BuildingShellConfig: dinding, lantai, kaca, atap, dan tabrakan perabotnya
+local function buildShell(parent: Instance, shellName: string, cf: CFrame): Model
+	local model = Instance.new("Model")
+	model.Name = shellName
+	model.Parent = parent
+	for _, item in ipairs(BuildingShellConfig[shellName]) do
+		local row: any = item
+		local partCF = cf * CFrame.new(row[2], row[3], row[4]) * CFrame.Angles(0, row[15], 0) * CFrame.Angles(row[14], 0, 0) * CFrame.Angles(0, 0, row[16])
+		local props: any = {
+			Name = row[1],
+			Size = Vector3.new(row[5], row[6], row[7]),
+			CFrame = partCF,
+			Color = Color3.fromRGB(row[8], row[9], row[10]),
+			Material = (Enum.Material :: any)[row[11]],
+			Transparency = row[12],
+			CanCollide = row[13],
+			Parent = model,
+		}
+		local part: BasePart = if row[17] then makeWedge(props) else makePart(props)
+		if row[12] > 0 then
+			part.CastShadow = false
+		end
+	end
+	return model
+end
+
+-- Kotak-kotak sederhana untuk model cadangan: x, y, z, lebar, tinggi, dalam, warna
+local function fillSpare(spare: Model, cf: CFrame, boxes: any)
+	for _, b in ipairs(boxes) do
+		makePart({ Name = "Cadangan", Size = Vector3.new(b[4], b[5], b[6]), CFrame = cf * CFrame.new(b[1], b[2], b[3]), Color = b[7], Material = Enum.Material.Wood, CanCollide = false, Parent = spare })
+	end
 end
 
 -- Gumpalan kabut lembut yang hanyut pelan (kabut di sekitar pemain sendiri diatur WeatherVFXController)
@@ -3129,6 +3076,20 @@ local function buildFarmPlot(parent: Instance, plotId: string, areaId: string, p
 	prompt.Enabled = unlocked
 	prompt.Parent = soil
 
+	-- Tombol kedua: kesuburan tanah, riwayat tanam, & pemeriksaan daun
+	local inspect = Instance.new("ProximityPrompt")
+	inspect.Name = "InspectPrompt"
+	inspect.ActionText = "Periksa Daun & Tanah"
+	inspect.ObjectText = ""
+	inspect.KeyboardKeyCode = Enum.KeyCode.R
+	inspect.GamepadKeyCode = Enum.KeyCode.ButtonY
+	inspect.UIOffset = Vector2.new(0, 78)
+	inspect.HoldDuration = 0
+	inspect.MaxActivationDistance = 9
+	inspect.RequiresLineOfSight = false
+	inspect.Enabled = unlocked
+	inspect.Parent = soil
+
 	table.insert(allPlotModels, plot)
 	return plot
 end
@@ -4275,7 +4236,7 @@ local function buildResearchPrologueZone(parent: Instance)
 			local lbl = Instance.new("TextLabel")
 			lbl.Size = UDim2.fromScale(1, 1)
 			lbl.BackgroundTransparency = 1
-			lbl.Font = Enum.Font.Fondamento
+			lbl.Font = Enum.Font.BuilderSansBold
 			lbl.TextSize = 42
 			lbl.TextColor3 = Color3.fromRGB(252, 242, 216)
 			lbl.TextStrokeColor3 = Color3.fromRGB(54, 36, 20)
@@ -4321,10 +4282,51 @@ local function buildResearchPrologueZone(parent: Instance)
 	})
 	addCarvedSign(rBeam, "Kebun Riset Fakultas", "Lahan Uji Pertanian Lapangan")
 
-	buildGreenhouse(zone, Vector3.new(43, 0, 2132), "Rumah Kaca Riset", -1)
+	-- Rumah kaca riset (48 x 40 stud): rangka baja, bedengan tomat berteralis, meja semai, & tandon nutrisi
+	do
+		local at = Vector3.new(50, TerrainBuilder.GetGroundY(50, 2136), 2136)
+		local cf = CFrame.lookAt(at, at + Vector3.new(-10, 0, 0))
+		local house = buildShell(zone, "RumahKaca", cf)
+		house.Name = "GreenhousePenelitian"
+		local spare = placeDetailModel(house, "RumahKacaRinci", "CadanganRumahKaca", cf)
+		local steel = Color3.fromRGB(226, 230, 230)
+		local boxes: any = { { 0, 18.3, 0, 49, 0.5, 0.6, steel :: any }, { 0, 11.7, -19.7, 48, 0.4, 0.5, steel :: any }, { 0, 11.7, 19.7, 48, 0.4, 0.5, steel :: any } }
+		for k = -4, 4 do
+			for _, side in ipairs({ -1, 1 }) do
+				if not (k == 0 and side == -1) then
+					table.insert(boxes, { k * 5.9, 6.2, side * 19.7, 0.4, 11, 0.4, steel :: any })
+				end
+			end
+		end
+		for _, side in ipairs({ -1, 1 }) do
+			table.insert(boxes, { side * 21.4, 3.5, 3.9, 3.2, 0.3, 25, Color3.fromRGB(142, 104, 68) :: any })
+			table.insert(boxes, { side * 13, 3.5, -17.7, 9, 0.3, 2.6, Color3.fromRGB(142, 104, 68) :: any })
+		end
+		fillSpare(spare, cf, boxes)
+
+		-- Bedengan: dua lajur tomat di tengah, lalu cabai, lalu stroberi & kubis
+		for _, side in ipairs({ -1, 1 }) do
+			for col, kind in ipairs({ "BarisTomat", "BarisCabai", if side == 1 then "BarisStroberi" else "BarisKubis" }) do
+				for k = 0, 1 do
+					placeCropStrip(house, kind, cf * CFrame.new(side * 5.2 * col, 1.3, -2.1 + k * 12) * CFrame.Angles(0, math.rad(if (col + k) % 2 == 0 then 90 else -90), 0))
+				end
+			end
+		end
+		for _, side in ipairs({ -1, 1 }) do
+			local lamp = makePart({ Name = "CahayaRumahKaca", Size = Vector3.new(1, 1, 1), CFrame = cf * CFrame.new(side * 12, 9.6, 3), Transparency = 1, CanCollide = false, Parent = house })
+			local light = Instance.new("PointLight")
+			light.Color = Color3.fromRGB(255, 242, 210)
+			light.Brightness = 0.9
+			light.Range = 26
+			light.Shadows = false
+			light.Parent = lamp
+		end
+		local sign = makePart({ Name = "PapanRumahKaca", Size = Vector3.new(9.4, 1.9, 0.3), CFrame = cf * CFrame.new(0, 11.1, -20.5), Color = Color3.fromRGB(58, 92, 66), Material = Enum.Material.WoodPlanks, CanCollide = false, Parent = house })
+		addCarvedSign(sign, "Rumah Kaca Riset", "Masuk untuk Mengamati Tanaman")
+	end
 
 	-- Papan keterangan petak uji (kecil, setinggi pinggang)
-	local function plotSign(pos: Vector3, look: Vector3, title: string, subtitle: string)
+	local function plotSign(pos: Vector3, look: Vector3, title: string, subtitle: string, noteId: string?)
 		local gy = TerrainBuilder.GetGroundY(pos.X, pos.Z)
 		local cf = CFrame.lookAt(Vector3.new(pos.X, gy, pos.Z), Vector3.new(look.X, gy, look.Z))
 		for _, px in ipairs({ -1.3, 1.3 }) do
@@ -4332,6 +4334,16 @@ local function buildResearchPrologueZone(parent: Instance)
 		end
 		local board = makePart({ Name = "PapanPetakUji", Size = Vector3.new(3.6, 1.5, 0.14), CFrame = cf * CFrame.new(0, 2.6, 0), Color = Color3.fromRGB(58, 92, 66), Material = Enum.Material.WoodPlanks, Parent = zone })
 		addCarvedSign(board, title, subtitle)
+		if noteId then
+			local prompt = Instance.new("ProximityPrompt")
+			prompt.ObjectText = title
+			prompt.ActionText = "Amati Petak"
+			prompt.HoldDuration = 0
+			prompt.MaxActivationDistance = 11
+			prompt.RequiresLineOfSight = false
+			prompt.Parent = board
+			table.insert(interactivePrompts.PlotSigns, { Prompt = prompt, Id = noteId })
+		end
 	end
 
 	-- Satu blok ladang: guludan tanah memanjang, selang irigasi tetes, dan baris tanaman sungguhan
@@ -4365,7 +4377,7 @@ local function buildResearchPrologueZone(parent: Instance)
 			end
 		end
 		local signZ = z0 - 3.4
-		plotSign(Vector3.new(signX, 0, signZ), Vector3.new(signX, 0, signZ - 10), title, subtitle)
+		plotSign(Vector3.new(signX, 0, signZ), Vector3.new(signX, 0, signZ - 10), title, subtitle, string.sub(title, -2))
 	end
 	buildFieldBlock(-110, 7, 2054, 5, 5.6, "BarisJagung", "Petak Uji A1", "Jagung Manis", -30)
 	buildFieldBlock(-110, 7, 2091, 5, 5.4, "BarisKubis", "Petak Uji A2", "Kubis Organik", -30)
@@ -4384,14 +4396,42 @@ local function buildResearchPrologueZone(parent: Instance)
 		end
 		for row = 0, 5 do
 			for i = 0, 6 do
-				placeCropStrip(zone, "BarisPadi", CFrame.new(-104 + i * 12, gy + 0.1, 2174 + row * 5.6))
+				placeCropStrip(zone, "BarisPadi", CFrame.new(-104 + i * 12, gy - 0.2, 2174 + row * 5.6))
 			end
 		end
-		plotSign(Vector3.new(-26, 0, 2165), Vector3.new(-26, 0, 2150), "Petak Uji C1", "Padi Sawah")
+		plotSign(Vector3.new(-26, 0, 2165), Vector3.new(-26, 0, 2150), "Petak Uji C1", "Padi Sawah", "C1")
 	end
 
 	-- Laboratorium lapangan, stasiun cuaca, menara air, & kotak kompos
-	buildGhibliCottage(zone, "LaboratoriumLapangan", Vector3.new(-72, 0, 2141), Vector3.new(0, 0, 2141), Color3.fromRGB(96, 112, 118), false, "Laboratorium Lapangan")
+	do
+		local at = Vector3.new(-72, TerrainBuilder.GetGroundY(-72, 2141), 2141)
+		local cf = CFrame.lookAt(at, at + Vector3.new(10, 0, 0))
+		local lab = buildShell(zone, "Laboratorium", cf)
+		lab.Name = "LaboratoriumLapangan"
+		local spare = placeDetailModel(lab, "LabRinci", "CadanganLaboratorium", cf)
+		local pale, dark = Color3.fromRGB(230, 230, 222), Color3.fromRGB(58, 64, 68)
+		fillSpare(spare, cf, {
+			{ 0, 2.4, 8.9, 27, 3.2, 2.6, pale :: any },
+			{ 0, 4.1, 8.9, 27, 0.24, 2.8, dark :: any },
+			{ 0, 2.4, 1.2, 12.8, 3.2, 3.3, pale :: any },
+			{ 0, 4.1, 1.2, 13, 0.24, 3.6, dark :: any },
+			{ -13.9, 4.8, -6.8, 2.7, 8, 4.3, pale :: any },
+			{ 14, 4.4, -7.2, 2.7, 7.2, 2.9, pale :: any },
+			{ 14, 4.1, 0, 2.8, 0.24, 8, dark :: any },
+		})
+		for _, lamp in ipairs(lab:GetChildren()) do
+			if lamp.Name == "LampuLab" then
+				local light = Instance.new("PointLight")
+				light.Color = Color3.fromRGB(255, 248, 232)
+				light.Brightness = 1.1
+				light.Range = 20
+				light.Shadows = false
+				light.Parent = lamp
+			end
+		end
+		local sign = makePart({ Name = "PapanLaboratorium", Size = Vector3.new(11, 1.7, 0.3), CFrame = cf * CFrame.new(0, 11.3, -16.9), Color = Color3.fromRGB(58, 92, 66), Material = Enum.Material.WoodPlanks, CanCollide = false, Parent = lab })
+		addCarvedSign(sign, "Laboratorium Lapangan", "Uji Tanah & Penyakit Tanaman")
+	end
 	do
 		local steel = Color3.fromRGB(186, 192, 196)
 		local wp = Vector3.new(84, TerrainBuilder.GetGroundY(84, 2106), 2106)
@@ -4408,6 +4448,14 @@ local function buildResearchPrologueZone(parent: Instance)
 		end
 		local panel = makePart({ Name = "KotakDataCuaca", Size = Vector3.new(1.5, 1.2, 0.6), Position = wp + Vector3.new(0, 2.6, -0.3), Color = Color3.fromRGB(226, 230, 228), Material = Enum.Material.Metal, Parent = zone })
 		addBillboard(panel, "Stasiun Cuaca Mini", "Suhu, angin, & curah hujan", 9.4, nil, 80)
+		local weatherPrompt = Instance.new("ProximityPrompt")
+		weatherPrompt.ObjectText = "Stasiun Cuaca"
+		weatherPrompt.ActionText = "Baca Data Cuaca"
+		weatherPrompt.HoldDuration = 0
+		weatherPrompt.MaxActivationDistance = 11
+		weatherPrompt.RequiresLineOfSight = false
+		weatherPrompt.Parent = panel
+		interactivePrompts.WeatherStation = weatherPrompt
 
 		local tp = Vector3.new(112, TerrainBuilder.GetGroundY(112, 2104), 2104)
 		for _, sx in ipairs({ -2.6, 2.6 }) do
@@ -4421,7 +4469,7 @@ local function buildResearchPrologueZone(parent: Instance)
 		makePart({ Name = "PipaAir", Size = Vector3.new(13, 0.35, 0.35), CFrame = CFrame.new(tp + Vector3.new(0, 6.4, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(216, 220, 220), Shape = Enum.PartType.Cylinder, Parent = zone })
 
 		for k = 0, 2 do
-			local bp = Vector3.new(66 + k * 6.4, TerrainBuilder.GetGroundY(66 + k * 6.4, 2150), 2150)
+			local bp = Vector3.new(90 + k * 6.4, TerrainBuilder.GetGroundY(90 + k * 6.4, 2150), 2150)
 			for _, w in ipairs({ { Vector3.new(-2.8, 1.1, 0), Vector3.new(0.3, 2.4, 5) }, { Vector3.new(2.8, 1.1, 0), Vector3.new(0.3, 2.4, 5) }, { Vector3.new(0, 1.1, 2.5), Vector3.new(5.9, 2.4, 0.3) } }) do
 				makePart({ Name = "BakKompos", Size = w[2], Position = bp + w[1], Color = Color3.fromRGB(124, 92, 60), Material = Enum.Material.WoodPlanks, Parent = zone })
 			end
@@ -4429,12 +4477,14 @@ local function buildResearchPrologueZone(parent: Instance)
 		end
 	end
 
-	-- Kebun buah di bagian belakang
+	-- Kebun buah di bagian belakang: lima jenis pohon buah lokal, tidak ada dua yang sama persis
+	local orchard = { "PohonMangga", "PohonPisang", "PohonJambu", "PohonKelapa", "PohonPepaya" }
 	for row = 0, 1 do
 		for col = 0, 9 do
 			local tx = -104 + col * 24.5
 			if math.abs(tx - 0) > 10 then
-				buildRealisticTree(zone, Vector3.new(tx, 0, 2234 + row * 28), 0.95 + ((col + row) % 3) * 0.08, "Oak")
+				local kind = orchard[(col * 2 + row * 3) % #orchard + 1]
+				buildRealisticTree(zone, Vector3.new(tx + math.sin(col * 2.1 + row) * 2.5, 0, 2234 + row * 28 + math.cos(col * 1.7) * 2), 1.02, kind)
 			end
 		end
 	end
@@ -4471,39 +4521,19 @@ local function buildResearchPrologueZone(parent: Instance)
 		Parent = zone,
 	})
 	local deskTop = makePart({
-		Name = "ResearchDesk",
-		Size = Vector3.new(6.0, 2.4, 2.8),
-		Position = deskPos + Vector3.new(0, 2.05, 0),
-		Color = Color3.fromRGB(132, 92, 58),
-		Material = Enum.Material.Wood,
+		Name = "ResearchDesk", -- tabrakan & prompt saja; bentuk mejanya dari model MejaRiset
+		Size = Vector3.new(6.6, 2.62, 3.1),
+		Position = deskPos + Vector3.new(0, 0.95 + 1.31, 0),
+		Transparency = 1,
 		Parent = zone,
 	})
-	makePart({
-		Name = "ClipboardWood",
-		Size = Vector3.new(1.4, 0.12, 1.8),
-		CFrame = CFrame.new(deskPos + Vector3.new(-1.0, 3.33, 0)) * CFrame.Angles(0, math.rad(14), 0),
-		Color = Color3.fromRGB(158, 112, 66),
-		Material = Enum.Material.Wood,
-		CanCollide = false,
-		Parent = zone,
-	})
-	makePart({
-		Name = "ClipboardPaper",
-		Size = Vector3.new(1.15, 0.14, 1.5),
-		CFrame = CFrame.new(deskPos + Vector3.new(-1.0, 3.35, 0)) * CFrame.Angles(0, math.rad(14), 0),
-		Color = Color3.fromRGB(248, 246, 238),
-		CanCollide = false,
-		Parent = zone,
-	})
-	makePart({
-		Name = "SoilSampleJar",
-		Size = Vector3.new(0.75, 0.95, 0.75),
-		Position = deskPos + Vector3.new(1.2, 3.73, -0.2),
-		Color = Color3.fromRGB(116, 86, 56),
-		Material = Enum.Material.Glass,
-		Transparency = 0.25,
-		CanCollide = false,
-		Parent = zone,
+	local wood = Color3.fromRGB(150, 108, 68)
+	local deskCF = CFrame.new(deskPos + Vector3.new(0, 0.95, 0))
+	fillSpare(placeDetailModel(zone, "MejaRiset", "CadanganMejaRiset", deskCF), deskCF, {
+		{ 0, 2.5, 0, 6.6, 0.22, 3.1, wood :: any },
+		{ -2.9, 1.2, 0, 0.3, 2.4, 2.8, wood :: any },
+		{ 2.9, 1.2, 0, 0.3, 2.4, 2.8, wood :: any },
+		{ -0.6, 2.66, -0.3, 1, 0.08, 1.3, Color3.fromRGB(246, 243, 232) :: any },
 	})
 
 	addBillboard(deskTop, "Meja Catatan Lapangan", "Pos Pengamatan Kebun Riset", 4.6, nil, 110)
@@ -4519,23 +4549,17 @@ local function buildResearchPrologueZone(parent: Instance)
 
 	-- 2 Stasiun Pengamatan Lapangan Interaktif di Kebun Riset (menghidupkan naskah awal mahasiswa pertanian!)
 	local soilProbePos = Vector3.new(-16, TerrainBuilder.GetGroundY(-16, 2094), 2094)
+	local soilCF = CFrame.lookAt(soilProbePos, Vector3.new(0, soilProbePos.Y, 2106))
 	local soilStation = makePart({
-		Name = "StasiunUjiTanah",
-		Size = Vector3.new(2.2, 2.2, 2.2),
-		Position = soilProbePos + Vector3.new(0, 1.1, 0),
-		Color = Color3.fromRGB(134, 96, 62),
-		Material = Enum.Material.WoodPlanks,
+		Name = "StasiunUjiTanah", -- tabrakan & prompt saja; bentuk alatnya dari model AlatPH
+		Size = Vector3.new(4, 2.5, 2.3),
+		CFrame = soilCF * CFrame.new(0, 1.25, 0),
+		Transparency = 1,
 		Parent = zone,
 	})
-	makePart({
-		Name = "SoilSensorTube",
-		Size = Vector3.new(0.55, 1.3, 0.55),
-		Position = soilStation.Position + Vector3.new(0, 1.55, 0),
-		Color = Color3.fromRGB(116, 214, 188),
-		Material = Enum.Material.Glass,
-		Transparency = 0.25,
-		CanCollide = false,
-		Parent = zone,
+	fillSpare(placeDetailModel(zone, "AlatPH", "CadanganAlatPH", soilCF), soilCF, {
+		{ 0, 1.25, 0, 4, 2.5, 2.3, Color3.fromRGB(150, 108, 68) :: any },
+		{ 0.9, 2.8, 0, 1.5, 0.6, 1.1, Color3.fromRGB(228, 231, 230) :: any },
 	})
 	addBillboard(soilStation, "Alat Uji pH Tanah", "Sampel Humus Kebun Riset", 3.6, nil, 85)
 	local soilPrompt = Instance.new("ProximityPrompt")
@@ -4553,22 +4577,18 @@ local function buildResearchPrologueZone(parent: Instance)
 	})
 
 	local specimenPos = Vector3.new(16, TerrainBuilder.GetGroundY(16, 2094), 2094)
+	local specimenCF = CFrame.lookAt(specimenPos, Vector3.new(0, specimenPos.Y, 2106))
 	local specimenBox = makePart({
-		Name = "KotakSpesimenTanaman",
-		Size = Vector3.new(2.6, 1.8, 2.2),
-		Position = specimenPos + Vector3.new(0, 0.9, 0),
-		Color = Color3.fromRGB(142, 104, 68),
-		Material = Enum.Material.WoodPlanks,
+		Name = "KotakSpesimenTanaman", -- tabrakan & prompt saja; bentuknya dari model SpesimenDaun
+		Size = Vector3.new(4.6, 2.5, 2.5),
+		CFrame = specimenCF * CFrame.new(0, 1.25, 0),
+		Transparency = 1,
 		Parent = zone,
 	})
-	makePart({
-		Name = "WiltedSamplePlant",
-		Size = Vector3.new(1.4, 1.2, 1.4),
-		Position = specimenBox.Position + Vector3.new(0, 1.25, 0),
-		Color = Color3.fromRGB(162, 148, 72),
-		Material = Enum.Material.LeafyGrass,
-		CanCollide = false,
-		Parent = zone,
+	fillSpare(placeDetailModel(zone, "SpesimenDaun", "CadanganSpesimen", specimenCF), specimenCF, {
+		{ 0, 1.25, 0, 4.6, 2.4, 2.5, Color3.fromRGB(150, 108, 68) :: any },
+		{ -0.4, 2.52, 0, 3, 0.1, 1.7, Color3.fromRGB(246, 243, 232) :: any },
+		{ -0.4, 2.6, 0, 2.2, 0.06, 0.8, Color3.fromRGB(120, 140, 70) :: any },
 	})
 	addBillboard(specimenBox, "Spesimen Daun Layu", "Pengamatan Penyakit Tanaman", 3.6, nil, 85)
 	local specPrompt = Instance.new("ProximityPrompt")
@@ -4584,6 +4604,57 @@ local function buildResearchPrologueZone(parent: Instance)
 		Title = "Catatan Patologi Tanaman",
 		Note = "Bercak cokelat saat hujan menandakan Jamur Daun (atasi dengan Fungisida), sedangkan layu mendadak pada batang adalah Layu Bakteri (Bakterisida)!",
 	})
+
+	-- Petak Percobaan: dua petak tomat yang bisa dimainkan (diatur ResearchTrialService)
+	do
+		for kind, height in pairs({ TomatMuda = 1, TomatRemaja = 2.5, TomatBuah = 4 }) do
+			local spare = Instance.new("Model")
+			spare.Name = kind
+			makePart({ Name = "Batang", Size = Vector3.new(0.14, height, 0.14), Position = Vector3.new(0, height / 2, 0), Color = Color3.fromRGB(104, 138, 66), Material = Enum.Material.Grass, CanCollide = false, Parent = spare })
+			addSpareBall(spare, Vector3.new(0.5, 0.7, 0.5) * height, Vector3.new(0, height * 0.65, 0), Color3.fromRGB(78, 138, 62))
+			if kind == "TomatBuah" then
+				addSpareBall(spare, Vector3.new(0.45, 0.4, 0.45), Vector3.new(0.7, 1.6, -0.5), Color3.fromRGB(214, 60, 44))
+			end
+			spare.WorldPivot = CFrame.identity
+			spare.Parent = getSpareFolder()
+		end
+		local function trialPrompt(parentPart: BasePart, objectText: string, actionText: string, distance: number): ProximityPrompt
+			local p = Instance.new("ProximityPrompt")
+			p.ObjectText = objectText
+			p.ActionText = actionText
+			p.HoldDuration = 0
+			p.MaxActivationDistance = distance
+			p.RequiresLineOfSight = false
+			p.Parent = parentPart
+			return p
+		end
+		local function trialBed(x: number, letter: string)
+			local gy = TerrainBuilder.GetGroundY(x, 2099)
+			local center = Vector3.new(x, gy, 2099)
+			local soil: BasePart = makePart({ Name = "TanahPercobaan" .. letter, Size = Vector3.new(10, 1.1, 6), Position = center + Vector3.new(0, 0.3, 0), Color = Color3.fromRGB(112, 82, 54), Material = Enum.Material.Ground, Parent = zone })
+			for _, side in ipairs({ -1, 1 }) do
+				makePart({ Name = "PapanBedeng", Size = Vector3.new(10.8, 1.3, 0.4), Position = center + Vector3.new(0, 0.3, side * 3.2), Color = Color3.fromRGB(142, 106, 70), Material = Enum.Material.WoodPlanks, Parent = zone })
+				makePart({ Name = "PapanBedeng", Size = Vector3.new(0.4, 1.3, 6), Position = center + Vector3.new(side * 5.2, 0.3, 0), Color = Color3.fromRGB(142, 106, 70), Material = Enum.Material.WoodPlanks, Parent = zone })
+			end
+			-- Mistar tinggi tanaman, berselang-seling supaya mudah dibaca
+			for k = 0, 7 do
+				makePart({ Name = "Mistar", Size = Vector3.new(0.34, 0.6, 0.12), Position = center + Vector3.new(-4.6, 1.15 + k * 0.6, 2.5), Color = if k % 2 == 0 then Color3.fromRGB(244, 240, 226) else Color3.fromRGB(196, 74, 58), CanCollide = false, Parent = zone })
+			end
+			return { Soil = soil, Prompt = trialPrompt(soil, "Petak " .. letter, "Mulai dari papan percobaan", 9) }
+		end
+		local boardGY = TerrainBuilder.GetGroundY(33, 2099)
+		local boardCF = CFrame.lookAt(Vector3.new(33, boardGY, 2099), Vector3.new(10, boardGY, 2103))
+		for _, px in ipairs({ -2.6, 2.6 }) do
+			makePart({ Name = "TiangPapanPercobaan", Size = Vector3.new(0.4, 5.4, 0.4), CFrame = boardCF * CFrame.new(px, 2.5, 0.15), Color = Color3.fromRGB(108, 76, 46), Material = Enum.Material.Wood, Parent = zone })
+		end
+		local board = makePart({ Name = "PapanPercobaan", Size = Vector3.new(5.8, 2.7, 0.3), CFrame = boardCF * CFrame.new(0, 3.7, 0), Color = Color3.fromRGB(58, 92, 66), Material = Enum.Material.WoodPlanks, Parent = zone })
+		addCarvedSign(board, "Petak Percobaan", "Bandingkan & catat hasilnya")
+		interactivePrompts.TrialStation = {
+			Board = trialPrompt(board, "Petak Percobaan", "Buka Papan Percobaan", 12),
+			BedA = trialBed(44, "A"),
+			BedB = trialBed(59, "B"),
+		}
+	end
 
 	local hendraGY = TerrainBuilder.GetGroundY(9.5, 2130)
 	addDialogNPC(
@@ -4613,6 +4684,7 @@ local function buildResearchPrologueZone(parent: Instance)
 		{
 			"Lihat selang hitam di atas guludan itu? Namanya irigasi tetes. Air menetes pelan tepat di akar, jadi jauh lebih hemat daripada menyiram seluruh lahan.",
 			"Guludan dibuat supaya akar tidak terendam saat hujan. Di sela-selanya air bisa mengalir keluar.",
+			"Mau coba meneliti sendiri? Buka papan Petak Percobaan di depan rumah kaca. Bandingkan dua petak tomat, ukur tiap minggu, lalu ambil kesimpulan.",
 		}
 	)
 	addDialogNPC(
@@ -4627,6 +4699,7 @@ local function buildResearchPrologueZone(parent: Instance)
 		{
 			"Lembaran gelap di petak stroberi itu mulsa plastik. Gunanya menahan gulma dan menjaga tanah tetap lembap.",
 			"Sawah uji di seberang sana kami airi dangkal saja, supaya akar padi tetap dapat udara.",
+			"Kalau pakai Petak Percobaan, ingat: ubah SATU hal saja di antara kedua petak. Itu sebabnya perbandingannya bisa dipercaya.",
 		}
 	)
 
@@ -4646,7 +4719,8 @@ local function buildResearchPrologueZone(parent: Instance)
 	for _, rt in ipairs(researchTrees) do
 		buildRealisticTree(zone, rt[1], rt[2], rt[3])
 	end
-	-- Hutan mengelilingi kebun riset: dua lapis pohon tak beraturan di luar pagar
+	-- Hutan mengelilingi kebun riset: jenis pohonnya campuran, dua lapis tak beraturan di luar pagar
+	local forest = { "Oak", "PohonTrembesi", "Pine", "PohonRandu", "Oak", "PohonKelapa", "Pine", "PohonPisang", "Oak" }
 	for i = 0, 43 do
 		local u = i / 44 * 4
 		local side, t = math.floor(u), (u % 1) * 2 - 1
@@ -4661,7 +4735,7 @@ local function buildResearchPrologueZone(parent: Instance)
 		else
 			px, pz = (if t < 0 then -1 else 1) * (40 + math.abs(t) * 110), 2022 - out * 0.9
 		end
-		buildRealisticTree(zone, Vector3.new(px + math.sin(i * 2.3) * 6, 0, pz + math.cos(i * 1.7) * 5), 1.4 + (i % 5) * 0.12, if i % 3 == 0 then "Pine" else "Oak")
+		buildRealisticTree(zone, Vector3.new(px + math.sin(i * 2.3) * 6, 0, pz + math.cos(i * 1.7) * 5), 1.4 + (i % 5) * 0.12, forest[(i * 5) % #forest + 1])
 	end
 end
 
@@ -5266,6 +5340,8 @@ function GhibliMapBuilder.Build()
 	table.clear(interactivePrompts.DialogNPCs)
 	table.clear(interactivePrompts.HutDusts)
 	table.clear(interactivePrompts.ResearchSamples)
+	table.clear(interactivePrompts.PlotSigns)
+	interactivePrompts.WeatherStation = nil
 	interactivePrompts.Bed = nil
 	interactivePrompts.ResearchPortal = nil
 	interactivePrompts.ResearchDesk = nil
@@ -6617,9 +6693,11 @@ function GhibliMapBuilder.UnlockExpansionVisuals(areaId: string)
 		local soil = plot:FindFirstChild("Soil")
 		if soil and soil:IsA("BasePart") then
 			soil.Color = Color3.fromRGB(148, 118, 86)
-			local prompt = soil:FindFirstChild("FarmPrompt")
-			if prompt and prompt:IsA("ProximityPrompt") then
-				prompt.Enabled = true
+			for _, promptName in ipairs({ "FarmPrompt", "InspectPrompt" }) do
+				local prompt = soil:FindFirstChild(promptName)
+				if prompt and prompt:IsA("ProximityPrompt") then
+					prompt.Enabled = true
+				end
 			end
 		end
 	end

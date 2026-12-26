@@ -54,6 +54,7 @@ Players.PlayerRemoving:Connect(function(player)
 end)
 
 local Services = script.Parent:WaitForChild("Services")
+local PlotNotesConfig = require(game:GetService("ReplicatedStorage"):WaitForChild("Configs"):WaitForChild("PlotNotesConfig"))
 local DataService = require(Services:WaitForChild("DataService"))
 local TerrainBuilder = require(Services:WaitForChild("TerrainBuilder"))
 local GhibliMapBuilder = require(Services:WaitForChild("GhibliMapBuilder"))
@@ -65,6 +66,8 @@ local VehicleService = require(Services:WaitForChild("VehicleService"))
 local TrafficService = require(Services:WaitForChild("TrafficService"))
 local ToolVisualService = require(Services:WaitForChild("ToolVisualService"))
 local VillageDetailBuilder = require(Services:WaitForChild("VillageDetailBuilder"))
+local ResearchTrialService = require(Services:WaitForChild("ResearchTrialService"))
+local VillagerRequestService = require(Services:WaitForChild("VillagerRequestService"))
 
 -- 1. Buat seluruh RemoteEvents komunikasi Client <-> Server
 local remotes = ReplicatedStorage:FindFirstChild("Remotes")
@@ -101,6 +104,12 @@ local remoteNames = {
 	"FishingState",
 	"DemoAction",
 	"FarmActionFX",
+	"OpenPlotInspect",
+	"PlotAction",
+	"TrialUI",
+	"TrialAction",
+	"VillagerDeliver",
+	"ShowNote",
 }
 
 for _, rName in ipairs(remoteNames) do
@@ -122,6 +131,10 @@ WeatherService.Init(remotes, GhibliMapBuilder)
 EnergyService.Init(DataService, WeatherService, remotes)
 ShopAndQuestService.Init(DataService, GhibliMapBuilder, WeatherService, remotes)
 VehicleService.Init(remotes)
+VillagerRequestService.Init(DataService, ToolVisualService, remotes, function(player, metric, delta)
+	ShopAndQuestService.RecordMetric(player, metric, delta)
+end)
+TrafficService.SetDialogHooks(VillagerRequestService.Decorate, VillagerRequestService.Register)
 TrafficService.Init(remotes)
 FarmService.Init(
 	DataService,
@@ -146,6 +159,9 @@ ToolVisualService.Init()
 -- 4. Hubungkan ProximityPrompt Toko, Rumah Pemain (Tidur), dan Papan Ekspansi Lahan
 local prompts = GhibliMapBuilder.GetPrompts()
 local openShopRemote = remotes:WaitForChild("OpenShopUI") :: RemoteEvent
+if prompts.TrialStation then
+	ResearchTrialService.Init(DataService, ToolVisualService, prompts.TrialStation, remotes)
+end
 
 for shopId, prompt in pairs(prompts.Shops) do
 	prompt.Triggered:Connect(function(player)
@@ -177,7 +193,7 @@ if prompts.ResearchDesk then
 		local nextHint = if done >= 3
 			then "Seluruh data riset lengkap (3/3)! Sekarang melangkahlah ke utara menyusuri Jalan Pulang berkabut."
 			else ("Data riset tercatat (" .. tostring(done) .. "/3). Periksa juga sampel Tanah Uji & Daun Layu di Kebun Riset!")
-		DataService.Notify(player, "📓 Meja Catatan Lapangan", nextHint, "Education")
+		DataService.Notify(player, "Meja Catatan Lapangan", nextHint, "Education")
 	end)
 end
 
@@ -191,7 +207,48 @@ for _, sampleInfo in ipairs(prompts.ResearchSamples or {}) do
 		local done = DataService.Get(player).Stats.ResearchChecks or 0
 		local tag = if isNew then (" (" .. tostring(done) .. "/3 • +25 XP!)") else " (Sudah tercatat)"
 		local readyNote = if done >= 3 then " • Riset tuntas! Silakan menuju Jalan Pulang di utara." else ""
-		DataService.Notify(player, "🔬 " .. sampleInfo.Title .. tag, sampleInfo.Note .. readyNote, "Education")
+		DataService.Notify(player, sampleInfo.Title .. tag, sampleInfo.Note .. readyNote, "Education")
+	end)
+end
+
+-- Papan petak uji & stasiun cuaca: isinya dibaca di jendela, jadi bisa dibaca pelan-pelan
+local showNoteRemote = remotes:WaitForChild("ShowNote") :: RemoteEvent
+for _, sign in ipairs(prompts.PlotSigns or {}) do
+	sign.Prompt.Triggered:Connect(function(player)
+		local note = PlotNotesConfig.Get(sign.Id)
+		if not note then
+			return
+		end
+		local isNew, count = DataService.RecordPlotNote(player, note.Id)
+		if isNew then
+			DataService.AddXP(player, PlotNotesConfig.XP)
+		end
+		showNoteRemote:FireClient(player, {
+			Title = note.Title,
+			Subtitle = note.Crop,
+			Sections = { { "Yang terlihat", note.Look }, { "Mengapa begitu", note.Why } },
+			Footer = "Petak diamati: " .. tostring(count) .. " dari " .. tostring(#PlotNotesConfig.Notes) .. (if isNew then ". Tercatat di Jurnal, +" .. tostring(PlotNotesConfig.XP) .. " XP." else "."),
+		})
+	end)
+end
+if prompts.WeatherStation then
+	prompts.WeatherStation.Triggered:Connect(function(player)
+		local r = WeatherService.GetStationReport()
+		showNoteRemote:FireClient(player, {
+			Title = "Stasiun Cuaca",
+			Subtitle = r.Weather .. ", pukul " .. r.Clock .. " (" .. string.lower(r.Phase) .. ")",
+			Readings = {
+				{ "Suhu", tostring(r.Temp) .. " °C" },
+				{ "Kelembapan", tostring(r.Humidity) .. "%" },
+				{ "Angin", tostring(r.Wind) .. " km/jam" },
+				{ "Hujan", tostring(r.Rain) .. " mm/jam" },
+			},
+			Sections = {
+				{ "Cocok ditanam sekarang", table.concat(r.Crops, ", ") .. "." },
+				{ "Cuaca berikutnya: " .. r.Next, r.NextTip },
+			},
+			Footer = "Angka ini simulasi di dalam game, bukan cuaca sungguhan.",
+		})
 	end)
 end
 
@@ -336,7 +393,7 @@ if compostPrompt then
 		DataService.Sync(player)
 		DataService.Notify(
 			player,
-			"🌿 +1 Pupuk Organik Gratis!",
+			"+1 Pupuk Organik Gratis!",
 			"Kamu mengambil 1x Pupuk Kompos Organik dari Kandang Ternak Desa. Gunakan pada tanaman untuk hasil Kualitas Unggul (+25%)!",
 			"Success"
 		)
@@ -364,7 +421,7 @@ for _, animalInfo in ipairs(VillageDetailBuilder.GetAnimalPrompts()) do
 
 		local pos = animalInfo.Model:GetPivot().Position
 		ToolVisualService.Swing(player, "Plant")
-		ToolVisualService.FX(pos + Vector3.new(0, 1.4, 0), "Heart", "❤️ Senang! +15 XP")
+		ToolVisualService.FX(pos + Vector3.new(0, 1.4, 0), "Heart", "Senang! +15 XP")
 		VillageDetailBuilder.TriggerAnimalPetReaction(animalInfo.Id, player)
 
 		local profile = DataService.Get(player)
@@ -377,7 +434,7 @@ for _, animalInfo in ipairs(VillageDetailBuilder.GetAnimalPrompts()) do
 		DataService.Sync(player)
 		DataService.Notify(
 			player,
-			"❤️ " .. animalInfo.Name .. " Terasa Bahagia!",
+			animalInfo.Name .. " Terasa Bahagia!",
 			animalInfo.Fact .. " (+15 XP • Waktu kompos dipercepat 25 detik!)",
 			"Education"
 		)
@@ -499,7 +556,7 @@ task.spawn(function()
 						realmCooldown[plr.UserId] = now - 3.0
 						DataService.Notify(
 							plr,
-							"📋 Selesaikan Riset Lapangan Dulu (" .. tostring(researchDone) .. "/3)",
+							"Selesaikan Riset Lapangan Dulu (" .. tostring(researchDone) .. "/3)",
 							"Periksa dulu Meja Catatan, Tanah Uji, & Daun Layu di Kebun Riset Fakultas sebelum berjalan pulang!",
 							"Warning"
 						)
@@ -545,6 +602,7 @@ end)
 -- Hubungkan seluruh NPC Dialog (TANIRO Sang Petani Agung, Kades, Warga Lembah)
 local dialogRemote = remotes:WaitForChild("OpenNPCDialog") :: RemoteEvent
 for _, npcInfo in ipairs(prompts.DialogNPCs) do
+	VillagerRequestService.Register(npcInfo.Name, npcInfo.Prompt)
 	npcInfo.Prompt.Triggered:Connect(function(player)
 		local isTaniro = (npcInfo.Name == "TANIRO")
 		if isTaniro then
@@ -559,12 +617,12 @@ for _, npcInfo in ipairs(prompts.DialogNPCs) do
 				ShopAndQuestService.RecordMetric(player, "MetTaniro", 1)
 			end
 		end
-		dialogRemote:FireClient(player, {
+		dialogRemote:FireClient(player, VillagerRequestService.Decorate(player, {
 			Name = npcInfo.Name,
 			Role = npcInfo.Role,
 			Lines = npcInfo.Lines,
 			CanOpenQuiz = isTaniro,
-		})
+		}))
 	end)
 end
 
@@ -632,7 +690,7 @@ local function bindPlayerCharacter(player: Player)
 					if player.Parent then
 						DataService.Notify(
 							player,
-							"🏡 Selamat Datang Kembali — Hari ke-" .. tostring(profile.Day or 1),
+							"Selamat Datang Kembali — Hari ke-" .. tostring(profile.Day or 1),
 							message,
 							"Success"
 						)
@@ -665,25 +723,25 @@ demoRemote.OnServerEvent:Connect(function(player, payload)
 
 	if action == "SetWeather" and type(payload.WeatherId) == "string" then
 		WeatherService.SetWeather(payload.WeatherId)
-		DataService.Notify(player, "🎬 Demo Cuaca: " .. payload.WeatherId, "Cuaca & efek visual diubah secara instan untuk presentasi PKM.", "Info")
+		DataService.Notify(player, "Demo Cuaca: " .. payload.WeatherId, "Cuaca & efek visual diubah secara instan untuk presentasi PKM.", "Info")
 	elseif action == "SetTime" and type(payload.Hour) == "number" then
 		WeatherService.SetClockTime(payload.Hour)
 		local label = tostring(payload.Label or (tostring(payload.Hour) .. ":00"))
-		DataService.Notify(player, "🎬 Demo Waktu: " .. label, "Pencahayaan, bintang langit, lentera, & kunang-kunang langsung disesuaikan.", "Info")
+		DataService.Notify(player, "Demo Waktu: " .. label, "Pencahayaan, bintang langit, lentera, & kunang-kunang langsung disesuaikan.", "Info")
 	elseif action == "RipenAll" then
 		local count = FarmService.DemoRipenAll(player)
-		DataService.Notify(player, "🎬 Tanaman Siap Panen (" .. tostring(count) .. " Petak)", "Tanaman matang sempurna & berkilau! Dekati petak di Kebun Utama untuk demo panen.", "Success")
+		DataService.Notify(player, "Tanaman Siap Panen (" .. tostring(count) .. " Petak)", "Tanaman matang sempurna & berkilau! Dekati petak di Kebun Utama untuk demo panen.", "Success")
 	elseif action == "TriggerDisease" then
 		local ok, dName = FarmService.DemoTriggerDisease(player)
 		if ok then
-			DataService.Notify(player, "🎬 Simulasi Penyakit: " .. dName, "Dekati petak sakit di Kebun Utama lalu tekan [E] untuk demo Diagnosis & Pengobatan!", "Warning")
+			DataService.Notify(player, "Simulasi Penyakit: " .. dName, "Dekati petak sakit di Kebun Utama lalu tekan [E] untuk demo Diagnosis & Pengobatan!", "Warning")
 		else
 			DataService.Notify(player, "Demo Penyakit", dName, "Info")
 		end
 	elseif action == "AddMoney" then
 		profile.Money = (profile.Money or 0) + 500
 		DataService.Sync(player)
-		DataService.Notify(player, "🎬 Demo +500 Koin", "Saldo saat ini: " .. tostring(profile.Money) .. " Koin.", "Success")
+		DataService.Notify(player, "Demo +500 Koin", "Saldo saat ini: " .. tostring(profile.Money) .. " Koin.", "Success")
 	elseif action == "SetLevel5" then
 		if (profile.Level or 1) < 5 then
 			profile.Level = 5
@@ -692,7 +750,7 @@ demoRemote.OnServerEvent:Connect(function(player, payload)
 		profile.NextLevelXP = 75 + profile.Level * 30
 		profile.FarmerTitle = DataService.GetFarmerTitle(profile.Level)
 		DataService.Sync(player)
-		DataService.Notify(player, "🎬 Demo Level " .. tostring(profile.Level) .. " Aktif!", "Papan Pesanan Harian Warga kini terbuka dan siap didemokan!", "Success")
+		DataService.Notify(player, "Demo Level " .. tostring(profile.Level) .. " Aktif!", "Papan Pesanan Harian Warga kini terbuka dan siap didemokan!", "Success")
 	elseif action == "UnlockAllAreas" then
 		for _, areaId in ipairs({ "KebunTerbengkalai", "AreaEkspansi" }) do
 			if not profile.UnlockedAreas[areaId] then
@@ -702,7 +760,7 @@ demoRemote.OnServerEvent:Connect(function(player, payload)
 		end
 		profile.Stats.AreasUnlocked = 2
 		DataService.Sync(player)
-		DataService.Notify(player, "🎬 Seluruh Lahan Dibuka", "Kebun Utama, Kebun Terbengkalai, & Area Ekspansi kini terbuka semua.", "Success")
+		DataService.Notify(player, "Seluruh Lahan Dibuka", "Kebun Utama, Kebun Terbengkalai, & Area Ekspansi kini terbuka semua.", "Success")
 	elseif action == "GiveGloves" then
 		profile.HasGloves = true
 		profile.Stats.HutCleaned = TOTAL_HUT_DIRT
@@ -715,17 +773,17 @@ demoRemote.OnServerEvent:Connect(function(player, payload)
 		end
 		ToolVisualService.ApplyGloves(player)
 		DataService.Sync(player)
-		DataService.Notify(player, "🎬 Sarung Tangan Pelindung Terpasang", "Gubuk Tua dibersihkan & sarung tangan langsung terpasang untuk demo bertani.", "Success")
+		DataService.Notify(player, "Sarung Tangan Pelindung Terpasang", "Gubuk Tua dibersihkan & sarung tangan langsung terpasang untuk demo bertani.", "Success")
 	elseif action == "RefillEnergy" then
 		profile.Energy = profile.MaxEnergy or 100
 		DataService.Sync(player)
-		DataService.Notify(player, "🎬 Tenaga Penuh (100/100)", "Energi petani dipulihkan penuh.", "Success")
+		DataService.Notify(player, "Tenaga Penuh (100/100)", "Energi petani dipulihkan penuh.", "Success")
 	elseif action == "ToggleFestival" then
 		local curOn = Workspace:GetAttribute("MarketFestivalActive") == true
 		local nextOn = not curOn
 		Workspace:SetAttribute("MarketFestivalActive", nextOn)
 		GhibliMapBuilder.SetFestivalMode(nextOn)
-		local festTitle = if nextOn then "🏮 Festival Hari Pasar Aktif!" else "🏮 Festival Hari Pasar Dimatikan"
+		local festTitle = if nextOn then "Festival Hari Pasar Aktif!" else "Festival Hari Pasar Dimatikan"
 		local festMsg = if nextOn then "Harga jual panen & ikan +25%! Ubah waktu ke Malam (20:30) untuk melihat Lentera Terbang & Kembang Api di atas Alun-alun!" else "Suasana Desa Harmoni kembali ke hari biasa."
 		local festKind = if nextOn then "Success" else "Info"
 		DataService.Notify(player, festTitle, festMsg, festKind)
@@ -776,7 +834,25 @@ requestSyncRemote.OnServerEvent:Connect(function(player)
 	end
 	-- Pulihkan tanaman yang tersimpan (hanya untuk pemilik server solo; pemain lain segera dipindahkan)
 	if RunService:IsStudio() or player.UserId == soloOwnerUserId then
-		FarmService.RestorePlots(player, DataService.GetSavedPlots(player))
+		local away = DataService.GetOfflineSeconds(player)
+		local restored, report = FarmService.RestorePlots(player, DataService.GetSavedPlots(player), away)
+		if restored > 0 and report.Grown + report.Ready > 0 then
+			local hours, minutes = math.floor(away / 3600), math.floor(away % 3600 / 60)
+			local duration = if hours >= 48 then (tostring(math.floor(hours / 24)) .. " hari") elseif hours >= 1 then (tostring(hours) .. " jam") else (tostring(minutes) .. " menit")
+			local parts = {}
+			if report.Ready > 0 then
+				table.insert(parts, tostring(report.Ready) .. " tanaman siap panen")
+			end
+			if report.Grown > 0 then
+				table.insert(parts, tostring(report.Grown) .. " tanaman bertambah besar")
+			end
+			local dryNote = if report.Dry > 0 then " Tanahnya sudah kering, jangan lupa disiram." else ""
+			task.delay(6.5, function() -- setelah sambutan "Selamat Datang Kembali"
+				if player.Parent then
+					DataService.Notify(player, "Selama Kamu Pergi (" .. duration .. ")", table.concat(parts, " dan ") .. "." .. dryNote, "Success")
+				end
+			end)
+		end
 	end
 	-- Pulihkan keadaan gubuk: kotoran yang sudah dibersihkan tidak muncul lagi & peti tetap terbuka
 	local cleanedDirt = profile.Stats.HutCleaned or 0

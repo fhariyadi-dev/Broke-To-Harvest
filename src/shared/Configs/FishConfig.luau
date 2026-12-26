@@ -32,10 +32,10 @@ FishConfig.Order = {
 }
 
 FishConfig.RarityColors = {
-	Umum = Color3.fromRGB(116, 168, 198),
-	Langka = Color3.fromRGB(64, 152, 224),
-	Epik = Color3.fromRGB(162, 86, 224),
-	SECRET = Color3.fromRGB(246, 178, 38),
+	Umum = Color3.fromRGB(116, 132, 122),
+	Langka = Color3.fromRGB(74, 112, 128),
+	Epik = Color3.fromRGB(118, 90, 122),
+	SECRET = Color3.fromRGB(168, 128, 64),
 }
 
 FishConfig.Fish = {
@@ -111,7 +111,7 @@ FishConfig.Fish = {
 	},
 	KoiEmas = {
 		Id = "KoiEmas",
-		DisplayName = "Koi Emas Ghibli",
+		DisplayName = "Koi Emas",
 		Icon = "✨",
 		Rarity = "Epik",
 		SellPrice = 180,

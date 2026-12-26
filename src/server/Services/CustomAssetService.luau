@@ -348,6 +348,20 @@ end
 -- Prioritas 2: Official Roblox Forest Pack (6432306802 — khusus pohon Cemara/Conifer berbatang bersih!)
 local OFFICIAL_FOREST_PACK_IDS = { 6933438443, 6432306802 }
 local autoLoadedTreesOnce = false
+local MAX_TREE_VARIANTS = 10 -- per jenis (cemara / daun lebar); makin banyak makin beragam hutannya
+
+-- Dua model dengan mesh & perbandingan tinggi-lebar yang sama dianggap kembar, jadi cukup diambil satu
+local function treeSignature(model: Model): string
+	local size = model:GetExtentsSize()
+	local ids = {}
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("MeshPart") then
+			table.insert(ids, d.MeshId)
+		end
+	end
+	table.sort(ids)
+	return string.format("%.1f|", size.Y / math.max(size.X, size.Z, 0.1)) .. table.concat(ids, "|")
+end
 
 local NON_TREE_KEYWORDS = {
 	"rock", "boulder", "stone", "cliff", "pebble", "bush", "shrub", "fern",
@@ -553,9 +567,10 @@ local function autoLoadOfficialForestTrees()
 	local pineAdded = #collectFolderVariants(folder, "PohonCemara")
 	local oakAdded = #collectFolderVariants(folder, "Pohon")
 
+	local seenTrees: { [string]: boolean } = {}
 	if needTrees then
 		for _, packId in ipairs(OFFICIAL_FOREST_PACK_IDS) do
-			if pineAdded >= 5 and oakAdded >= 5 then
+			if pineAdded >= MAX_TREE_VARIANTS and oakAdded >= MAX_TREE_VARIANTS then
 				break
 			end
 			local packContainer = loadedPacks[packId]
@@ -598,11 +613,13 @@ local function autoLoadOfficialForestTrees()
 				for _, cand in ipairs(candidates) do
 					local low = string.lower(cand.Name)
 					local isConifer = containsAny(low, CONIFER_KEYWORDS)
-					local needThis = (isConifer and pineAdded < 5) or ((not isConifer) and oakAdded < 5)
+					local needThis = (isConifer and pineAdded < MAX_TREE_VARIANTS) or ((not isConifer) and oakAdded < MAX_TREE_VARIANTS)
 					if needThis then
 						local extracted = cand:Clone()
 						sanitize(extracted, true)
-						if cleanAndValidateTreeModel(extracted, packId, isConifer) then
+						local signature = treeSignature(extracted)
+						if not seenTrees[signature] and cleanAndValidateTreeModel(extracted, packId, isConifer) then
+							seenTrees[signature] = true
 							local slotName = if isConifer then "PohonCemara" else "Pohon"
 							local targetName = slotName
 							local idx = 1
@@ -983,6 +1000,51 @@ local function addTrunkCollider(parent: Instance, from: Vector3, to: Vector3, ra
 	col.Parent = parent
 end
 
+-- Pilih model pohon yang belum dipakai pohon-pohon di sekitarnya, supaya tetangga tidak pernah kembar
+local plantedTrees: { { X: number, Z: number, Template: Model } } = {}
+local function pickTreeTemplate(slot: string, pos: Vector3): Model?
+	local first = getTemplate(slot)
+	local list = templateCache[slot]
+	if not first or type(list) ~= "table" then
+		return first
+	end
+	local pick: Model, farthest = first, -1
+	for offset = 0, #list - 1 do
+		local candidate = list[(#plantedTrees * 3 + offset) % #list + 1]
+		local nearest = math.huge
+		for index = #plantedTrees, math.max(1, #plantedTrees - 120), -1 do
+			local tree = plantedTrees[index]
+			if tree.Template == candidate then
+				nearest = math.min(nearest, (tree.X - pos.X) ^ 2 + (tree.Z - pos.Z) ^ 2)
+			end
+		end
+		if nearest > farthest then
+			pick, farthest = candidate, nearest
+		end
+	end
+	table.insert(plantedTrees, { X = pos.X, Z = pos.Z, Template = pick })
+	return pick
+end
+
+-- Warna daun sedikit berbeda tiap pohon: ada yang lebih tua, lebih muda, atau agak kekuningan
+local function tintTree(clone: Model, rng: Random)
+	local shade = rng:NextNumber(0.8, 1.0)
+	local warm = rng:NextNumber(0, 0.12)
+	local tint = Color3.new(math.min(1, shade + warm * 0.6), shade, math.max(0.6, shade - warm))
+	for _, d in ipairs(clone:GetDescendants()) do
+		if d:IsA("BasePart") and isLeafPart(d) then
+			local surface = d:FindFirstChildOfClass("SurfaceAppearance")
+			if surface then
+				pcall(function()
+					(surface :: any).Color = tint
+				end)
+			else
+				d.Color = Color3.new(d.Color.R * tint.R, d.Color.G * tint.G, d.Color.B * tint.B)
+			end
+		end
+	end
+end
+
 function CustomAssetService.Apply(root: Instance): number
 	ensureFolder()
 	if not AssetSlotConfig.Enabled then
@@ -1022,12 +1084,13 @@ function CustomAssetService.Apply(root: Instance): number
 			continue
 		end
 		local slot = tostring(original:GetAttribute("AssetSlot"))
-		local template = getTemplate(slot)
 		local cf = original:GetAttribute("SlotCFrame")
+		local template = if (slot == "Pohon" or slot == "PohonCemara") and typeof(cf) == "CFrame" then pickTreeTemplate(slot, cf.Position) else getTemplate(slot)
 		if template and typeof(cf) == "CFrame" then
 			local isTree = (slot == "Pohon" or slot == "PohonCemara")
 			local isBushOnly = (slot == "SemakHutan")
 			local clone = template:Clone()
+			local rng = Random.new(replaced * 7919 + 17)
 			-- Pohon & semak: matikan CanCollide pada daun agar 0% tembok transparan; batu/tong/peti tetap solid (0% tembus!)
 			sanitize(clone, isTree or isBushOnly)
 
@@ -1044,14 +1107,16 @@ function CustomAssetService.Apply(root: Instance): number
 							end
 						end
 					elseif ext.Y > 0.1 then
-						local heightBoost = if isTree then 1.25 else 1.0
+						local heightBoost = if isTree then rng:NextNumber(0.95, 1.5) else 1.0
 						clone:ScaleTo((sizeAttr.Y * heightBoost) / ext.Y)
 					end
 				end
 			end)
 
 			if isTree then
-				cf = cf * CFrame.Angles(0, math.rad((replaced * 73) % 360), 0)
+				-- Arah hadap acak, condong sedikit, dan warna daun sendiri-sendiri
+				cf = cf * CFrame.Angles(math.rad(rng:NextNumber(-3, 3)), rng:NextNumber(0, math.pi * 2), math.rad(rng:NextNumber(-3, 3)))
+				tintTree(clone, rng)
 			end
 			clone:PivotTo(cf)
 

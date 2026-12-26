@@ -95,14 +95,16 @@ function AudioController.Init()
 	spatialFolder.Parent = Workspace
 	table.clear(spatialSounds)
 
+	-- Tiap tempat punya rekamannya sendiri, jadi nadanya hampir tidak perlu diubah.
+	-- Pitch yang sedikit berbeda membuat dua sumber dengan rekaman sama tidak terdengar kembar.
 	local spatialSpecs = {
-		{ Name = "KincirAirSungai", Pos = Vector3.new(-137.5, 1.5, 14), Id = AudioConfig.RiverAmbience, Vol = 0.58, Pitch = 0.72, MinD = 14, MaxD = 92, LowGain = 4, HighGain = -4 },
-		{ Name = "SungaiBaratDermaga", Pos = Vector3.new(-140, 0.5, -44), Id = AudioConfig.RiverAmbience, Vol = 0.45, Pitch = 0.78, MinD = 12, MaxD = 78, LowGain = 3, HighGain = -5 },
-		{ Name = "SungaiSelatanDermaga", Pos = Vector3.new(46, 0.5, 386), Id = AudioConfig.RiverAmbience, Vol = 0.46, Pitch = 0.76, MinD = 12, MaxD = 80, LowGain = 3, HighGain = -5 },
-		{ Name = "AirMancurAlunAlun", Pos = Vector3.new(0, 3.0, -10), Id = AudioConfig.FountainAmbience, Vol = 0.44, Pitch = 1.24, MinD = 10, MaxD = 56, LowGain = -4, HighGain = 3 },
-		{ Name = "AnginHutanTaniro", Pos = Vector3.new(12, 8.0, 880), Id = AudioConfig.ForestAmbience, Vol = 0.30, Pitch = 0.52, MinD = 22, MaxD = 135, LowGain = 2, HighGain = -12 },
-		{ Name = "AnginHutanGubuk", Pos = Vector3.new(32, 8.0, 640), Id = AudioConfig.ForestAmbience, Vol = 0.28, Pitch = 0.50, MinD = 22, MaxD = 130, LowGain = 2, HighGain = -12 },
-		{ Name = "AnginBukitKincir", Pos = Vector3.new(-85, 16.0, -210), Id = AudioConfig.ForestAmbience, Vol = 0.32, Pitch = 0.56, MinD = 20, MaxD = 120, LowGain = 1, HighGain = -10 },
+		{ Name = "KincirAirSungai", Pos = Vector3.new(-137.5, 1.5, 14), Id = AudioConfig.WaterwheelAmbience, Vol = 0.55, Pitch = 0.94, MinD = 14, MaxD = 92, LowGain = 2, HighGain = -1 },
+		{ Name = "SungaiBaratDermaga", Pos = Vector3.new(-140, 0.5, -44), Id = AudioConfig.RiverAmbience, Vol = 0.45, Pitch = 1.0, MinD = 12, MaxD = 78, LowGain = 0, HighGain = 0 },
+		{ Name = "SungaiSelatanDermaga", Pos = Vector3.new(46, 0.5, 386), Id = AudioConfig.RiverAmbience, Vol = 0.46, Pitch = 0.95, MinD = 12, MaxD = 80, LowGain = 0, HighGain = 0 },
+		{ Name = "AirMancurAlunAlun", Pos = Vector3.new(0, 3.0, -10), Id = AudioConfig.FountainAmbience, Vol = 0.40, Pitch = 1.0, MinD = 10, MaxD = 56, LowGain = 0, HighGain = 0 },
+		{ Name = "BurungHutanTaniro", Pos = Vector3.new(12, 8.0, 880), Id = AudioConfig.ForestAmbience, Vol = 0.32, Pitch = 1.0, MinD = 22, MaxD = 135, LowGain = 0, HighGain = -2 },
+		{ Name = "DaunHutanGubuk", Pos = Vector3.new(32, 8.0, 640), Id = AudioConfig.LeavesAmbience, Vol = 0.34, Pitch = 1.0, MinD = 22, MaxD = 130, LowGain = 0, HighGain = -2 },
+		{ Name = "AnginBukitKincir", Pos = Vector3.new(-85, 16.0, -210), Id = AudioConfig.LeavesAmbience, Vol = 0.34, Pitch = 0.92, MinD = 20, MaxD = 120, LowGain = 0, HighGain = -2 },
 	}
 	for _, sp in ipairs(spatialSpecs) do
 		if sp.Id and sp.Id ~= "" then

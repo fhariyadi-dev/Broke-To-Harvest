@@ -23,6 +23,15 @@ type WalkerConfig = {
 	Lines: { string },
 }
 
+-- Dipasang MainServer: menambahkan permintaan warga ke dialog & tanda seru di atas kepala
+local decorateDialog: ((Player, any) -> any)? = nil
+local registerVillager: ((string, ProximityPrompt) -> ())? = nil
+
+function TrafficService.SetDialogHooks(decorate: (Player, any) -> any, register: (string, ProximityPrompt) -> ())
+	decorateDialog = decorate
+	registerVillager = register
+end
+
 local activeTalkers: { [Player]: () -> () } = {}
 
 local function addWalkerLabel(head: BasePart, nameText: string, roleText: string)
@@ -37,7 +46,7 @@ local function addWalkerLabel(head: BasePart, nameText: string, roleText: string
 	local title = Instance.new("TextLabel")
 	title.Size = UDim2.new(1, 0, 0.56, 0)
 	title.BackgroundTransparency = 1
-	title.Font = Enum.Font.Fondamento
+	title.Font = Enum.Font.BuilderSansBold
 	title.TextScaled = true
 	title.TextColor3 = Color3.fromRGB(255, 248, 224)
 	title.TextStrokeColor3 = Color3.fromRGB(28, 22, 16)
@@ -49,7 +58,7 @@ local function addWalkerLabel(head: BasePart, nameText: string, roleText: string
 	sub.Size = UDim2.new(1, 0, 0.42, 0)
 	sub.Position = UDim2.fromScale(0, 0.56)
 	sub.BackgroundTransparency = 1
-	sub.Font = Enum.Font.Merriweather
+	sub.Font = Enum.Font.BuilderSansBold
 	sub.TextScaled = true
 	sub.TextColor3 = Color3.fromRGB(196, 236, 208)
 	sub.TextStrokeColor3 = Color3.fromRGB(24, 20, 14)
@@ -116,6 +125,9 @@ local function startVillagerWalk(folder: Instance, cfg: WalkerConfig, openDialog
 		prompt.MaxActivationDistance = 11.5
 		prompt.RequiresLineOfSight = false
 		prompt.Parent = root
+		if registerVillager then
+			registerVillager(cfg.Name, prompt)
+		end
 
 		prompt.Triggered:Connect(function(player: Player)
 			-- Jika pemain sebelumnya sedang bicara dengan warga lain, lepaskan warga sebelumnya
@@ -148,12 +160,8 @@ local function startVillagerWalk(folder: Instance, cfg: WalkerConfig, openDialog
 			end
 
 			if openDialogRemote then
-				openDialogRemote:FireClient(player, {
-					Name = cfg.Name,
-					Role = cfg.Role,
-					Lines = cfg.Lines,
-					CanOpenQuiz = false,
-				})
+				local payload: any = { Name = cfg.Name, Role = cfg.Role, Lines = cfg.Lines, CanOpenQuiz = false }
+				openDialogRemote:FireClient(player, if decorateDialog then decorateDialog(player, payload) else payload)
 			end
 		end)
 

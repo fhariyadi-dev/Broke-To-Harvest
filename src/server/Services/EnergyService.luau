@@ -175,7 +175,7 @@ function EnergyService.RestAtHome(player: Player)
 		MapBuilderRef.SetFestivalMode(isFestivalDay)
 	end
 
-	local wakeTitle = if isFestivalDay then ("🏮 Hari Pasar! — Hari ke-" .. tostring(profile.Day)) else ("Selamat Pagi — Hari ke-" .. tostring(profile.Day))
+	local wakeTitle = if isFestivalDay then ("Hari Pasar! — Hari ke-" .. tostring(profile.Day)) else ("Selamat Pagi — Hari ke-" .. tostring(profile.Day))
 	local wakeBody = if isFestivalDay then ("Festival Hari Pasar Desa Harmoni tiba! Semua harga jual panen & ikan +25%, energi pulih 100%, " .. tostring(grownCount) .. " tanaman tumbuh semalam, dan malam nanti ada Lentera Terbang & Kembang Api di Alun-alun!") else ("Kamu beristirahat pulas di Gubuk Petani Tua. Kutukan terasa sedikit mereda, energi pulih 100%, dan " .. tostring(grownCount) .. " tanaman yang sudah disiram tumbuh semalam!")
 	DataServiceRef.Notify(player, wakeTitle, wakeBody, "Success")
 	DataServiceRef.Sync(player)

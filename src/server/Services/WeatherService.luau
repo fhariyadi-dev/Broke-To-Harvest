@@ -7,6 +7,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
+local CropConfig = require(ReplicatedStorage.Configs.CropConfig)
 local WeatherConfig = require(ReplicatedStorage.Configs.WeatherConfig)
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local VillageDetailBuilder = require(script.Parent:WaitForChild("VillageDetailBuilder"))
@@ -145,7 +146,7 @@ local function broadcastWeather()
 			TimePhase = phase,
 			NextWeatherId = nextId,
 			NextWeatherName = if nextCfg then nextCfg.DisplayName else nextId,
-			NextWeatherIcon = if nextCfg then nextCfg.Icon else "☀️",
+			NextWeatherIcon = if nextCfg then nextCfg.Icon else "",
 			NextWeatherTip = getCropAdviceForWeather(nextId),
 		})
 	end
@@ -223,8 +224,43 @@ end
 function WeatherService.GetForecastSummary(): (string, string)
 	local nextId = getNextWeatherId()
 	local nextCfg = WeatherConfig.Weathers[nextId]
-	local title = "🌦️ Prediksi Berikutnya: " .. (if nextCfg then (nextCfg.Icon .. " " .. nextCfg.DisplayName) else nextId)
+	local title = "Prediksi Berikutnya: " .. (if nextCfg then (nextCfg.Icon .. " " .. nextCfg.DisplayName) else nextId)
 	return title, getCropAdviceForWeather(nextId)
+end
+
+-- Data untuk stasiun cuaca Kebun Riset. Angkanya simulasi, mengikuti cuaca & jam di dalam game.
+local STATION_BASE = {
+	Cerah = { Temp = 31, Humidity = 62, Wind = 7, Rain = 0 },
+	Berangin = { Temp = 27, Humidity = 70, Wind = 21, Rain = 0 },
+	Hujan = { Temp = 24, Humidity = 91, Wind = 11, Rain = 6 },
+}
+function WeatherService.GetStationReport(): any
+	local cfg = WeatherConfig.Weathers[currentWeatherId]
+	local base = STATION_BASE[currentWeatherId]
+	local hour = Lighting.ClockTime
+	-- Paling panas sekitar pukul 14, paling sejuk menjelang pagi
+	local warm = math.cos((hour - 14) / 24 * 2 * math.pi)
+	local phase = getTimePhaseInfo(hour)
+	local crops = {}
+	for _, cropId in ipairs(CropConfig.Order) do
+		local crop = CropConfig.Crops[cropId]
+		if crop.PreferredWeather[currentWeatherId] then
+			table.insert(crops, crop.DisplayName)
+		end
+	end
+	local nextCfg = WeatherConfig.Weathers[getNextWeatherId()]
+	return {
+		Weather = cfg.DisplayName,
+		Clock = string.format("%02d.%02d", math.floor(hour), math.floor(hour % 1 * 60)),
+		Phase = phase,
+		Temp = math.floor(base.Temp + warm * 3 + 0.5),
+		Humidity = math.floor(base.Humidity - warm * 6 + 0.5),
+		Wind = base.Wind,
+		Rain = base.Rain,
+		Crops = crops,
+		Next = nextCfg.DisplayName,
+		NextTip = getCropAdviceForWeather(nextCfg.Id),
+	}
 end
 
 function WeatherService.SetWeather(weatherId: string)

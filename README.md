@@ -22,7 +22,7 @@ Anda **tidak perlu menginstal Rojo** untuk langsung mencoba gim ini:
   - Jalur setapak berliku menembus **Hutan Belantara** dengan pepohonan 3D realistis, jembatan lengkung kayu-batu, sungai berarus dengan **ikan-ikan Koi & Nila 3D berenang**, kincir air yang berputar di air, serta **Sepeda Desa 3D** anti-tenggelam.
   - **Gubuk Tua Terbengkalai** yang dapat dimasuki & dibersihkan (5 titik lumut, lumpur, dan sarang laba-laba) serta Peti Kayu berisi **Sarung Tangan Kulit 3D**.
   - **Desa Harmoni Berjalan Paping Semen:** Alun-alun & Air Mancur, **Toko Bibit**, **Toko Peralatan**, **Toko Obat Tanaman**, **Pasar Desa** (ruko terbuka dengan pedagang di balik meja kasir), **Rumah Kaca Desa**, **44 Petak Ladang** (*Kebun Utama*, *Kebun Terbengkalai*, *Area Ekspansi*), permukiman warga, dan **Kincir Angin** di bukit utara.
-- **UI/UX Frosted-Glass Modern & Mode Layar Bersih (`[V]`):** Antarmuka ringkas dengan laci *Menu Pintasan* lipat, kartu misi yang dapat dilipat, serta tombol **`👁 Sembunyikan UI [V]`** untuk pengalaman bermain bebas gangguan visual.
+- **UI Seragam & Mode Layar Bersih (`[V]`):** satu keluarga huruf (Builder Sans), palet hijau lumut, kayu, dan gading, serta ikon garis tanpa aset gambar. Semua gaya diatur di `UITheme`. Setiap jendela bisa ditutup dengan tombol X, `N`, `R`, `E`, `Backspace`, atau klik di luar jendela, termasuk saat kamera first person. Menu dibuka dengan `[N]`. Pesan pelajaran tampil 6-9 detik dan bisa dibaca lagi di Jurnal `[J]`.
 - **Sistem Bertanam & Edukasi Pertanian:**
   - 6 komoditas musiman (`Tomat`, `Cabai`, `Kubis`, `Jagung`, `Padi`, `Stroberi`) lengkap dengan **Prosedur Cara Menanam** di Toko Bibit & **Buku Edukasi** di HUD.
   - Pertumbuhan visual 3D bertahap (Tahap 1 → 4 sampai berbuah berkilau).
@@ -32,10 +32,17 @@ Anda **tidak perlu menginstal Rojo** untuk langsung mencoba gim ini:
 - **Perbesaran Lahan (Ekspansi):** Mulai dengan 16 petak *Kebun Utama*, lalu buka *Kebun Terbengkalai* (+12 petak, 600 G) dan *Area Ekspansi Masa Depan* (+16 petak, 1.500 G) lewat papan gembok di depan lahan.
 - **Maskot TANIRO 3D:** memakai model Meshy *Harvest Rooster Guardian* yang sudah diwarnai (bernapas, menoleh, jubah berayun) dan menghadap pemain yang keluar dari kabut.
 - **Hewan 3D Beruas:** sapi, domba, ayam, ikan, dan kupu-kupu tersusun dari ruas mesh bersendi bulat yang digerakkan 60 FPS di layar pemain: telapak menapak, badan mengayun, merumput, mengunyah, mematuk, berlari kecil. Tinggi berdirinya diukur dari lantai sebenarnya supaya tidak tenggelam.
-- **Kebun Riset Kampus:** blok guludan jagung, kubis, cabai, stroberi bermulsa, sawah uji, irigasi tetes, laboratorium, stasiun cuaca, menara air, dan kebun buah.
+- **Kebun Riset Kampus:** blok guludan jagung, kubis, cabai, stroberi bermulsa, sawah uji, irigasi tetes, menara air, laboratorium yang bisa dimasuki, rumah kaca 48 x 40 stud, meja catatan, alat uji pH, dan spesimen daun. Cangkang bangunannya ada di `BuildingShellConfig`; bentuk rincinya mesh yang ditampilkan `ModelController` (versi rinci di dekat pemain, versi ringan dari jauh).
+- **Papan Petak & Stasiun Cuaca:** lima petak uji bisa diamati lewat papannya (`PlotNotesConfig`, tercatat di Jurnal), dan stasiun cuaca menampilkan suhu, angin, hujan, serta tanaman yang cocok (angka simulasi).
+- **Pohon Beragam:** 11 jenis buatan sendiri (mahoni, trembesi, randu, beringin, pinus, cemara, kelapa, pisang, mangga, jambu, pepaya). Tiap pohon berbeda ukuran, arah, kemiringan, dan warna daun, serta tidak sejenis dengan tetangganya bila memungkinkan.
 - **Memancing Seluruh Badan:** kedua tangan menggenggam joran & engkol (IK), joran melengkung mengikuti tarikan ikan. Mendukung avatar `AnimationConstraint` maupun `Motor6D` (`FishingRig`).
-- **Izin mesh:** sebelum publish, aktifkan **Experience Settings → Security → Allow Mesh / Image APIs**. Bila tidak, TANIRO, bangku, hewan, dan tanaman riset memakai bentuk cadangan sederhana.
-- **Penyimpanan Progres:** Koin, inventaris, misi, lahan, dan **isi petak ladang** tersimpan otomatis (tiap 2 menit, saat tidur, dan saat keluar). Tanaman tidak bertumbuh selama pemain offline. Bila data gagal dimuat atau disimpan, pemain diberi peringatan. Saat bermain lagi, pemain langsung muncul di **Gubuk** (kecuali masih menjalani riset kampus).
+- **Kesuburan & Rotasi Tanaman:** tiap petak menyimpan kesuburan dan riwayat tanamnya. Panen mengurangi hara, kompos dan istirahat memulihkannya, dan menanam **keluarga** yang sama berturut-turut menaikkan risiko penyakit (`SoilConfig`).
+- **Pencegahan Penyakit (`[R]` Periksa Daun & Tanah):** penyakit diawali gejala selama ±16 detik yang bisa ditangani lebih awal; tanaman sakit yang dibiarkan menular ke petak sebelah; tanaman bisa dicabut.
+- **Petak Percobaan di Kebun Riset:** tebak → tanam 2 petak → ukur 4 minggu → simpulkan. Tiga percobaan (kompos, air, mulsa) dengan angka simulasi (`TrialConfig`, `ResearchTrialService`).
+- **Permintaan Warga:** tiap hari 3 dari 9 warga (bertanda seru) minta hasil panen atau ikan (`RequestConfig`, `VillagerRequestService`).
+- **Jatah mesh:** semua mesh dibuat lewat `MeshBaker`, yang membekukan hasilnya agar tidak menghabiskan jatah EditableMesh. Di Output, baris `[ModelController] Mesh siap: ... gagal 0` berarti semua model tampil asli.
+- **Izin mesh:** sebelum publish, aktifkan **Experience Settings → Security → Allow Mesh / Image APIs**. Bila tidak, TANIRO, bangku, hewan, tanaman riset, pohon buah, dan isi bangunan riset memakai bentuk cadangan sederhana.
+- **Penyimpanan Progres:** Koin, inventaris, misi, lahan, dan **isi petak ladang** tersimpan otomatis (tiap 2 menit, saat tidur, dan saat keluar). Tanaman yang sudah disiram tetap tumbuh pelan saat pemain keluar (paling banyak 60% per kali ditinggal, tanah kering setelah 2 jam). Bila data gagal dimuat atau disimpan, pemain diberi peringatan. Saat bermain lagi, pemain langsung muncul di **Gubuk** (kecuali masih menjalani riset kampus).
 - **Quest Utama, Koin Emas (`G`) & Ending Pemulihan Kutukan:** 10 misi terarah mulai dari **Riset Lapangan Kampus**, menemui **TANIRO**, membersihkan gubuk, dan bertani di desa hingga berpuncak pada **Ending Festival Panen & Pemulihan Kutukan** (lampion menyala di sore *Golden Hour* + Piagam Pewaris Sang Petani Agung + Mode Bebas).
 
 ---
@@ -56,6 +63,7 @@ Semua kode pemrograman Luau sudah tertanam rapi di dalam `DesaHarmoni_PKM.rbxlx`
      - `QuizConfig` — 5 soal Kuis Ilmu Tani oleh TANIRO (Sang Petani Agung).
      - `FishConfig` — ubah 9 spesies ikan, harga jual, & peluang tangkapan.
      - `AchievementConfig` — ubah lencana pencapaian & hadiahnya.
+     - `SoilConfig`, `TrialConfig`, `RequestConfig` — kesuburan & rotasi, soal percobaan riset, dan permintaan warga.
      - `AudioConfig` — tempelkan Asset ID audio dari Roblox Toolbox (`"rbxassetid://..."`) untuk BGM Kota, BGM Piano Ghibli, Hujan, dan SFX.
      - `AssetSlotConfig` — tempelkan Asset ID model 3D gratis (`Pohon`, `RumahWarga`, `GedungKota`) dari Roblox Creator Store untuk otomatis menggantikan aset bawaan!
    - **`ReplicatedFirst`** *(Layar Muat)*:
@@ -67,7 +75,7 @@ Semua kode pemrograman Luau sudah tertanam rapi di dalam `DesaHarmoni_PKM.rbxlx`
      - `Services` → `TerrainBuilder` (Smooth Terrain rumput 3D bergoyang, bukit & pegunungan batu, sungai air asli beriak, & awan 3D volumetrik), `NPCRigFactory` (NPC Humanoid R15 asli beranimasi), `CustomAssetService` (pengganti otomatis model 3D custom), `ToolVisualService` (alat tani dipegang di tangan + VFX partikel & teks melayang), `GhibliMapBuilder`, `VehicleService` (Sepeda Desa), `TrafficService`, `FarmService` (diagnosa obat edukatif + kesehatan tanaman + tumbuh semalam saat tidur), `EnergyService`, `WeatherService`, `ShopAndQuestService`, `DataService`.
    - **`StarterPlayer` → `StarterPlayerScripts`** *(HUD, GPS, Audio, Cutscene & Efek Hujan)*:
      - `MainClient` — entry point client.
-     - `Controllers` → `UIController` (HUD, Panduan Kontrol 1-halaman, Modal Diagnosa Penyakit, Transisi Tidur, Toko + Upgrade, Buku Edukasi, Modal Kuis, Dialog NPC, Speedometer), `WaypointController` (Kompas GPS + Beam cahaya), `AudioController`, `CutsceneController` (+ **Sertifikat Petani Muda** di Ending), `WeatherVFXController`, `FishingController` (minigame memancing), `AnimalController` + `AnimalMotion` (tampilan & gerak hewan), `AnimalMesh*` (data model hewan, jangan diedit manual).
+     - `Controllers` → `UIController` (HUD, Panduan Kontrol 1-halaman, Modal Diagnosa Penyakit, Transisi Tidur, Toko + Upgrade, Buku Edukasi, Modal Kuis, Dialog NPC, Speedometer), `WaypointController` (Kompas GPS + Beam cahaya), `AudioController`, `CutsceneController` (+ **Sertifikat Petani Muda** di Ending), `WeatherVFXController`, `FishingController` (minigame memancing), `UITheme` (warna, huruf, & ikon seluruh UI), `FieldPanels` (Periksa Petak & Papan Percobaan), `AnimalController` + `AnimalMotion` (tampilan & gerak hewan), `AnimalMesh*` (data model hewan, jangan diedit manual).
 4. **Klik dua kali (double-click)** nama script mana saja di Explorer → editor kode Roblox Studio akan langsung terbuka!
 5. Setelah mengedit kode di Roblox Studio, tekan **Ctrl + S** untuk menyimpan perubahan langsung ke file `.rbxlx`, lalu tekan **F5 (Play)** untuk langsung mengujinya.
 
@@ -105,4 +113,5 @@ Jika tim 3D kamu ingin mengedit atau mengganti model rumah/pohon hasil generator
 1. Di Roblox Studio, klik **File → Publish to Roblox**.
 2. Isi judul (misal: *Desa Harmoni — Edukasi Pertanian PKM*), deskripsi, dan thumbnail.
 3. Buka **Home → Game Settings → Security**, aktifkan **Enable Studio Access to API Services** agar penyimpanan data (`DataStoreService`) aktif penuh.
-4. Set visibilitas ke **Public** agar juri/responden PKM bisa langsung memainkan lewat HP maupun laptop!
+4. Isi **Max Players = 1** di pengaturan place (*Game Settings → Places → Edit*), karena game ini dirancang satu pemain per server.
+5. Set visibilitas ke **Public** agar juri/responden PKM bisa langsung memainkan lewat HP maupun laptop!

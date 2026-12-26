@@ -12,9 +12,11 @@ local AudioConfig = {
 
 	-- Ambience Cuaca & Lingkungan 3D Spasial (makin dekat makin jelas, makin jauh makin pelan!)
 	RainAmbience = "rbxassetid://9112854440",     -- Roblox Official SFX: Rain On Leaves 2 (Rintik hujan lembut)
-	RiverAmbience = "rbxassetid://9112854440",    -- Gemericik aliran sungai & kincir air (ditala pitch + EQ 3D spasial)
-	FountainAmbience = "rbxassetid://9112854440", -- Percikan air mancur Alun-alun (cerah & jernih)
-	ForestAmbience = "rbxassetid://9112854440",   -- Semilir angin dedaunan Hutan Belantara & Bukit Kincir
+	RiverAmbience = "rbxassetid://9119647236",    -- ProSoundEffects: Stream Small River 1 (aliran sungai di dermaga)
+	WaterwheelAmbience = "rbxassetid://9119647238", -- ProSoundEffects: Stream Small River 2 (air di kincir)
+	FountainAmbience = "rbxassetid://9120557315", -- ProSoundEffects: Water Fountain 2 (percikan air mancur)
+	ForestAmbience = "rbxassetid://9116971178",   -- ProSoundEffects: Morning Forest Birds 3 (kicau burung hutan)
+	LeavesAmbience = "rbxassetid://9116258071",   -- ProSoundEffects: Leaves Rustle Wind Blowing Through Trees 1 (daun berdesir)
 
 	-- SFX Interaksi Singkat
 	ClickSFX = "rbxassetid://9119713951",         -- Roblox Official SFX: Switch 2 (Klik tombol & interaksi halus)

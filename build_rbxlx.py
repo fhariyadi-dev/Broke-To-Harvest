@@ -232,6 +232,13 @@ def build() -> int:
       </Properties>
     </Item>
   </Item>
+  <Item class="Players" referent="{next_ref()}">
+    <Properties>
+      <string name="Name">Players</string>
+      <int name="MaxPlayersInternal">1</int>
+      <int name="PreferredPlayersInternal">1</int>
+    </Properties>
+  </Item>
   <Item class="Lighting" referent="{next_ref()}">
     <Properties>
       <string name="Name">Lighting</string>

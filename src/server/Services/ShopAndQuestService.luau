@@ -67,7 +67,7 @@ local function checkQuestProgress(player: Player)
 
 		DataServiceRef.Notify(
 			player,
-			"🎉 Misi Selesai: " .. quest.Title,
+			"Misi Selesai: " .. quest.Title,
 			"Hadiah +" .. tostring(quest.RewardMoney) .. " G ditambahkan ke kantong koinmu!",
 			"Success"
 		)
@@ -132,7 +132,7 @@ function ShopAndQuestService.BuySeed(player: Player, cropId: string, qty: number
 	DataServiceRef.AddCount(profile.Seeds, cropId, count)
 	DataServiceRef.Notify(
 		player,
-		"Pembelian Berhasil 🌱",
+		"Pembelian Berhasil",
 		"Membeli " .. tostring(count) .. "x Bibit " .. crop.DisplayName .. ". Baca prosedur menanamnya di Buku Edukasi!",
 		"Success"
 	)
@@ -195,7 +195,7 @@ function ShopAndQuestService.BuyItem(player: Player, itemId: string, qty: number
 	end
 	DataServiceRef.Notify(
 		player,
-		if item.Category == "Alat" then "Alat Di-Upgrade! ⚒️" else "Item Dibeli",
+		if item.Category == "Alat" then "Alat Di-Upgrade!" else "Item Dibeli",
 		(if item.Category == "Alat" then "Berhasil meningkatkan ke " else ("Membeli " .. tostring(count) .. "x "))
 			.. item.DisplayName
 			.. " ("
@@ -235,7 +235,7 @@ function ShopAndQuestService.ClaimDailyOrder(player: Player)
 	if (profile.Level or 1) < 5 then
 		DataServiceRef.Notify(
 			player,
-			"🔒 Pesanan Warga Terkunci (Butuh Lv. 5)",
+			"Pesanan Warga Terkunci (Butuh Lv. 5)",
 			"Capai Level 5 dulu dengan bertani, memancing, & menyelesaikan misi! Levelmu saat ini: Lv. " .. tostring(profile.Level or 1) .. ".",
 			"Warning"
 		)
@@ -296,7 +296,7 @@ function ShopAndQuestService.ClaimDailyOrder(player: Player)
 
 	DataServiceRef.Notify(
 		player,
-		"📦 Pesanan Warga Terkirim!",
+		"Pesanan Warga Terkirim!",
 		tpl.Requester
 			.. " sangat senang! Hadiah +"
 			.. tostring(tpl.RewardMoney)
@@ -320,7 +320,7 @@ function ShopAndQuestService.CompleteFishing(player: Player, quality: string): a
 	fishingCooldown[player.UserId] = now
 
 	if quality == "Miss" then
-		DataServiceRef.Notify(player, "🎣 Ikan Terlepas!", "Ketuk tombol TARIK berulang kali dengan cepat saat ikan menyambar!", "Warning")
+		DataServiceRef.Notify(player, "Ikan Terlepas!", "Ketuk tombol TARIK berulang kali dengan cepat saat ikan menyambar!", "Warning")
 		return nil
 	end
 
@@ -345,18 +345,18 @@ function ShopAndQuestService.CompleteFishing(player: Player, quality: string): a
 	DataServiceRef.AddXP(player, fish.XP)
 	DataServiceRef.Sync(player)
 
-	local tagStr = if isNewSpecies then " 🆕 SPESIES BARU!" elseif isNewRecord then " 🏅 REKOR BERAT!" else ""
+	local tagStr = if isNewSpecies then " SPESIES BARU!" elseif isNewRecord then " REKOR BERAT!" else ""
 	if fish.Rarity == "SECRET" then
 		DataServiceRef.Notify(
 			player,
-			"🌟 IKAN SECRET! " .. fish.Icon .. " " .. fish.DisplayName .. " (" .. tostring(weightKg) .. " kg)!",
+			"IKAN SECRET! " .. fish.Icon .. " " .. fish.DisplayName .. " (" .. tostring(weightKg) .. " kg)!",
 			"Luar biasa!" .. tagStr .. " Ikan SECRET tersimpan di Backpack & tercatat di Ensiklopedia Ikan (" .. tostring(fish.SellPrice) .. " G)!",
 			"Achievement"
 		)
 	else
 		DataServiceRef.Notify(
 			player,
-			"🎒 Masuk Backpack: " .. fish.Icon .. " " .. fish.DisplayName .. " [" .. fish.Rarity .. "]",
+			"Masuk Backpack: " .. fish.Icon .. " " .. fish.DisplayName .. " [" .. fish.Rarity .. "]",
 			"Berat " .. tostring(weightKg) .. " kg" .. tagStr .. " • +" .. tostring(fish.XP) .. " XP • Nilai Pasar: " .. tostring(fish.SellPrice) .. " Koin.",
 			"Success"
 		)
@@ -389,10 +389,10 @@ function ShopAndQuestService.SellFish(player: Player, fishId: string)
 	local payout = if festActive then math.floor(fish.SellPrice * 1.25) else fish.SellPrice
 	DataServiceRef.AddMoney(player, payout)
 	DataServiceRef.AddXP(player, 10)
-	local festNote = if festActive then " (🏮 Bonus Hari Pasar +25%!)" else ""
+	local festNote = if festActive then " ( Bonus Hari Pasar +25%!)" else ""
 	DataServiceRef.Notify(
 		player,
-		"🐟 Ikan Terjual!",
+		"Ikan Terjual!",
 		"Menjual 1x " .. fish.DisplayName .. " seharga +" .. tostring(payout) .. " Koin!" .. festNote,
 		"Success"
 	)
@@ -432,11 +432,11 @@ function ShopAndQuestService.SellAllFish(player: Player, includeSecret: boolean?
 	end
 	DataServiceRef.AddMoney(player, totalEarned)
 	DataServiceRef.AddXP(player, math.min(60, totalSold * 8))
-	local festNote = if festActive then " (🏮 Bonus Hari Pasar +25%!)" else ""
+	local festNote = if festActive then " ( Bonus Hari Pasar +25%!)" else ""
 	local extra = if keptSecrets > 0 then (" (" .. tostring(keptSecrets) .. " Ikan SECRET tetap aman di Backpack!)") else ""
 	DataServiceRef.Notify(
 		player,
-		"🐟 Hasil Pancingan Terjual!",
+		"Hasil Pancingan Terjual!",
 		"Menjual " .. tostring(totalSold) .. " ekor ikan sebesar +" .. tostring(totalEarned) .. " Koin!" .. festNote .. extra,
 		"Success"
 	)
@@ -491,18 +491,18 @@ function ShopAndQuestService.SellAllHarvests(player: Player)
 	DataServiceRef.AddMoney(player, totalEarned)
 	local bonusParts: { string } = {}
 	if premiumSold > 0 then
-		table.insert(bonusParts, tostring(premiumSold) .. "x ⭐ Unggul +25%")
+		table.insert(bonusParts, tostring(premiumSold) .. "x Unggul +25%")
 	end
 	if hotSold > 0 then
-		table.insert(bonusParts, tostring(hotSold) .. "x 🔥 Primadona Pasar +35%")
+		table.insert(bonusParts, tostring(hotSold) .. "x Primadona Pasar +35%")
 	end
 	if festActive then
-		table.insert(bonusParts, "🏮 Hari Pasar +25%")
+		table.insert(bonusParts, "Hari Pasar +25%")
 	end
 	local bonusNote = if #bonusParts > 0 then (" (" .. table.concat(bonusParts, ", ") .. ")") else ""
 	DataServiceRef.Notify(
 		player,
-		"Hasil Panen Terjual! 💰",
+		"Hasil Panen Terjual!",
 		"Menjual " .. tostring(totalSold) .. " hasil panen di Pasar Desa sebesar " .. tostring(totalEarned) .. " G" .. bonusNote,
 		"Success"
 	)
@@ -537,7 +537,7 @@ function ShopAndQuestService.UnlockArea(player: Player, areaId: string)
 
 	DataServiceRef.Notify(
 		player,
-		"🌾 Lahan Diperluas!",
+		"Lahan Diperluas!",
 		expCfg.DisplayName .. " berhasil dibuka! " .. tostring(expCfg.PlotCount) .. " petak tanam baru siap digunakan.",
 		"Success"
 	)
@@ -582,7 +582,7 @@ function ShopAndQuestService.Init(dataService: any, mapBuilder: any, weatherServ
 					local removeQty = math.max(1, math.floor(tonumber(payload.Qty) or 1))
 					if type(b) == "table" and (tonumber(b[payload.Id]) or 0) > 0 then
 						DataServiceRef.AddCount(b, payload.Id, -removeQty)
-						DataServiceRef.Notify(player, "🗑️ Barang Dikeluarkan", "1 slot barang dikurangi dari Backpack.", "Info")
+						DataServiceRef.Notify(player, "Barang Dikeluarkan", "1 slot barang dikurangi dari Backpack.", "Info")
 						DataServiceRef.Sync(player)
 					end
 				end
@@ -651,21 +651,21 @@ function ShopAndQuestService.Init(dataService: any, mapBuilder: any, weatherServ
 				DataServiceRef.AddCount(profile.Seeds, "Stroberi", 1)
 				DataServiceRef.Notify(
 					player,
-					"🎓 Lulus Ujian TANIRO (" .. tostring(scorePct) .. "%)!",
+					"Lulus Ujian TANIRO (" .. tostring(scorePct) .. "%)!",
 					"Hadiah Sang Petani Agung: +150 G, +2 Pupuk Kompos Organik, & +1 Bibit Stroberi!",
 					"Success"
 				)
 			elseif passed then
 				DataServiceRef.Notify(
 					player,
-					"🎓 Skor Kuis: " .. tostring(scorePct) .. "%",
+					"Skor Kuis: " .. tostring(scorePct) .. "%",
 					"Hebat! Literasi pertanianmu sangat baik!",
 					"Success"
 				)
 			else
 				DataServiceRef.Notify(
 					player,
-					"📖 Skor Kuis: " .. tostring(scorePct) .. "%",
+					"Skor Kuis: " .. tostring(scorePct) .. "%",
 					"Baca kembali Buku Edukasi lalu coba lagi ya — minimal " .. tostring(QuizConfig.PassScorePercent) .. "% untuk hadiah!",
 					"Education"
 				)

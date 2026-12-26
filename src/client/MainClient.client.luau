@@ -28,7 +28,7 @@ if not ReplicatedStorage:GetAttribute("MapReady") and not pgInit:FindFirstChild(
 
 	local bg = Instance.new("Frame")
 	bg.Size = UDim2.fromScale(1, 1)
-	bg.BackgroundColor3 = Color3.fromRGB(20, 28, 26)
+	bg.BackgroundColor3 = Color3.fromRGB(29, 36, 30)
 	bg.BorderSizePixel = 0
 	bg.Parent = sg
 
@@ -36,9 +36,9 @@ if not ReplicatedStorage:GetAttribute("MapReady") and not pgInit:FindFirstChild(
 	title.Size = UDim2.new(1, -40, 0, 44)
 	title.Position = UDim2.new(0, 20, 0.44, 0)
 	title.BackgroundTransparency = 1
-	title.Font = Enum.Font.Fondamento
-	title.TextSize = 36
-	title.TextColor3 = Color3.fromRGB(246, 236, 208)
+	title.Font = Enum.Font.BuilderSansBold
+	title.TextSize = 34
+	title.TextColor3 = Color3.fromRGB(238, 240, 231)
 	title.Text = "Desa Harmoni"
 	title.Parent = bg
 
@@ -46,9 +46,9 @@ if not ReplicatedStorage:GetAttribute("MapReady") and not pgInit:FindFirstChild(
 	sub.Size = UDim2.new(1, -40, 0, 28)
 	sub.Position = UDim2.new(0, 20, 0.52, 0)
 	sub.BackgroundTransparency = 1
-	sub.Font = Enum.Font.GothamMedium
-	sub.TextSize = 15
-	sub.TextColor3 = Color3.fromRGB(192, 214, 198)
+	sub.Font = Enum.Font.BuilderSansMedium
+	sub.TextSize = 17
+	sub.TextColor3 = Color3.fromRGB(238, 240, 231)
 	sub.Text = "Menyiapkan Kebun Riset & Lembah Desa..."
 	sub.Parent = bg
 
@@ -62,6 +62,7 @@ local CutsceneController = require(Controllers:WaitForChild("CutsceneController"
 local WeatherVFXController = require(Controllers:WaitForChild("WeatherVFXController"))
 local WaypointController = require(Controllers:WaitForChild("WaypointController"))
 local AudioController = require(Controllers:WaitForChild("AudioController"))
+local FieldPanels = require(Controllers:WaitForChild("FieldPanels"))
 local FishingRig = require(Controllers:WaitForChild("FishingRig"))
 local FishingController = require(Controllers:WaitForChild("FishingController"))
 local AnimalController = require(Controllers:WaitForChild("AnimalController"))
@@ -70,6 +71,7 @@ local ModelController = require(Controllers:WaitForChild("ModelController"))
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 
 UIController.Init(remotes)
+FieldPanels.Init(UIController.GetKit(), remotes)
 CutsceneController.Init(remotes)
 CutsceneController.SetOnFinished(function()
 	UIController.OpenControlsGuide()

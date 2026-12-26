@@ -439,7 +439,7 @@ function VehicleService.SpawnBicycle(name: string, xzPos: Vector3, yawRad: numbe
 	lbl.TextColor3 = Color3.fromRGB(255, 248, 224)
 	lbl.TextStrokeColor3 = Color3.fromRGB(36, 26, 18)
 	lbl.TextStrokeTransparency = 0.25
-	lbl.Font = Enum.Font.Fondamento
+	lbl.Font = Enum.Font.BuilderSansBold
 	lbl.TextScaled = true
 	lbl.Text = labelText
 	lbl.Parent = bb
@@ -575,7 +575,7 @@ function VehicleService.SummonMotorForPlayer(player: Player)
 			Vector3.new(targetXZ.X, 0, targetXZ.Z),
 			yaw,
 			Color3.fromRGB(68, 128, 92),
-			"🚲 Sepeda " .. player.Name
+			"Sepeda " .. player.Name
 		)
 		v.OwnerUserId = player.UserId
 		playerBikes[player.UserId] = v

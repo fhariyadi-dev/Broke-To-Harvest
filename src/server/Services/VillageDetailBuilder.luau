@@ -1115,7 +1115,7 @@ local function buildLiveVillageLivestock(parent: Instance)
 	local cLbl = Instance.new("TextLabel")
 	cLbl.Size = UDim2.fromScale(1, 1)
 	cLbl.BackgroundTransparency = 1
-	cLbl.Font = Enum.Font.Fondamento
+	cLbl.Font = Enum.Font.BuilderSansBold
 	cLbl.TextColor3 = Color3.fromRGB(246, 236, 186)
 	cLbl.TextStrokeTransparency = 0.25
 	cLbl.TextScaled = true
@@ -1263,7 +1263,7 @@ local function buildLiveVillageLivestock(parent: Instance)
 			attachAnimalPrompt(
 				entry.Model,
 				"Chicken_" .. tostring(i),
-				"🐓 Ayam Kampung #" .. tostring(i),
+				"Ayam Kampung #" .. tostring(i),
 				"Chicken",
 				"Kotoran ayam kaya Nitrogen (N) yang sangat baik untuk mempercepat pertumbuhan daun sayuran!"
 			)
@@ -1274,7 +1274,7 @@ local function buildLiveVillageLivestock(parent: Instance)
 		attachAnimalPrompt(
 			entry.Model,
 			"Sheep_" .. tostring(i),
-			"🐑 Domba Wol #" .. tostring(i),
+			"Domba Wol #" .. tostring(i),
 			"Sheep",
 			"Pupuk kandang domba mengandung Kalium (K) tinggi yang membuat buah tomat, cabai, dan stroberi lebih manis!"
 		)
@@ -1284,7 +1284,7 @@ local function buildLiveVillageLivestock(parent: Instance)
 		attachAnimalPrompt(
 			entry.Model,
 			"Cow_" .. tostring(i),
-			"🐄 Sapi Perah #" .. tostring(i),
+			"Sapi Perah #" .. tostring(i),
 			"Cow",
 			"Sistem integrasi ternak-tanaman memanfaatkan kompos sapi untuk memperbaiki struktur tanah & mengurangi pupuk kimia!"
 		)
@@ -1439,11 +1439,11 @@ local function buildFishingPiers(parent: Instance)
 		local lbl = Instance.new("TextLabel")
 		lbl.Size = UDim2.fromScale(1, 1)
 		lbl.BackgroundTransparency = 1
-		lbl.Font = Enum.Font.Fondamento
+		lbl.Font = Enum.Font.BuilderSansBold
 		lbl.TextColor3 = Color3.fromRGB(224, 246, 255)
 		lbl.TextStrokeTransparency = 0.25
 		lbl.TextScaled = true
-		lbl.Text = "🎣 " .. spec.Name
+		lbl.Text = spec.Name
 		lbl.Parent = bb
 
 		local pr = Instance.new("ProximityPrompt")
@@ -1485,11 +1485,11 @@ function VillageDetailBuilder.TriggerAnimalPetReaction(animalId: string, _player
 	end
 
 	local phrasesByKind: { [string]: { string } } = {
-		Cow = { "Mooo~ ❤️", "Mooo~ Segar sekali! 🌿", "Mooo~ Terima kasih! ✨" },
-		Sheep = { "Mbeee~ ❤️", "Mbeee~ Wol hangat! ✨", "Mbeee~ Senang disapa! 🌼" },
-		Chicken = { "Petok-petok~ ❤️", "Kukuruyuk~ 🌾", "Petok~ Kenyang! ✨" },
+		Cow = { "Mooo~", "Mooo~ Segar sekali!", "Mooo~ Terima kasih!" },
+		Sheep = { "Mbeee~", "Mbeee~ Wol hangat!", "Mbeee~ Senang disapa!" },
+		Chicken = { "Petok-petok~", "Kukuruyuk~", "Petok~ Kenyang!" },
 	}
-	local list = phrasesByKind[a.Kind] or { "Senang~ ❤️" }
+	local list = phrasesByKind[a.Kind] or { "Senang~" }
 	local text = list[math.random(1, #list)]
 
 	local oldBB = anchorPart:FindFirstChild("AnimalEmoteBubble")
@@ -1523,7 +1523,7 @@ function VillageDetailBuilder.TriggerAnimalPetReaction(animalId: string, _player
 	lbl.Size = UDim2.new(1, -12, 1, 0)
 	lbl.Position = UDim2.fromOffset(6, 0)
 	lbl.BackgroundTransparency = 1
-	lbl.Font = Enum.Font.GothamBold
+	lbl.Font = Enum.Font.BuilderSansBold
 	lbl.TextSize = 14
 	lbl.TextColor3 = Color3.fromRGB(64, 48, 34)
 	lbl.Text = text
@@ -1656,7 +1656,7 @@ local function buildCrossroadsSignpost(
 			txt.Size = UDim2.new(1, -24, 1, -10)
 			txt.Position = UDim2.fromOffset(12, 5)
 			txt.BackgroundTransparency = 1
-			txt.Font = Enum.Font.Fondamento
+			txt.Font = Enum.Font.BuilderSansBold
 			txt.TextScaled = true
 			txt.TextColor3 = Color3.fromRGB(252, 242, 214)
 			txt.TextStrokeTransparency = 0.45
@@ -1788,10 +1788,10 @@ function VillageDetailBuilder.Build(root: Instance)
 	header.Size = UDim2.new(1, -24, 0, 62)
 	header.Position = UDim2.fromOffset(12, 12)
 	header.BackgroundColor3 = Color3.fromRGB(48, 96, 68)
-	header.Font = Enum.Font.Fondamento
+	header.Font = Enum.Font.BuilderSansBold
 	header.TextSize = 36
 	header.TextColor3 = Color3.fromRGB(255, 244, 206)
-	header.Text = "🌦️ Stasiun Prediksi Cuaca Kebun"
+	header.Text = "Stasiun Prediksi Cuaca Kebun"
 	header.Parent = bg
 	local hc = Instance.new("UICorner")
 	hc.CornerRadius = UDim.new(0, 14)
@@ -1801,10 +1801,10 @@ function VillageDetailBuilder.Build(root: Instance)
 	curLbl.Size = UDim2.new(1, -36, 0, 66)
 	curLbl.Position = UDim2.fromOffset(18, 90)
 	curLbl.BackgroundColor3 = Color3.fromRGB(34, 54, 48)
-	curLbl.Font = Enum.Font.GothamBold
+	curLbl.Font = Enum.Font.BuilderSansBold
 	curLbl.TextSize = 30
 	curLbl.TextColor3 = Color3.fromRGB(244, 252, 246)
-	curLbl.Text = "Sekarang: ☀️ Cerah Hangat"
+	curLbl.Text = "Sekarang: Cerah Hangat"
 	curLbl.Parent = bg
 	local cc = Instance.new("UICorner")
 	cc.CornerRadius = UDim.new(0, 12)
@@ -1814,10 +1814,10 @@ function VillageDetailBuilder.Build(root: Instance)
 	nextLbl.Size = UDim2.new(1, -36, 0, 66)
 	nextLbl.Position = UDim2.fromOffset(18, 170)
 	nextLbl.BackgroundColor3 = Color3.fromRGB(44, 68, 56)
-	nextLbl.Font = Enum.Font.GothamBold
+	nextLbl.Font = Enum.Font.BuilderSansBold
 	nextLbl.TextSize = 30
 	nextLbl.TextColor3 = Color3.fromRGB(255, 228, 124)
-	nextLbl.Text = "Prediksi Berikutnya: 🍃 Sejuk Berangin"
+	nextLbl.Text = "Prediksi Berikutnya: Sejuk Berangin"
 	nextLbl.Parent = bg
 	local nc = Instance.new("UICorner")
 	nc.CornerRadius = UDim.new(0, 12)
@@ -1827,7 +1827,7 @@ function VillageDetailBuilder.Build(root: Instance)
 	tipLbl.Size = UDim2.new(1, -36, 0, 138)
 	tipLbl.Position = UDim2.fromOffset(18, 250)
 	tipLbl.BackgroundColor3 = Color3.fromRGB(250, 244, 224)
-	tipLbl.Font = Enum.Font.GothamMedium
+	tipLbl.Font = Enum.Font.BuilderSansMedium
 	tipLbl.TextSize = 24
 	tipLbl.TextWrapped = true
 	tipLbl.TextColor3 = Color3.fromRGB(42, 54, 44)

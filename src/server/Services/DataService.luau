@@ -32,6 +32,7 @@ end
 
 local profiles: { [number]: any } = {}
 local savedPlots: { [number]: any } = {} -- isi ladang terakhir; dipisah dari profil agar tidak ikut SyncState
+local offlineSeconds: { [number]: number } = {} -- lama pemain pergi sejak simpanan terakhir
 local canSave: { [number]: boolean } = {} -- true hanya bila data lama BERHASIL dibaca (termasuk pemain baru)
 local loading: { [number]: boolean } = {}
 local writing: { [number]: boolean } = {}
@@ -86,6 +87,12 @@ local function createDefaultProfile()
 			Weathers = { Cerah = true },
 			ResearchNotes = {}, -- { TanahUji = true, TanamanLayu = true, MejaCatatan = true }
 			ClaimedIndexMilestones = {}, -- Bonus Ensiklopedia Ikan & Tanaman!
+			PlotNotes = {}, -- { [petak]: true } petak uji yang sudah diamati di Kebun Riset
+			Trials = {}, -- { [trialId]: { A = cm, B = cm, Runs = n } } percobaan Kebun Riset
+		},
+		VillagerRequests = {
+			Done = {}, -- { [nama warga]: hari terakhir permintaannya dipenuhi }
+			Count = {}, -- { [nama warga]: berapa kali dibantu }
 		},
 		DailyOrder = {
 			TemplateIndex = 1,
@@ -127,6 +134,10 @@ local function createDefaultProfile()
 			FishCaught = 0,
 			SecretFishCaught = 0,
 			AnimalsPetted = 0,
+			LeafChecks = 0,
+			DiseasesPrevented = 0,
+			TrialsDone = 0,
+			RequestsDone = 0,
 			EndingReady = 0,
 		},
 		Achievements = {},
@@ -206,6 +217,7 @@ end
 local function buildPayload(userId: number, profile: any): any
 	local payload = table.clone(profile)
 	payload.Plots = savedPlots[userId] or {}
+	payload.SavedAt = os.time() -- dipakai menghitung pertumbuhan tanaman selama pemain pergi
 	return payload
 end
 
@@ -226,6 +238,11 @@ function DataService.GetSavedPlots(player: Player): any
 	return savedPlots[player.UserId]
 end
 
+-- Lama pemain tidak bermain (0 untuk pemain baru atau simpanan lama tanpa catatan waktu)
+function DataService.GetOfflineSeconds(player: Player): number
+	return offlineSeconds[player.UserId] or 0
+end
+
 local function handlePlayerRemoving(player: Player)
 	local userId = player.UserId
 	departed[player] = true
@@ -244,6 +261,7 @@ local function handlePlayerRemoving(player: Player)
 	local payload = buildPayload(userId, profile)
 	profiles[userId] = nil
 	savedPlots[userId] = nil
+	offlineSeconds[userId] = nil
 	canSave[userId] = nil
 	saveFailing[userId] = nil
 
@@ -269,11 +287,11 @@ local function recheckCloud(player: Player)
 		-- Pemain baru: tidak ada data lama yang bisa tertimpa, jadi aman mulai menyimpan
 		canSave[userId] = true
 		DataService.SavePlayer(player)
-		DataService.Notify(player, "💾 Penyimpanan Aktif Kembali", "Progresmu sekarang tersimpan otomatis.", "Success")
+		DataService.Notify(player, "Penyimpanan Aktif Kembali", "Progresmu sekarang tersimpan otomatis.", "Success")
 	elseif ok then
 		DataService.Notify(
 			player,
-			"💾 Data Lamamu Sudah Bisa Dimuat",
+			"Data Lamamu Sudah Bisa Dimuat",
 			"Keluar lalu masuk lagi untuk melanjutkan progres lamamu. Progres sesi ini tidak ikut tersimpan.",
 			"Danger"
 		)
@@ -290,14 +308,14 @@ function DataService.WarnIfNotSaving(player: Player)
 	if IS_STUDIO then
 		DataService.Notify(
 			player,
-			"💾 Mode Uji Studio: Tidak Menyimpan",
+			"Mode Uji Studio: Tidak Menyimpan",
 			"Aktifkan Game Settings → Security → Enable Studio Access to API Services agar progres tersimpan.",
 			"Info"
 		)
 	else
 		DataService.Notify(
 			player,
-			"⚠️ Data Gagal Dimuat",
+			"Data Gagal Dimuat",
 			"Progres sesi ini TIDAK akan tersimpan. Data lamamu tetap aman — coba keluar lalu masuk lagi.",
 			"Danger"
 		)
@@ -362,9 +380,12 @@ function DataService.LoadPlayer(player: Player)
 	local defaultData = createDefaultProfile()
 	local loadedOk, loadedData = readCloud(userId, RETRY_DELAYS)
 	local loadedPlots: any = nil
+	local savedAt: number? = nil
 	if type(loadedData) == "table" then
 		loadedPlots = loadedData.Plots
 		loadedData.Plots = nil
+		savedAt = tonumber(loadedData.SavedAt)
+		loadedData.SavedAt = nil
 	end
 
 	local profile = mergeDefaults(loadedData, defaultData)
@@ -402,6 +423,7 @@ function DataService.LoadPlayer(player: Player)
 	end
 	profiles[userId] = profile
 	savedPlots[userId] = loadedPlots
+	offlineSeconds[userId] = if savedAt then math.max(0, os.time() - savedAt) else 0
 	canSave[userId] = loadedOk
 	DataService.Sync(player)
 	return profile
@@ -449,7 +471,7 @@ function DataService.CheckAchievements(player: Player)
 
 				DataService.Notify(
 					player,
-					"🏆 Lencana Terbuka: " .. ach.Icon .. " " .. ach.Title,
+					"Lencana Terbuka: " .. ach.Icon .. " " .. ach.Title,
 					ach.Description .. " (+" .. tostring(ach.RewardMoney) .. " Koin • +" .. tostring(ach.RewardXP) .. " XP)",
 					"Achievement"
 				)
@@ -506,9 +528,9 @@ function DataService.AddXP(player: Player, amount: number)
 	profile.FarmerTitle = DataService.GetFarmerTitle(profile.Level)
 	if leveledUp then
 		local extraMsg = if unlockedOrdersNow
-			then " Gelar baru: " .. profile.FarmerTitle .. " & fitur 📦 Pesanan Harian Warga kini TERBUKA!"
+			then " Gelar baru: " .. profile.FarmerTitle .. " & fitur Pesanan Harian Warga kini TERBUKA!"
 			else " Gelar: " .. profile.FarmerTitle .. " (+20 Energi dipulihkan)!"
-		DataService.Notify(player, "⭐ Naik ke Level " .. tostring(profile.Level) .. "!", extraMsg, "Success")
+		DataService.Notify(player, "Naik ke Level " .. tostring(profile.Level) .. "!", extraMsg, "Success")
 	end
 	DataService.Sync(player)
 end
@@ -538,13 +560,13 @@ function DataService.SavePlayer(player: Player)
 		saveFailing[userId] = true
 		DataService.Notify(
 			player,
-			"⚠️ Progres Belum Tersimpan",
+			"Progres Belum Tersimpan",
 			"Server penyimpanan sedang bermasalah. Game akan mencoba lagi otomatis — sebaiknya jangan keluar dulu.",
 			"Danger"
 		)
 	elseif ok and saveFailing[userId] then
 		saveFailing[userId] = nil
-		DataService.Notify(player, "💾 Progres Tersimpan Kembali", "Penyimpanan sudah normal dan progresmu aman.", "Success")
+		DataService.Notify(player, "Progres Tersimpan Kembali", "Penyimpanan sudah normal dan progresmu aman.", "Success")
 	end
 end
 
@@ -573,7 +595,7 @@ function DataService.RecordJournalCrop(player: Player, cropId: string, kind: str
 			profile.Money = (profile.Money or 0) + 300
 			DataService.Notify(
 				player,
-				"📚 Ensiklopedia Tanaman 100% Lengkap!",
+				"Ensiklopedia Tanaman 100% Lengkap!",
 				"Kamu berhasil memanen seluruh 6 jenis tanaman Desa Harmoni! Hadiah bonus +300 Koin & +120 XP!",
 				"Achievement"
 			)
@@ -614,7 +636,7 @@ function DataService.RecordJournalFish(player: Player, fishId: string, weightKg:
 		profile.Money = (profile.Money or 0) + 150
 		DataService.Notify(
 			player,
-			"📚 Koleksi Ikan 5/9 Spesies!",
+			"Koleksi Ikan 5/9 Spesies!",
 			"Setengah Ensiklopedia Ikan terbuka! Hadiah bonus +150 Koin & +60 XP!",
 			"Achievement"
 		)
@@ -625,7 +647,7 @@ function DataService.RecordJournalFish(player: Player, fishId: string, weightKg:
 		profile.Money = (profile.Money or 0) + 450
 		DataService.Notify(
 			player,
-			"🏆 Master Ensiklopedia Ikan 9/9 Lengkap!",
+			"Master Ensiklopedia Ikan 9/9 Lengkap!",
 			"Seluruh spesies ikan termasuk 2 IKAN SECRET berhasil ditemukan! Hadiah bonus +450 Koin & +150 XP!",
 			"Achievement"
 		)
@@ -667,6 +689,23 @@ function DataService.RecordResearchNote(player: Player, noteId: string): boolean
 	profile.Stats.ResearchChecks = (profile.Stats.ResearchChecks or 0) + 1
 	DataService.Sync(player)
 	return true
+end
+
+-- Petak uji Kebun Riset. Tidak ikut menghitung Stats.ResearchChecks (itu khusus tiga riset wajib).
+function DataService.RecordPlotNote(player: Player, plotId: string): (boolean, number)
+	local profile = DataService.Get(player)
+	profile.Journal.PlotNotes = profile.Journal.PlotNotes or {}
+	local notes = profile.Journal.PlotNotes
+	local isNew = notes[plotId] ~= true
+	notes[plotId] = true
+	local count = 0
+	for _ in pairs(notes) do
+		count += 1
+	end
+	if isNew then
+		DataService.Sync(player)
+	end
+	return isNew, count
 end
 
 function DataService.Get(player: Player)
@@ -759,7 +798,7 @@ function DataService.CanStoreItem(player: Player, bucketName: string, itemId: st
 	end
 	DataService.Notify(
 		player,
-		"🎒 Tas Penuh (" .. tostring(used) .. "/" .. tostring(maxSlots) .. " Slot)!",
+		"Tas Penuh (" .. tostring(used) .. "/" .. tostring(maxSlots) .. " Slot)!",
 		"Jual hasil panen/ikan di Pasar Desa, buang item di Tas, atau kerjakan Misi Tas untuk membuka slot tambahan!",
 		"Warning"
 	)
@@ -778,7 +817,7 @@ function DataService.UpgradeBackpack(player: Player, targetSlots: number, bagNam
 	profile.BackpackName = bagName
 	DataService.Notify(
 		player,
-		"🎒 Tas Baru Diperoleh: " .. bagName .. "!",
+		"Tas Baru Diperoleh: " .. bagName .. "!",
 		"Kapasitas Backpack kini meningkat menjadi " .. tostring(nextSlots) .. " Slot!",
 		"Achievement"
 	)

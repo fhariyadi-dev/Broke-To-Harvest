@@ -7,12 +7,12 @@
 --   * Di game yang SUDAH DIPUBLIKASIKAN, aktifkan Experience Settings -> Security -> Allow Mesh / Image APIs.
 --     Bila belum aktif, hewan otomatis memakai bentuk sederhana dengan gerakan yang sama.
 
-local AssetService = game:GetService("AssetService")
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local MeshBaker = require(script.Parent:WaitForChild("MeshBaker"))
 local AnimalMotion = require(script.Parent:WaitForChild("AnimalMotion"))
 local WeatherVFXController = require(script.Parent:WaitForChild("WeatherVFXController"))
 
@@ -52,33 +52,27 @@ end
 
 -- Bangun satu ruas tubuh (mesh tertutup) dari data biner mulai byte `base`.
 local function buildSegment(seg: any, raw: buffer, base: number, variant: number, variantCount: number): MeshPart
-	local em = AssetService:CreateEditableMesh()
-	if not em then
-		error("memori mesh perangkat habis")
-	end
-	local n = seg.V
-	local oNormal, oColor = base + n * 6, base + n * 9 + (variant - 1) * n * 3
-	local oTri = base + n * 9 + variantCount * n * 3
-	local scale = seg.S / 32767
-	local vertexIds, normalIds, colorIds = table.create(n), table.create(n), table.create(n)
-	for i = 0, n - 1 do
-		local p, q, r = base + i * 6, oNormal + i * 3, oColor + i * 3
-		vertexIds[i + 1] = em:AddVertex(Vector3.new(buffer.readi16(raw, p), buffer.readi16(raw, p + 2), buffer.readi16(raw, p + 4)) * scale)
-		local normal = Vector3.new(buffer.readi8(raw, q), buffer.readi8(raw, q + 1), buffer.readi8(raw, q + 2))
-		normalIds[i + 1] = em:AddNormal(if normal.Magnitude > 0 then normal.Unit else Vector3.yAxis)
-		colorIds[i + 1] = em:AddColor(Color3.fromRGB(buffer.readu8(raw, r), buffer.readu8(raw, r + 1), buffer.readu8(raw, r + 2)), 1)
-	end
-	for i = 0, seg.T - 1 do
-		local p = oTri + i * 6
-		local a, b, c = buffer.readu16(raw, p) + 1, buffer.readu16(raw, p + 2) + 1, buffer.readu16(raw, p + 4) + 1
-		local face = em:AddTriangle(vertexIds[a], vertexIds[b], vertexIds[c])
-		em:SetFaceNormals(face, { normalIds[a], normalIds[b], normalIds[c] })
-		em:SetFaceColors(face, { colorIds[a], colorIds[b], colorIds[c] })
-	end
-	return AssetService:CreateMeshPartAsync(Content.fromObject(em), {
-		CollisionFidelity = Enum.CollisionFidelity.Box,
-		RenderFidelity = Enum.RenderFidelity.Precise,
-	})
+	return MeshBaker.Build(function(em: any)
+		local n = seg.V
+		local oNormal, oColor = base + n * 6, base + n * 9 + (variant - 1) * n * 3
+		local oTri = base + n * 9 + variantCount * n * 3
+		local scale = seg.S / 32767
+		local vertexIds, normalIds, colorIds = table.create(n), table.create(n), table.create(n)
+		for i = 0, n - 1 do
+			local p, q, r = base + i * 6, oNormal + i * 3, oColor + i * 3
+			vertexIds[i + 1] = em:AddVertex(Vector3.new(buffer.readi16(raw, p), buffer.readi16(raw, p + 2), buffer.readi16(raw, p + 4)) * scale)
+			local normal = Vector3.new(buffer.readi8(raw, q), buffer.readi8(raw, q + 1), buffer.readi8(raw, q + 2))
+			normalIds[i + 1] = em:AddNormal(if normal.Magnitude > 0 then normal.Unit else Vector3.yAxis)
+			colorIds[i + 1] = em:AddColor(Color3.fromRGB(buffer.readu8(raw, r), buffer.readu8(raw, r + 1), buffer.readu8(raw, r + 2)), 1)
+		end
+		for i = 0, seg.T - 1 do
+			local p = oTri + i * 6
+			local a, b, c = buffer.readu16(raw, p) + 1, buffer.readu16(raw, p + 2) + 1, buffer.readu16(raw, p + 4) + 1
+			local face = em:AddTriangle(vertexIds[a], vertexIds[b], vertexIds[c])
+			em:SetFaceNormals(face, { normalIds[a], normalIds[b], normalIds[c] })
+			em:SetFaceColors(face, { colorIds[a], colorIds[b], colorIds[c] })
+		end
+	end)
 end
 
 local function preparePart(p: BasePart)

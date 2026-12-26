@@ -86,7 +86,7 @@ function CutsceneController.PlayIntro()
 
 	local bg = Instance.new("Frame")
 	bg.Size = UDim2.fromScale(1, 1)
-	bg.BackgroundColor3 = Color3.fromRGB(22, 30, 42)
+	bg.BackgroundColor3 = Color3.fromRGB(92, 106, 94)
 	bg.BackgroundTransparency = 0
 	bg.BorderSizePixel = 0
 	bg.Parent = gui
@@ -94,7 +94,7 @@ function CutsceneController.PlayIntro()
 	-- Lapisan efek berkedip / transisi dunia lain (blink flash)
 	local blinkOverlay = Instance.new("Frame")
 	blinkOverlay.Size = UDim2.fromScale(1, 1)
-	blinkOverlay.BackgroundColor3 = Color3.fromRGB(240, 248, 255)
+	blinkOverlay.BackgroundColor3 = Color3.fromRGB(232, 239, 226)
 	blinkOverlay.BackgroundTransparency = 1
 	blinkOverlay.BorderSizePixel = 0
 	blinkOverlay.ZIndex = 20
@@ -104,7 +104,7 @@ function CutsceneController.PlayIntro()
 	card.Size = UDim2.fromOffset(660, 355)
 	card.Position = UDim2.fromScale(0.5, 0.5)
 	card.AnchorPoint = Vector2.new(0.5, 0.5)
-	card.BackgroundColor3 = Color3.fromRGB(250, 244, 230)
+	card.BackgroundColor3 = Color3.fromRGB(249, 249, 244)
 	card.BorderSizePixel = 0
 	card.ZIndex = 5
 	card.Parent = bg
@@ -112,18 +112,18 @@ function CutsceneController.PlayIntro()
 	fitToScreen(card, gui)
 
 	local stroke = Instance.new("UIStroke")
-	stroke.Color = Color3.fromRGB(168, 134, 92)
-	stroke.Thickness = 3
+	stroke.Color = Color3.fromRGB(207, 210, 196)
+	stroke.Thickness = 1
 	stroke.Parent = card
 
 	local badge = Instance.new("TextLabel")
 	badge.Size = UDim2.new(1, -48, 0, 34)
 	badge.Position = UDim2.fromOffset(24, 22)
 	badge.BackgroundTransparency = 1
-	badge.Font = Enum.Font.Merriweather
-	badge.TextSize = 18
+	badge.Font = Enum.Font.BuilderSansBold
+	badge.TextSize = 19
 	badge.TextXAlignment = Enum.TextXAlignment.Left
-	badge.TextColor3 = Color3.fromRGB(118, 84, 48)
+	badge.TextColor3 = Color3.fromRGB(40, 47, 40)
 	badge.Text = ""
 	badge.ZIndex = 6
 	badge.Parent = card
@@ -132,12 +132,12 @@ function CutsceneController.PlayIntro()
 	body.Size = UDim2.new(1, -48, 0, 205)
 	body.Position = UDim2.fromOffset(24, 62)
 	body.BackgroundTransparency = 1
-	body.Font = Enum.Font.Nunito
-	body.TextSize = 20
+	body.Font = Enum.Font.BuilderSans
+	body.TextSize = 22
 	body.TextWrapped = true
 	body.TextXAlignment = Enum.TextXAlignment.Left
 	body.TextYAlignment = Enum.TextYAlignment.Top
-	body.TextColor3 = Color3.fromRGB(54, 46, 38)
+	body.TextColor3 = Color3.fromRGB(40, 47, 40)
 	body.Text = ""
 	body.ZIndex = 6
 	body.Parent = card
@@ -146,21 +146,22 @@ function CutsceneController.PlayIntro()
 	stepDots.Size = UDim2.fromOffset(120, 24)
 	stepDots.Position = UDim2.new(0.5, -60, 1, -54)
 	stepDots.BackgroundTransparency = 1
-	stepDots.Font = Enum.Font.Merriweather
-	stepDots.TextSize = 14
-	stepDots.TextColor3 = Color3.fromRGB(132, 108, 78)
+	stepDots.Font = Enum.Font.BuilderSansBold
+	stepDots.TextSize = 15
+	stepDots.TextColor3 = Color3.fromRGB(101, 109, 97)
 	stepDots.Text = "1 / 4"
 	stepDots.ZIndex = 6
 	stepDots.Parent = card
 
 	local nextBtn = Instance.new("TextButton")
+	nextBtn.Modal = true -- kursor tetap bebas walau kamera first person
 	nextBtn.Size = UDim2.fromOffset(210, 44)
 	nextBtn.Position = UDim2.new(1, -234, 1, -64)
-	nextBtn.BackgroundColor3 = Color3.fromRGB(82, 144, 86)
-	nextBtn.Font = Enum.Font.Merriweather
-	nextBtn.TextSize = 16
-	nextBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-	nextBtn.Text = "Lanjut ➜"
+	nextBtn.BackgroundColor3 = Color3.fromRGB(78, 116, 72)
+	nextBtn.Font = Enum.Font.BuilderSansBold
+	nextBtn.TextSize = 17
+	nextBtn.TextColor3 = Color3.fromRGB(249, 249, 244)
+	nextBtn.Text = "Lanjut"
 	nextBtn.ZIndex = 6
 	nextBtn.Parent = card
 	makeCorner(nextBtn, 10)
@@ -168,10 +169,10 @@ function CutsceneController.PlayIntro()
 	local skipBtn = Instance.new("TextButton")
 	skipBtn.Size = UDim2.fromOffset(124, 36)
 	skipBtn.Position = UDim2.fromOffset(24, 296)
-	skipBtn.BackgroundColor3 = Color3.fromRGB(216, 206, 186)
-	skipBtn.Font = Enum.Font.Nunito
-	skipBtn.TextSize = 14
-	skipBtn.TextColor3 = Color3.fromRGB(86, 74, 58)
+	skipBtn.BackgroundColor3 = Color3.fromRGB(226, 228, 216)
+	skipBtn.Font = Enum.Font.BuilderSans
+	skipBtn.TextSize = 16
+	skipBtn.TextColor3 = Color3.fromRGB(40, 47, 40)
 	skipBtn.Text = "Lewati Intro"
 	skipBtn.ZIndex = 6
 	skipBtn.Parent = card
@@ -317,7 +318,7 @@ function CutsceneController.PlayEnding(summary: any)
 	panel.Size = UDim2.fromOffset(650, 405)
 	panel.Position = UDim2.fromScale(0.5, 0.54)
 	panel.AnchorPoint = Vector2.new(0.5, 0.5)
-	panel.BackgroundColor3 = Color3.fromRGB(252, 246, 232)
+	panel.BackgroundColor3 = Color3.fromRGB(249, 249, 244)
 	panel.BackgroundTransparency = 0.05
 	panel.BorderSizePixel = 0
 	panel.Parent = gui
@@ -325,18 +326,18 @@ function CutsceneController.PlayEnding(summary: any)
 	fitToScreen(panel, gui)
 
 	local stroke = Instance.new("UIStroke")
-	stroke.Color = Color3.fromRGB(218, 164, 72)
-	stroke.Thickness = 3.5
+	stroke.Color = Color3.fromRGB(207, 210, 196)
+	stroke.Thickness = 1.5
 	stroke.Parent = panel
 
 	local header = Instance.new("TextLabel")
 	header.Size = UDim2.new(1, -40, 0, 44)
 	header.Position = UDim2.fromOffset(20, 20)
 	header.BackgroundTransparency = 1
-	header.Font = Enum.Font.Merriweather
-	header.TextSize = 23
-	header.TextColor3 = Color3.fromRGB(168, 96, 42)
-	header.Text = "🏮 FESTIVAL PANEN & PEMULIHAN KUTUKAN 🏮"
+	header.Font = Enum.Font.BuilderSansBold
+	header.TextSize = 24
+	header.TextColor3 = Color3.fromRGB(101, 109, 97)
+	header.Text = "FESTIVAL PANEN & PEMULIHAN KUTUKAN"
 	header.Parent = panel
 
 	local stats = summary.Stats or {}
@@ -344,12 +345,12 @@ function CutsceneController.PlayEnding(summary: any)
 	storyText.Size = UDim2.new(1, -48, 0, 245)
 	storyText.Position = UDim2.fromOffset(24, 72)
 	storyText.BackgroundTransparency = 1
-	storyText.Font = Enum.Font.Nunito
-	storyText.TextSize = 17
+	storyText.Font = Enum.Font.BuilderSans
+	storyText.TextSize = 19
 	storyText.TextWrapped = true
 	storyText.TextXAlignment = Enum.TextXAlignment.Left
 	storyText.TextYAlignment = Enum.TextYAlignment.Top
-	storyText.TextColor3 = Color3.fromRGB(58, 48, 38)
+	storyText.TextColor3 = Color3.fromRGB(40, 47, 40)
 	storyText.Text = string.format(
 		"Lampion senja menyala hangat di seluruh Lembah Harmoni! Dari tubuh petani tua terbuang yang didera kutukan di gubuk reot, kini berkat ilmu pertanian dan bimbingan TANIRO (Sang Petani Agung), kutukanmu berangsur pulih dan ladangmu menjadi berkah bagi seluruh desa!\n\nTANIRO tersenyum bangga menyaksikan pencapaianmu:\n• Hari Dilalui: %d Hari\n• Total Hasil Panen: %d Kali\n• Wabah & Penyakit Tanaman Disembuhkan: %d Kasus\n• Lahan Dibangkitkan: %d Area Baru\n• Koin Emas Akhir: %d G\n\nTerima kasih telah bermain & belajar pertanian berkelanjutan!",
 		summary.Day or 1,
@@ -362,24 +363,25 @@ function CutsceneController.PlayEnding(summary: any)
 	storyText.Parent = panel
 
 	local continueBtn = Instance.new("TextButton")
+	continueBtn.Modal = true -- kursor tetap bebas walau kamera first person
 	continueBtn.Size = UDim2.fromOffset(275, 46)
 	continueBtn.Position = UDim2.new(0, 38, 1, -66)
-	continueBtn.BackgroundColor3 = Color3.fromRGB(84, 146, 86)
-	continueBtn.Font = Enum.Font.Merriweather
-	continueBtn.TextSize = 17
-	continueBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-	continueBtn.Text = "Lanjutkan Mode Bebas 🌾"
+	continueBtn.BackgroundColor3 = Color3.fromRGB(78, 116, 72)
+	continueBtn.Font = Enum.Font.BuilderSansBold
+	continueBtn.TextSize = 18
+	continueBtn.TextColor3 = Color3.fromRGB(249, 249, 244)
+	continueBtn.Text = "Lanjutkan Mode Bebas"
 	continueBtn.Parent = panel
 	makeCorner(continueBtn, 12)
 
 	local certBtn = Instance.new("TextButton")
 	certBtn.Size = UDim2.fromOffset(275, 46)
 	certBtn.Position = UDim2.new(0, 336, 1, -66)
-	certBtn.BackgroundColor3 = Color3.fromRGB(214, 142, 52)
-	certBtn.Font = Enum.Font.Merriweather
-	certBtn.TextSize = 17
-	certBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-	certBtn.Text = "🎖️ Lihat Piagam TANIRO"
+	certBtn.BackgroundColor3 = Color3.fromRGB(128, 98, 64)
+	certBtn.Font = Enum.Font.BuilderSansBold
+	certBtn.TextSize = 18
+	certBtn.TextColor3 = Color3.fromRGB(249, 249, 244)
+	certBtn.Text = "Lihat Piagam TANIRO"
 	certBtn.Parent = panel
 	makeCorner(certBtn, 12)
 
@@ -388,7 +390,7 @@ function CutsceneController.PlayEnding(summary: any)
 		cert.Size = UDim2.fromOffset(680, 455)
 		cert.Position = UDim2.fromScale(0.5, 0.5)
 		cert.AnchorPoint = Vector2.new(0.5, 0.5)
-		cert.BackgroundColor3 = Color3.fromRGB(253, 248, 232)
+		cert.BackgroundColor3 = Color3.fromRGB(249, 249, 244)
 		cert.BorderSizePixel = 0
 		cert.ZIndex = 10
 		cert.Parent = gui
@@ -396,7 +398,7 @@ function CutsceneController.PlayEnding(summary: any)
 		fitToScreen(cert, gui)
 
 		local certStroke = Instance.new("UIStroke")
-		certStroke.Color = Color3.fromRGB(196, 150, 60)
+		certStroke.Color = Color3.fromRGB(207, 210, 196)
 		certStroke.Thickness = 6
 		certStroke.Parent = cert
 
@@ -404,12 +406,12 @@ function CutsceneController.PlayEnding(summary: any)
 		certText.Size = UDim2.new(1, -60, 1, -110)
 		certText.Position = UDim2.fromOffset(30, 20)
 		certText.BackgroundTransparency = 1
-		certText.Font = Enum.Font.Nunito
-		certText.TextSize = 17
+		certText.Font = Enum.Font.BuilderSans
+		certText.TextSize = 19
 		certText.TextWrapped = true
-		certText.TextColor3 = Color3.fromRGB(62, 50, 38)
+		certText.TextColor3 = Color3.fromRGB(40, 47, 40)
 		certText.Text = string.format(
-			"🌾 PIAGAM PEWARIS SANG PETANI AGUNG 🌾\nBimbingan TANIRO • Desa Harmoni\n\nDiberikan kepada\n%s\n\nyang telah mematahkan kutukan melalui ketekunan bertani dan membangkitkan kembali ladang Lembah Harmoni.\n\nHari dilalui: %d  •  Panen: %d kali\nPenyakit tanaman diatasi: %d  •  Lahan diperluas: %d\nSkor Ujian Ilmu Tani TANIRO: %d%%\n\nProyek PKM — Game Edukasi Pertanian Semi-Fantasy Desa Harmoni",
+			"PIAGAM PEWARIS SANG PETANI AGUNG \nBimbingan TANIRO • Desa Harmoni\n\nDiberikan kepada\n%s\n\nyang telah mematahkan kutukan melalui ketekunan bertani dan membangkitkan kembali ladang Lembah Harmoni.\n\nHari dilalui: %d • Panen: %d kali\nPenyakit tanaman diatasi: %d • Lahan diperluas: %d\nSkor Ujian Ilmu Tani TANIRO: %d%%\n\nProyek PKM, Game Edukasi Pertanian Semi-Fantasy Desa Harmoni",
 			Players.LocalPlayer.DisplayName,
 			summary.Day or 1,
 			stats.CropsHarvested or 0,
@@ -421,12 +423,13 @@ function CutsceneController.PlayEnding(summary: any)
 		certText.Parent = cert
 
 		local closeCert = Instance.new("TextButton")
+		closeCert.Modal = true -- kursor tetap bebas walau kamera first person
 		closeCert.Size = UDim2.fromOffset(200, 42)
 		closeCert.Position = UDim2.new(0.5, -100, 1, -58)
-		closeCert.BackgroundColor3 = Color3.fromRGB(84, 146, 86)
-		closeCert.Font = Enum.Font.Merriweather
-		closeCert.TextSize = 16
-		closeCert.TextColor3 = Color3.fromRGB(255, 255, 255)
+		closeCert.BackgroundColor3 = Color3.fromRGB(78, 116, 72)
+		closeCert.Font = Enum.Font.BuilderSansBold
+		closeCert.TextSize = 17
+		closeCert.TextColor3 = Color3.fromRGB(249, 249, 244)
 		closeCert.Text = "Tutup Piagam"
 		closeCert.Parent = cert
 		makeCorner(closeCert, 10)
