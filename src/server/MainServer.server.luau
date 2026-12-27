@@ -68,6 +68,11 @@ local ToolVisualService = require(Services:WaitForChild("ToolVisualService"))
 local VillageDetailBuilder = require(Services:WaitForChild("VillageDetailBuilder"))
 local ResearchTrialService = require(Services:WaitForChild("ResearchTrialService"))
 local VillagerRequestService = require(Services:WaitForChild("VillagerRequestService"))
+local LivingVillageBuilder = require(Services:WaitForChild("LivingVillageBuilder"))
+local GroundCleaner = require(Services:WaitForChild("GroundCleaner"))
+local HouseService = require(Services:WaitForChild("HouseService"))
+local LivestockService = require(Services:WaitForChild("LivestockService"))
+local StoryService = require(Services:WaitForChild("StoryService"))
 
 -- 1. Buat seluruh RemoteEvents komunikasi Client <-> Server
 local remotes = ReplicatedStorage:FindFirstChild("Remotes")
@@ -110,6 +115,9 @@ local remoteNames = {
 	"TrialAction",
 	"VillagerDeliver",
 	"ShowNote",
+	"OpenKitchen",
+	"CookDish",
+	"StoryAction",
 }
 
 for _, rName in ipairs(remoteNames) do
@@ -124,6 +132,11 @@ end
 -- Tahan spawn karakter sampai terrain & map selesai dibangun (anti jatuh ke void)
 Players.CharacterAutoLoads = false
 GhibliMapBuilder.Build()
+do
+	local mapRoot = workspace:WaitForChild("DesaHarmoniMap")
+	LivingVillageBuilder.Build(mapRoot)
+	GroundCleaner.Run(mapRoot) -- terakhir, setelah semua bangunan berdiri
+end
 
 -- 3. Inisialisasi seluruh sistem gameplay & kendaraan motor
 DataService.Init(remotes)
@@ -134,7 +147,18 @@ VehicleService.Init(remotes)
 VillagerRequestService.Init(DataService, ToolVisualService, remotes, function(player, metric, delta)
 	ShopAndQuestService.RecordMetric(player, metric, delta)
 end)
-TrafficService.SetDialogHooks(VillagerRequestService.Decorate, VillagerRequestService.Register)
+-- Percakapan warga: permintaan harian lebih dulu, lalu cerita warga
+local function decorateDialog(player: Player, payload: any): any
+	return StoryService.Decorate(player, VillagerRequestService.Decorate(player, payload))
+end
+local function registerVillager(name: string, prompt: ProximityPrompt)
+	VillagerRequestService.Register(name, prompt)
+	StoryService.Register(name, prompt)
+end
+local function countMetric(player: Player, metric: string, delta: number)
+	ShopAndQuestService.RecordMetric(player, metric, delta)
+end
+TrafficService.SetDialogHooks(decorateDialog, registerVillager)
 TrafficService.Init(remotes)
 FarmService.Init(
 	DataService,
@@ -146,6 +170,10 @@ FarmService.Init(
 		ShopAndQuestService.RecordMetric(player, metric, delta)
 	end
 )
+
+HouseService.Init(DataService, ToolVisualService, remotes, countMetric)
+LivestockService.Init(DataService, EnergyService, ToolVisualService, countMetric)
+StoryService.Init(DataService, ToolVisualService, FarmService, remotes, countMetric)
 
 EnergyService.SetFarmService(FarmService)
 DataService.SetFarmState({
@@ -374,8 +402,6 @@ if prompts.OrderBoard then
 	end)
 end
 
--- Hubungkan Kotak Kompos Kandang Ternak (Pupuk Organik gratis tiap 90 detik!)
-local compostCooldown: { [number]: number } = {}
 -- Sumur desa: minum gratis
 for _, wellPrompt in ipairs(VillageDetailBuilder.GetWellPrompts()) do
 	wellPrompt.Triggered:Connect(function(player)
@@ -383,37 +409,15 @@ for _, wellPrompt in ipairs(VillageDetailBuilder.GetWellPrompts()) do
 	end)
 end
 
+-- Kotak kompos: isinya dari kotoran kandang yang diangkut pemain
 local compostPrompt = VillageDetailBuilder.GetCompostPrompt()
 if compostPrompt then
 	compostPrompt.Triggered:Connect(function(player)
-		local now = os.clock()
-		local last = compostCooldown[player.UserId] or 0
-		if now - last < 90 then
-			local remain = math.ceil(90 - (now - last))
-			DataService.Notify(
-				player,
-				"Kompos Masih Difermentasi",
-				"Tunggu " .. tostring(remain) .. " detik lagi sampai pupuk organik dari kandang ternak siap diambil.",
-				"Info"
-			)
-			return
-		end
-		compostCooldown[player.UserId] = now
-		local profile = DataService.Get(player)
-		DataService.AddCount(profile.Items, "PupukOrganik", 1)
-		profile.Stats.CompostCollected = (profile.Stats.CompostCollected or 0) + 1
-		DataService.AddXP(player, 15)
-		DataService.Sync(player)
-		DataService.Notify(
-			player,
-			"+1 Pupuk Organik Gratis!",
-			"Kamu mengambil 1x Pupuk Kompos Organik dari Kandang Ternak Desa. Gunakan pada tanaman untuk hasil Kualitas Unggul (+25%)!",
-			"Success"
-		)
+		LivestockService.TakeCompost(player)
 	end)
 end
 
--- Hubungkan Interaksi Hewan Ternak (Sapi, Kambing, Domba, Ayam -> ❤️ +15 XP + percepat kompos 25 detik + Lencana Sahabat Ternak!)
+-- Hubungkan Interaksi Hewan Ternak (Sapi, Kambing, Domba, Ayam -> +15 XP, hasilnya lebih cepat siap, dan Lencana Sahabat Ternak!)
 local animalPetCooldown: { [string]: number } = {}
 for _, animalInfo in ipairs(VillageDetailBuilder.GetAnimalPrompts()) do
 	animalInfo.Prompt.Triggered:Connect(function(player)
@@ -439,16 +443,13 @@ for _, animalInfo in ipairs(VillageDetailBuilder.GetAnimalPrompts()) do
 
 		local profile = DataService.Get(player)
 		profile.Stats.AnimalsPetted = (profile.Stats.AnimalsPetted or 0) + 1
-		-- Merawat ternak mempercepat fermentasi Kotak Kompos Organik sebesar 25 detik!
-		if compostCooldown[player.UserId] then
-			compostCooldown[player.UserId] = math.max(0, compostCooldown[player.UserId] - 25)
-		end
+		LivestockService.Cheer(player, animalInfo.Kind)
 		DataService.AddXP(player, 15)
 		DataService.Sync(player)
 		DataService.Notify(
 			player,
 			animalInfo.Name .. " Terasa Bahagia!",
-			animalInfo.Fact .. " (+15 XP • Waktu kompos dipercepat 25 detik!)",
+			animalInfo.Fact .. " (+15 XP)",
 			"Education"
 		)
 	end)
@@ -615,7 +616,7 @@ end)
 -- Hubungkan seluruh NPC Dialog (TANIRO Sang Petani Agung, Kades, Warga Lembah)
 local dialogRemote = remotes:WaitForChild("OpenNPCDialog") :: RemoteEvent
 for _, npcInfo in ipairs(prompts.DialogNPCs) do
-	VillagerRequestService.Register(npcInfo.Name, npcInfo.Prompt)
+	registerVillager(npcInfo.Name, npcInfo.Prompt)
 	npcInfo.Prompt.Triggered:Connect(function(player)
 		local isTaniro = (npcInfo.Name == "TANIRO")
 		if isTaniro then
@@ -630,7 +631,7 @@ for _, npcInfo in ipairs(prompts.DialogNPCs) do
 				ShopAndQuestService.RecordMetric(player, "MetTaniro", 1)
 			end
 		end
-		dialogRemote:FireClient(player, VillagerRequestService.Decorate(player, {
+		dialogRemote:FireClient(player, decorateDialog(player, {
 			Name = npcInfo.Name,
 			Role = npcInfo.Role,
 			Lines = npcInfo.Lines,

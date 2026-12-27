@@ -141,8 +141,8 @@ end
 
 function ShopAndQuestService.BuyItem(player: Player, itemId: string, qty: number)
 	local item = ShopConfig.Items[itemId]
-	if not item then
-		return
+	if not item or item.Price <= 0 then
+		return -- hasil kandang & masakan tidak dijual di toko
 	end
 	local count = math.clamp(math.floor(qty), 1, 20)
 	local itemAny: any = item
@@ -442,6 +442,22 @@ function ShopAndQuestService.SellAllFish(player: Player, includeSecret: boolean?
 	)
 end
 
+-- Jual hasil kandang (telur, susu) di Pasar Desa
+function ShopAndQuestService.SellItem(player: Player, itemId: string, qty: number)
+	local item: any = ShopConfig.Items[itemId]
+	local profile = DataServiceRef.Get(player)
+	local have = if item and item.SellPrice then tonumber(profile.Items[itemId]) or 0 else 0
+	local count = math.min(math.max(1, math.floor(qty)), have)
+	if count <= 0 then
+		return
+	end
+	local total = math.floor(item.SellPrice * (if isMarketFestivalActive(profile) then 1.25 else 1)) * count
+	DataServiceRef.AddCount(profile.Items, itemId, -count)
+	DataServiceRef.AddMoney(player, total)
+	DataServiceRef.Notify(player, "Terjual", tostring(count) .. " " .. item.DisplayName .. " laku " .. tostring(total) .. " koin.", "Success")
+	DataServiceRef.Sync(player)
+end
+
 function ShopAndQuestService.SellAllHarvests(player: Player)
 	local profile = DataServiceRef.Get(player)
 	local hotCropId = getDailyHotCropForDay(profile.Day or 1)
@@ -566,6 +582,11 @@ function ShopAndQuestService.Init(dataService: any, mapBuilder: any, weatherServ
 				ShopAndQuestService.SellFish(player, payload.Id)
 			elseif payload.Action == "SellAllFish" then
 				ShopAndQuestService.SellAllFish(player, payload.IncludeSecret == true)
+			elseif payload.Action == "SellItem" and type(payload.Id) == "string" then
+				local qty = tonumber(payload.Qty) or 1
+				if qty == qty then
+					ShopAndQuestService.SellItem(player, payload.Id, qty)
+				end
 			elseif payload.Action == "ClaimDailyOrder" then
 				ShopAndQuestService.ClaimDailyOrder(player)
 			elseif payload.Action == "DiscardItem" and type(payload.Bucket) == "string" and type(payload.Id) == "string" then

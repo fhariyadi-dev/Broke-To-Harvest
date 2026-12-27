@@ -1448,6 +1448,12 @@ function FarmService.PlotAction(player: Player, plotId: string, action: string)
 	end
 end
 
+-- Saluran kincir yang sudah diperbaiki menyiram Kebun Utama terus-menerus
+local irrigated = false
+function FarmService.SetIrrigation(on: boolean)
+	irrigated = on
+end
+
 -- Dipanggil saat pemain tidur: tanaman yang sudah disiram tumbuh semalam, tanah mengering lagi
 function FarmService.AdvanceDay(): number
 	local grown = 0
@@ -1760,6 +1766,10 @@ function FarmService.Init(
 				if plot.State == "Tumbuh" and plot.CropId then
 					if weatherCfg and weatherCfg.AutoWater and not plot.Watered then
 						plot.Watered = true
+					end
+					if irrigated and plot.AreaId == "KebunUtama" and not plot.Watered then
+						plot.Watered = true
+						updatePlotPrompt(plot)
 					end
 
 					if plot.Watered then

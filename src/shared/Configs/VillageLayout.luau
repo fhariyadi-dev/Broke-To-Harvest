@@ -114,7 +114,7 @@ function VillageLayout.PathDistance(x: number, z: number): number
 end
 
 -- ===== BANGUNAN =====
-export type Place = { X: number, Z: number, Yaw: number, Kind: number? }
+export type Place = { X: number, Z: number, Yaw: number, Kind: number?, Inside: string? }
 VillageLayout.Shops = {
 	TokoBibit = { X = -80, Z = -48, Yaw = 193 },
 	TokoPeralatan = { X = 92, Z = -168, Yaw = 180 },
@@ -128,15 +128,15 @@ VillageLayout.Lab = { X = 345, Z = -124, Yaw = 180 } :: Place
 
 -- Rumah warga: tersebar di kiri-kanan gang, arah hadapnya tidak seragam. Kind = bentuk rumah (1..5).
 VillageLayout.Houses = {
-	{ X = -27, Z = -143, Yaw = 235, Kind = 5 },
+	{ X = -27, Z = -143, Yaw = 235, Kind = 5, Inside = "Anyam" },
 	{ X = 202, Z = 69, Yaw = 30, Kind = 1 },
 	{ X = 160, Z = -23, Yaw = 74, Kind = 4 },
-	{ X = 71, Z = -71, Yaw = 168, Kind = 3 },
+	{ X = 71, Z = -71, Yaw = 168, Kind = 2, Inside = "Baca" },
 	{ X = -90, Z = -135, Yaw = 22, Kind = 2 },
 	{ X = 104, Z = 35, Yaw = 260, Kind = 1 },
 	{ X = -88, Z = -175, Yaw = 248, Kind = 5 },
 	{ X = 124, Z = -161, Yaw = 207, Kind = 3 },
-	{ X = 71, Z = -24, Yaw = 346, Kind = 2 },
+	{ X = 71, Z = -24, Yaw = 346, Kind = 1, Inside = "Benih" },
 	{ X = 143, Z = 168, Yaw = 96, Kind = 4 },
 	{ X = -72, Z = -223, Yaw = 131, Kind = 1 },
 	{ X = 185, Z = -92, Yaw = 82, Kind = 3 },
@@ -149,7 +149,7 @@ VillageLayout.Houses = {
 	{ X = 165, Z = -197, Yaw = 93, Kind = 2 },
 	{ X = 96, Z = 96, Yaw = 230, Kind = 4 },
 	{ X = -49, Z = -201, Yaw = 138, Kind = 2 },
-	{ X = -63, Z = -2, Yaw = 8, Kind = 1 },
+	{ X = -63, Z = -2, Yaw = 8, Kind = 1, Inside = "Dapur" },
 	{ X = 155, Z = -136, Yaw = 36, Kind = 5 },
 	{ X = -115, Z = 10, Yaw = 8, Kind = 4 },
 	{ X = 128, Z = -108, Yaw = 298, Kind = 1 },

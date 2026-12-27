@@ -1,8 +1,8 @@
 --!strict
 -- StarterPlayerScripts/Controllers/ItemIcons.luau
--- IKON BARANG BERGAMBAR: satu lembar berisi 36 gambar (dirender dari model 3D, disimpan di modul IkonTas<n>) dilukis
--- sekali ke EditableImage, lalu tiap kotak tas memotong bagiannya sendiri. Bila perangkat tidak mengizinkan,
--- yang tampil ikon garis sederhana dari UITheme.
+-- IKON BERGAMBAR: dua lembar gambar (dirender dari model 3D) dilukis sekali ke EditableImage, lalu tiap kotak memotong
+-- bagiannya sendiri. IkonMenu<n> = menu, toko, alat bertingkat, masakan, cuaca; IkonTas<n> = ikan, panen, bibit, bekal.
+-- Bila perangkat tidak mengizinkan, yang tampil ikon garis sederhana dari UITheme.
 
 local AssetService = game:GetService("AssetService")
 
@@ -10,11 +10,10 @@ local UITheme = require(script.Parent:WaitForChild("UITheme"))
 
 local ItemIcons = {}
 
-local sheet: any = nil -- EditableImage, atau false bila tidak bisa dibuat
-local painting = false
-local cells: { [string]: Vector2 } = {}
-local cellSize = 84
-local waiting: { { Holder: Instance, Name: string } } = {}
+local SHEETS = { "IkonMenu", "IkonTas" } -- lembar menu lebih dulu karena dipakai tampilan utama
+local cells: { [string]: { Sheet: any, At: Vector2, Size: number } } = {}
+local started, finished = false, false
+local waiting: { { Holder: Frame, Name: string } } = {}
 
 local B64 = table.create(256, 0)
 for i = 1, 64 do
@@ -22,14 +21,14 @@ for i = 1, 64 do
 end
 
 -- Isi data: terang (Y) ukuran penuh, warna (Cb, Cr) seperempat ukuran, lalu tembus pandang 4 bit per titik
-local function paint(): any
-	local first: any = require(script.Parent:WaitForChild("IkonTas1") :: any)
+local function paint(prefix: string)
+	local first: any = require(script.Parent:WaitForChild(prefix .. "1") :: any)
 	local width: number, height: number = first.Width, first.Height
 	local count, cw, ch = width * height, width // 4, height // 4
 	local raw = buffer.create(count + cw * ch * 2 + count // 2 + 3)
 	local at = 0
 	for k = 1, first.FileCount do
-		local module: any = require(script.Parent:WaitForChild("IkonTas" .. tostring(k)) :: any)
+		local module: any = require(script.Parent:WaitForChild(prefix .. tostring(k)) :: any)
 		for index, text in ipairs(module.Data) do
 			for i = 1, #text, 4 do
 				local a, b, c, d = string.byte(text, i, i + 3)
@@ -69,16 +68,15 @@ local function paint(): any
 		error("jatah EditableImage habis")
 	end
 	canvas:WritePixelsBuffer(Vector2.zero, size, pixels)
-	cellSize = first.Cell
+	local size1: number = first.Cell
 	for index, name in ipairs(first.Names) do
-		cells[name] = Vector2.new((index - 1) % (width // cellSize), (index - 1) // (width // cellSize)) * cellSize
+		cells[name] = { Sheet = canvas, At = Vector2.new((index - 1) % (width // size1), (index - 1) // (width // size1)) * size1, Size = size1 }
 	end
-	return canvas
 end
 
 local function fill(holder: Instance, name: string)
 	local cell = cells[name]
-	if not sheet or not cell or not holder.Parent then
+	if not cell or not holder.Parent then
 		return
 	end
 	holder:ClearAllChildren()
@@ -87,27 +85,34 @@ local function fill(holder: Instance, name: string)
 	picture.BackgroundTransparency = 1
 	picture.Size = UDim2.fromScale(1, 1)
 	picture.ScaleType = Enum.ScaleType.Fit;
-	(picture :: any).ImageContent = (Content :: any).fromObject(sheet)
-	picture.ImageRectOffset = cell
-	picture.ImageRectSize = Vector2.new(cellSize, cellSize)
+	(picture :: any).ImageContent = (Content :: any).fromObject(cell.Sheet)
+	picture.ImageRectOffset = cell.At
+	picture.ImageRectSize = Vector2.new(cell.Size, cell.Size)
 	picture.Parent = holder
 end
 
 function ItemIcons.Preload()
-	if sheet ~= nil or painting then
+	if started then
 		return
 	end
-	painting = true
+	started = true
 	task.spawn(function()
-		local ok, result = pcall(paint)
-		sheet = if ok then result else false
-		painting = false
-		if not ok then
-			warn("[ItemIcons] Gambar ikon tidak bisa ditampilkan: " .. tostring(result))
+		for _, prefix in ipairs(SHEETS) do
+			local ok, problem = pcall(paint, prefix)
+			if not ok then
+				warn("[ItemIcons] Gambar " .. prefix .. " tidak bisa ditampilkan: " .. tostring(problem))
+			end
+			local rest = {}
+			for _, item in ipairs(waiting) do
+				if cells[item.Name] then
+					fill(item.Holder, item.Name)
+				elseif item.Holder.Parent then
+					table.insert(rest, item)
+				end
+			end
+			waiting = rest
 		end
-		for _, item in ipairs(waiting) do
-			fill(item.Holder, item.Name)
-		end
+		finished = true
 		table.clear(waiting)
 	end)
 end
@@ -125,11 +130,11 @@ function ItemIcons.Put(parent: Instance, name: string, size: number, shape: stri
 	holder.Position = UDim2.fromScale(0.5, 0.5)
 	holder.Size = UDim2.fromOffset(size, size)
 	holder.Parent = parent
-	if sheet and cells[name] then
+	if cells[name] then
 		fill(holder, name)
 	else
 		UITheme.Icon(holder, shape, math.floor(size * 0.6), color)
-		if sheet == nil then
+		if not finished then
 			table.insert(waiting, { Holder = holder, Name = name })
 			ItemIcons.Preload()
 		end

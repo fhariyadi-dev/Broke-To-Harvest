@@ -229,6 +229,7 @@ def build() -> int:
       <Properties>
         <string name="Name">Terrain</string>
         <bool name="Decoration">true</bool>
+        <float name="GrassLength">0.3</float>
       </Properties>
     </Item>
   </Item>

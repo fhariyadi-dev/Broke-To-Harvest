@@ -142,7 +142,24 @@ local function createDefaultProfile()
 			TrialsDone = 0,
 			RequestsDone = 0,
 			EndingReady = 0,
+			PensFed = 0,
+			DungCleaned = 0,
+			EggsCollected = 0,
+			DishesCooked = 0,
+			WovenMats = 0,
+			BooksRead = 0,
+			SeedsSorted = 0,
+			StoriesDone = 0,
 		},
+		Livestock = {
+			Pens = {}, -- { [jenis]: { FedDay = hari, Pending = n, Dung = n } }
+			Dung = 0, -- kotoran yang sudah masuk kotak kompos
+			Compost = 2, -- pupuk siap ambil
+		},
+		HouseDays = {}, -- { [rumah]: hari terakhir kegiatannya dikerjakan }
+		Stories = {}, -- { [id cerita]: { Step = n, Base = n, Found = {}, Done = bool } }
+		ActiveStory = "",
+		Irrigation = false, -- saluran kincir sudah diperbaiki
 		Achievements = {},
 	}
 end

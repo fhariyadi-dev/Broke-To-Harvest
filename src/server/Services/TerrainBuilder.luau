@@ -186,6 +186,9 @@ function TerrainBuilder.Build()
 	safe("Decoration", function()
 		terrain.Decoration = true
 	end)
+	pcall(function()
+		(terrain :: any).GrassLength = 0.3 -- rumput pendek seperti halaman yang dirawat
+	end)
 
 	-- 1. LAPISAN TANAH DATAR LUAS & RINGAN (3000 x 3640 stud, top permukaan voxel pas di Y = 0.0 -> anti tenggelam & 60 FPS!)
 	local chunkDepth = 520
@@ -481,7 +484,7 @@ function TerrainBuilder.Build()
 	safe("CarveHutGlade", function()
 		terrain:FillBlock(CFrame.new(hutPos.X, 20, hutPos.Z), Vector3.new(50, 42, 50), Enum.Material.Air)
 	end)
-	paintGroundNoGrass(hutPos.X - 18, hutPos.X + 11, hutPos.Z - 11, hutPos.Z + 12, Enum.Material.Mud)
+	paintGroundNoGrass(hutPos.X - 18, hutPos.X + 11, hutPos.Z - 11, hutPos.Z + 20, Enum.Material.Mud)
 
 	-- F. ZONA NASKAH PERTAMA (TERPISAH JAUH DI SELATAN Z = 1745..2288 DI BALIK PEGUNUNGAN — JALAN PULANG KE KABUT DIPERPANJANG ~265 STUD!):
 	safe("ClearResearchValley", function()

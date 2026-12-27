@@ -2041,6 +2041,9 @@ local function buildGhibliCottage(parent: Instance, name: string, place: Village
 	-- dan rumah anyaman bambu beratap rumbia
 	local kind = place.Kind or 1
 	local modelName = "RumahWarga" .. tostring(kind)
+	if (place :: any).Inside then
+		modelName ..= "Buka" -- pintu terbuka & berongga; isinya dibangun LivingVillageBuilder
+	end
 	buildShell(model, modelName, cf)
 	fillSpare(placeDetailModel(model, modelName, "Cadangan" .. name, cf), cf, {
 		{ 0, 4.4, -5.3, 3.8, 6.5, 0.2, Color3.fromRGB(96, 78, 58) :: any },
@@ -2071,6 +2074,7 @@ local function buildGhibliCottage(parent: Instance, name: string, place: Village
 			Parent = model,
 		})
 		pane.CastShadow = false
+		pane.Transparency = if (place :: any).Inside then 0.55 else 0
 		-- Tidak semua jendela menyala, seperti rumah sungguhan
 		if (cottageVariantCounter + index) % 4 ~= 0 then
 			table.insert(houseWindows, pane)

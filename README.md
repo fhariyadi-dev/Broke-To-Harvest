@@ -24,7 +24,7 @@ Anda **tidak perlu menginstal Rojo** untuk langsung mencoba gim ini:
   - **Desa Harmoni:** alun-alun batu bundar (jari-jari 42 stud) dengan air mancur di tengah, gang batu yang berkelok, 34 rumah warga dalam 5 bentuk, empat toko yang berjauhan (**Toko Bibit**, **Toko Peralatan**, **Pasar Desa**, **Toko Obat Tanaman**), **Laboratorium Tua** jauh di jalur timur, **kincir air** di sungai yang berkelok, **44 Petak Ladang** (*Kebun Utama*, *Kebun Terbengkalai*, *Area Ekspansi*), dan **Kincir Angin** di bukit utara. Semua letaknya diatur di satu berkas: `src/shared/Configs/VillageLayout.luau`.
   - **Warga:** 38 orang dengan postur, pakaian, dan perlengkapan berbeda (`src/shared/Configs/VillagerLooks.luau`).
   - **Kebutuhan tubuh:** kesehatan, energi, makan, dan minum (`src/shared/Configs/VitalsConfig.luau`). Air sumur desa gratis.
-- **UI Seragam & Mode Layar Bersih (`[V]`):** satu keluarga huruf (Builder Sans), palet hijau lumut, kayu, dan gading, serta ikon garis tanpa aset gambar. Semua gaya diatur di `UITheme`. Setiap jendela bisa ditutup dengan tombol X, `N`, `R`, `E`, `Backspace`, atau klik di luar jendela, termasuk saat kamera first person. Menu dibuka dengan `[N]`. Pesan pelajaran tampil 6-9 detik dan bisa dibaca lagi di Jurnal `[J]`.
+- **UI Seragam & Mode Layar Bersih (`[V]`):** satu keluarga huruf (Builder Sans), palet hijau lumut, kayu, dan gading, serta gambar barang yang dirender dari model 3D (`ItemIcons`, data di `IkonTas*` & `IkonMenu*`). Semua gaya diatur di `UITheme`; layar utama di `HudPanel`, menu di `MenuPanel`, toko di `ShopPanel`. Setiap jendela bisa ditutup dengan tombol X, `N`, `R`, `E`, `Backspace`, atau klik di luar jendela, termasuk saat kamera first person. Menu dibuka dengan `[N]`. Pesan pelajaran tampil 6-9 detik dan bisa dibaca lagi di Jurnal `[J]`.
 - **Sistem Bertanam & Edukasi Pertanian:**
   - 6 komoditas musiman (`Tomat`, `Cabai`, `Kubis`, `Jagung`, `Padi`, `Stroberi`) lengkap dengan **Prosedur Cara Menanam** di Toko Bibit & **Buku Edukasi** di HUD.
   - Pertumbuhan visual 3D bertahap (Tahap 1 → 4 sampai berbuah berkilau).
@@ -43,6 +43,12 @@ Anda **tidak perlu menginstal Rojo** untuk langsung mencoba gim ini:
 - **Kesuburan & Rotasi Tanaman:** tiap petak menyimpan kesuburan dan riwayat tanamnya. Panen mengurangi hara, kompos dan istirahat memulihkannya, dan menanam **keluarga** yang sama berturut-turut menaikkan risiko penyakit (`SoilConfig`).
 - **Pencegahan Penyakit (`[R]` Periksa Daun & Tanah):** penyakit diawali gejala selama ±16 detik yang bisa ditangani lebih awal; tanaman sakit yang dibiarkan menular ke petak sebelah; tanaman bisa dicabut.
 - **Petak Percobaan di Kebun Riset:** tebak → tanam 2 petak → ukur 4 minggu → simpulkan. Tiga percobaan (kompos, air, mulsa) dengan angka simulasi (`TrialConfig`, `ResearchTrialService`).
+- **Cerita Warga:** lima kisah 1-3 langkah (Pak Wahyu, Mang Ujang, Bu Endang, Raka, Nek Ijah; tanda `?` hijau di atas kepalanya). Isinya di `StoryConfig`, aturannya di `StoryService`.
+- **Rumah yang Bisa Dimasuki:** Dapur Warga, Rumah Anyam, Rumah Baca, dan Rumah Benih di sekitar alun-alun (`HouseConfig`, kunci `Inside` di `VillageLayout.Houses`).
+- **Memasak:** enam masakan dari panen, ikan, telur, dan susu di Dapur Warga atau tungku samping gubuk (`CookConfig`, `HouseService`).
+- **Merawat Ternak:** beri pakan sekali sehari, ambil telur & susu, angkut kotoran menjadi pupuk organik (`LivestockConfig`, `LivestockService`).
+- **Irigasi Kincir:** setelah salurannya diperbaiki, Kebun Utama tersiram sendiri.
+- **Rumput:** `GroundCleaner` mengganti tanah berumput di bawah semua bangunan setelah peta selesai dibangun.
 - **Permintaan Warga:** tiap hari 3 dari 9 warga (bertanda seru) minta hasil panen atau ikan (`RequestConfig`, `VillagerRequestService`).
 - **Layar muat & perpindahan dunia:** layar bergambar (`SceneScreen` + data `Adegan*` di `src/first`). Baru ditutup setelah peta, karakter, dan model di sekitar pemain siap.
 - **Jatah mesh:** semua mesh dibuat lewat `MeshBaker`, yang membekukan hasilnya agar tidak menghabiskan jatah EditableMesh. Di Output, baris `[ModelController] Mesh siap: ... gagal 0` berarti semua model tampil asli.

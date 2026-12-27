@@ -173,6 +173,11 @@ openShopRemote.OnClientEvent:Connect(function(shopId)
 	end
 end)
 
+local kitchenRemote = remotes:WaitForChild("OpenKitchen") :: RemoteEvent
+kitchenRemote.OnClientEvent:Connect(function()
+	UIController.OpenKitchen(true)
+end)
+
 local npcDialogRemote = remotes:WaitForChild("OpenNPCDialog") :: RemoteEvent
 npcDialogRemote.OnClientEvent:Connect(function(payload)
 	if type(payload) == "table" then

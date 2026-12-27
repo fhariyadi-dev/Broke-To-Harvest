@@ -151,8 +151,8 @@ local function collect(profile: any): { Entry }
 		end
 		table.insert(list, {
 			Bucket = "Items", Id = id, Tab = "Bekal", Name = item.DisplayName, Picture = id, Shape = UITheme.ItemIcon(id), Tint = UITheme.Wood, Qty = profile.Items[id],
-			Kind = if food then "Makanan & minuman" else item.Category, Note = if food then table.concat(gains, "   ") else "Dipakai di petak ladang",
-			Desc = item.Description, Action = if food then "Eat" else "Field", Tag = nil,
+			Kind = if food then "Makanan & minuman" else item.Category, Note = if food then table.concat(gains, "   ") elseif item.Category == "Pakan" then "Diberikan di kandang" elseif item.Category == "Bahan" then "Bahan masak, laku " .. tostring(item.SellPrice) .. " koin" else "Dipakai di petak ladang",
+			Desc = item.Description, Action = if food then "Eat" elseif item.Category == "Pakan" or item.Category == "Bahan" then "Info" else "Field", Tag = nil,
 		})
 	end
 	return list
@@ -327,9 +327,9 @@ local function buildCharacterSide(parent: Frame, profile: any, height: number)
 	local levels = profile.ToolLevels or {}
 	local tools = {
 		{ Picture = "Sarung", Shape = "sarung", Name = "Sarung", Sub = if profile.HasGloves then "Dipakai" else "Belum ada", On = profile.HasGloves == true },
-		{ Picture = "Cangkul", Shape = "cangkul", Name = "Cangkul", Sub = TOOL_NAMES.Cangkul[levels.Cangkul or 1] or "Kayu", On = true },
-		{ Picture = "Siram", Shape = "siram", Name = "Penyiram", Sub = TOOL_NAMES.Penyiram[levels.Penyiram or 1] or "Kaleng", On = true },
-		{ Picture = "Joran", Shape = "ikan", Name = "Joran", Sub = TOOL_NAMES.Joran[levels.Joran or 1] or "Bambu", On = true },
+		{ Picture = ({ "Cangkul", "CangkulBaja", "CangkulEmas" })[levels.Cangkul or 1] or "Cangkul", Shape = "cangkul", Name = "Cangkul", Sub = TOOL_NAMES.Cangkul[levels.Cangkul or 1] or "Kayu", On = true },
+		{ Picture = ({ "Siram", "PenyiramTembaga", "PenyiramEmas" })[levels.Penyiram or 1] or "Siram", Shape = "siram", Name = "Penyiram", Sub = TOOL_NAMES.Penyiram[levels.Penyiram or 1] or "Kaleng", On = true },
+		{ Picture = ({ "Joran", "JoranKarbon", "JoranEmas" })[levels.Joran or 1] or "Joran", Shape = "ikan", Name = "Joran", Sub = TOOL_NAMES.Joran[levels.Joran or 1] or "Bambu", On = true },
 	}
 	for i, tool in ipairs(tools) do
 		local slot = box(parent, CELL, 8)
@@ -552,7 +552,7 @@ function InventoryPanel.Open(profile: any, tab: string?)
 		dName.Text = entry.Name
 		dKind.Text = if narrow then entry.Note else entry.Kind .. "  •  " .. entry.Note
 		dDesc.Text = UITheme.Clean(string.gsub(entry.Desc, "^%[IKAN SECRET!%]%s*", ""))
-		useBtn.Text = if entry.Action == "Seed" then (if hooks.ActiveSeed() == entry.Id then "Sedang Dipakai" else "Pakai Bibit") elseif entry.Action == "Eat" then "Santap" elseif entry.Action == "Field" then "Cara Pakai" else "Cara Menjual"
+		useBtn.Text = if entry.Action == "Seed" then (if hooks.ActiveSeed() == entry.Id then "Sedang Dipakai" else "Pakai Bibit") elseif entry.Action == "Eat" then "Santap" elseif entry.Action == "Field" then "Cara Pakai" elseif entry.Action == "Info" then "Kegunaan" else "Cara Menjual"
 		dropBtn.Text = "Buang 1"
 	end
 
@@ -677,6 +677,8 @@ function InventoryPanel.Open(profile: any, tab: string?)
 			hooks.Fire("UseFood", entry.Id) -- jendela tetap terbuka supaya bilahnya terlihat terisi
 		elseif entry.Action == "Field" then
 			hooks.Toast({ Title = "Cara Memakai " .. entry.Name, Message = "Dekati petak ladang yang membutuhkannya, lalu tekan E dan pilih barang ini.", Kind = "Info" })
+		elseif entry.Action == "Info" then
+			hooks.Toast({ Title = entry.Name, Message = entry.Desc, Kind = "Info" })
 		else
 			hooks.Toast({ Title = "Dijual di Pasar Desa", Message = "Bawa " .. entry.Name .. " ke Pasar Desa di gang timur. " .. entry.Note .. ".", Kind = "Info" })
 		end

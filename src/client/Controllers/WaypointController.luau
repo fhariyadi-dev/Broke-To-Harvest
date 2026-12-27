@@ -41,6 +41,8 @@ local currentQuestIndex = 1
 local gpsEnabled = false -- Nonaktif saat awal; dibuka dari Menu -> Panah Arah
 local hudHidden = false
 local activeTarget: { Name: string, Pos: Vector3 }? = QUEST_TARGETS[1]
+local storyGuide: { Name: string, Pos: Vector3 }? = nil
+local storyGuideManual = false
 
 -- Elemen 3D Wayfinder Elegan (Kristal Berlian Tujuan + 7 Kunang Pemandu Lembut)
 local destDiamond: Part? = nil
@@ -129,7 +131,7 @@ local function ensureWayfinder3D()
 end
 
 local function applyGPSVisibility()
-	local show = (activeTarget ~= nil) and gpsEnabled and (not hudHidden)
+	local show = (storyGuide ~= nil or activeTarget ~= nil) and gpsEnabled and (not hudHidden)
 	if compassFrame then
 		compassFrame.Visible = show
 	end
@@ -161,6 +163,17 @@ function WaypointController.SetEnabled(enabled: boolean)
 	applyGPSVisibility()
 end
 
+-- Tujuan cerita warga. Selama ada, panah mengikuti cerita; bila kosong, kembali ke misi utama.
+-- `manual` = dipilih pemain dari daftar cerita, tetap berlaku sampai pemain tiba di sana.
+function WaypointController.SetGuide(guide: { Name: string, Pos: Vector3 }?, manual: boolean?)
+	if guide == nil and storyGuideManual then
+		return
+	end
+	storyGuide = guide
+	storyGuideManual = manual == true
+	applyGPSVisibility()
+end
+
 function WaypointController.ToggleGPS(): boolean
 	WaypointController.SetEnabled(not gpsEnabled)
 	return gpsEnabled
@@ -187,8 +200,8 @@ local function createCompassBar()
 	host.Size = UDim2.fromOffset(336, 48)
 	host.AnchorPoint = Vector2.new(0.5, 0)
 	host.Position = UDim2.new(0.5, 0, 0, 10)
-	host.BackgroundColor3 = Color3.fromRGB(29, 36, 30)
-	host.BackgroundTransparency = 0.18
+	host.BackgroundColor3 = Color3.fromRGB(249, 249, 244)
+	host.BackgroundTransparency = 0.04
 	host.BorderSizePixel = 0
 	host.Visible = false
 	host.Parent = gui
@@ -198,8 +211,8 @@ local function createCompassBar()
 	hc.Parent = host
 
 	local hs = Instance.new("UIStroke")
-	hs.Color = Color3.fromRGB(194, 180, 142)
-	hs.Transparency = 0.78
+	hs.Color = Color3.fromRGB(196, 200, 184)
+	hs.Transparency = 0
 	hs.Thickness = 1.2
 	hs.Parent = host
 
@@ -207,7 +220,7 @@ local function createCompassBar()
 	local strip = Instance.new("Frame")
 	strip.Size = UDim2.new(1, -46, 0, 22)
 	strip.Position = UDim2.fromOffset(10, 4)
-	strip.BackgroundColor3 = Color3.fromRGB(29, 36, 30)
+	strip.BackgroundColor3 = Color3.fromRGB(249, 249, 244)
 	strip.BackgroundTransparency = 0.35
 	strip.ClipsDescendants = true
 	strip.BorderSizePixel = 0
@@ -221,7 +234,7 @@ local function createCompassBar()
 	local midTick = Instance.new("Frame")
 	midTick.Size = UDim2.fromOffset(1, 14)
 	midTick.Position = UDim2.new(0.5, 0, 0.5, -7)
-	midTick.BackgroundColor3 = Color3.fromRGB(176, 142, 82)
+	midTick.BackgroundColor3 = Color3.fromRGB(158, 78, 62)
 	midTick.BackgroundTransparency = 0.55
 	midTick.BorderSizePixel = 0
 	midTick.Parent = strip
@@ -244,7 +257,7 @@ local function createCompassBar()
 		lbl.BackgroundTransparency = 1
 		lbl.Font = if cd.Deg % 90 == 0 then Enum.Font.BuilderSansBold else Enum.Font.BuilderSans
 		lbl.TextSize = if cd.Deg % 90 == 0 then 13 else 12
-		lbl.TextColor3 = if cd.Deg == 0 then Color3.fromRGB(214, 190, 134) else Color3.fromRGB(182, 190, 176)
+		lbl.TextColor3 = if cd.Deg == 0 then Color3.fromRGB(128, 98, 64) else Color3.fromRGB(101, 109, 97)
 		lbl.Text = cd.Label
 		lbl.Parent = strip
 		table.insert(cardinalNodes, { Deg = cd.Deg, Lbl = lbl })
@@ -258,8 +271,8 @@ local function createCompassBar()
 	pin.BackgroundTransparency = 1
 	pin.Font = Enum.Font.BuilderSansBold
 	pin.TextSize = 17
-	pin.TextColor3 = Color3.fromRGB(214, 190, 134)
-	pin.TextStrokeColor3 = Color3.fromRGB(16, 22, 18)
+	pin.TextColor3 = Color3.fromRGB(128, 98, 64)
+	pin.TextStrokeColor3 = Color3.fromRGB(236, 237, 228)
 	pin.TextStrokeTransparency = 0.15
 	pin.Text = "◆"
 	pin.ZIndex = 4
@@ -274,7 +287,7 @@ local function createCompassBar()
 	sub.TextSize = 12
 	sub.TextTruncate = Enum.TextTruncate.AtEnd
 	sub.TextXAlignment = Enum.TextXAlignment.Center
-	sub.TextColor3 = Color3.fromRGB(238, 240, 231)
+	sub.TextColor3 = Color3.fromRGB(40, 47, 40)
 	sub.Text = "◆ Kebun Riset  •  0 m"
 	sub.Parent = host
 
@@ -282,10 +295,10 @@ local function createCompassBar()
 	local closeBtn = Instance.new("TextButton")
 	closeBtn.Size = UDim2.fromOffset(24, 24)
 	closeBtn.Position = UDim2.new(1, -30, 0.5, -12)
-	closeBtn.BackgroundColor3 = Color3.fromRGB(112, 62, 50)
+	closeBtn.BackgroundColor3 = Color3.fromRGB(236, 237, 228)
 	closeBtn.Font = Enum.Font.BuilderSansBold
 	closeBtn.TextSize = 14
-	closeBtn.TextColor3 = Color3.fromRGB(238, 240, 231)
+	closeBtn.TextColor3 = Color3.fromRGB(40, 47, 40)
 	closeBtn.Text = "X"
 	closeBtn.Parent = host
 
@@ -336,7 +349,7 @@ function WaypointController.Init()
 	local lastDestTxt = ""
 
 	RunService.RenderStepped:Connect(function()
-		if not activeTarget or not gpsEnabled or hudHidden then
+		if not (storyGuide or activeTarget) or not gpsEnabled or hudHidden then
 			return
 		end
 
@@ -346,8 +359,12 @@ function WaypointController.Init()
 			return
 		end
 
-		local resolvedTarget = activeTarget
-		if currentQuestIndex == 2 and hrp.Position.Z > 1730 then
+		local resolvedTarget = (storyGuide or activeTarget) :: { Name: string, Pos: Vector3 }
+		if storyGuide then
+			if storyGuideManual and (storyGuide.Pos - hrp.Position).Magnitude < 12 then
+				storyGuide, storyGuideManual = nil, false
+			end
+		elseif currentQuestIndex == 2 and hrp.Position.Z > 1730 then
 			resolvedTarget = RESEARCH_EXIT_TARGET
 		end
 
