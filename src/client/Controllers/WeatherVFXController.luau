@@ -66,6 +66,8 @@ local function ensureVFXAnchors()
 	st.Size = Vector3.new(520, 40, 520)
 	st.Anchored = true
 	st.CanCollide = false
+	st.CanQuery = false -- bila bisa terkena raycast, hujan mengira balok raksasa ini atap
+	st.CanTouch = false
 	st.CastShadow = false
 	st.Transparency = 1
 	st.Parent = Workspace

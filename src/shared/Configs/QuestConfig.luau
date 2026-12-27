@@ -41,7 +41,7 @@ QuestConfig.Quests = {
 	{
 		Id = 5,
 		Title = "Beli Bibit di Desa",
-		Description = "Pergi ke Alun-alun Desa & beli 2 bibit di Toko Bibit.",
+		Description = "Pergi ke Desa Harmoni & beli 2 bibit di Toko Bibit, di gang barat dekat alun-alun.",
 		Metric = "SeedsBought",
 		Target = 2,
 		RewardMoney = 140,

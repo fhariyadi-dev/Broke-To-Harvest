@@ -59,6 +59,9 @@ local function createDefaultProfile()
 		Money = 300,
 		Energy = 100,
 		MaxEnergy = 100,
+		Hunger = 100, -- 100 = kenyang
+		Thirst = 100, -- 100 = tidak haus
+		Health = 100,
 		Day = 1,
 		Level = 1,
 		XP = 0,

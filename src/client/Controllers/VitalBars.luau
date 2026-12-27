@@ -1,0 +1,115 @@
+--!strict
+-- StarterPlayerScripts/Controllers/VitalBars.luau
+-- Empat bilah kebutuhan tubuh (kesehatan, energi, makan, minum). Dipakai di pojok kanan atas layar dan di jendela Tas.
+-- Nilainya dibaca langsung dari Attribute pemain yang dikirim EnergyService, jadi selalu sama di kedua tempat.
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+
+local UITheme = require(script.Parent:WaitForChild("UITheme"))
+
+local VitalBars = {}
+
+local localPlayer = Players.LocalPlayer
+
+local VITALS = {
+	{ Key = "VitalHealth", Name = "Kesehatan", Icon = "hati", Color = Color3.fromRGB(178, 92, 78) },
+	{ Key = "VitalEnergy", Name = "Energi", Icon = "petir", Color = Color3.fromRGB(190, 154, 82) },
+	{ Key = "VitalHunger", Name = "Makan", Icon = "mangkuk", Color = Color3.fromRGB(166, 120, 78) },
+	{ Key = "VitalThirst", Name = "Minum", Icon = "tetes", Color = Color3.fromRGB(96, 142, 158) },
+}
+local LOW = 25
+
+local function corner(parent: Instance, radius: number)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, radius)
+	c.Parent = parent
+end
+
+-- Bilah mengisi `host` dalam kisi 2 x 2. `dark` = di atas latar gelap (HUD); selain itu gaya jendela terang.
+function VitalBars.Fill(host: GuiObject, dark: boolean, gap: number, short: boolean?)
+	local links: { RBXScriptConnection } = {}
+	for index, vital in ipairs(VITALS) do
+		local col, row = (index - 1) % 2, (index - 1) // 2
+		local cell = Instance.new("Frame")
+		cell.Name = vital.Name
+		cell.BackgroundTransparency = 1
+		cell.Size = UDim2.new(0.5, -gap / 2, 0.5, -gap / 2)
+		cell.Position = UDim2.new(col * 0.5, col * gap / 2, row * 0.5, row * gap / 2)
+		cell.Parent = host
+
+		local iconBox = Instance.new("Frame")
+		iconBox.BackgroundTransparency = 1
+		iconBox.Size = UDim2.new(0, if dark then 16 else 20, 1, 0)
+		iconBox.Parent = cell
+		UITheme.Icon(iconBox, vital.Icon, if dark then 13 else 16, vital.Color)
+
+		local value = Instance.new("TextLabel")
+		value.BackgroundTransparency = 1
+		value.Font = UITheme.Bold
+		value.TextXAlignment = Enum.TextXAlignment.Right
+		value.TextColor3 = if dark then UITheme.OnDark else UITheme.Ink
+		value.Parent = cell
+
+		local track = Instance.new("Frame")
+		track.BorderSizePixel = 0
+		track.BackgroundColor3 = if dark then Color3.fromRGB(58, 67, 58) else Color3.fromRGB(222, 224, 213)
+		track.Parent = cell
+		corner(track, 4)
+		if dark then
+			value.TextSize = 12
+			value.Size = UDim2.new(0, 24, 1, 0)
+			value.Position = UDim2.new(1, -24, 0, 0)
+			track.AnchorPoint = Vector2.new(0, 0.5)
+			track.Position = UDim2.new(0, 21, 0.5, 0)
+			track.Size = UDim2.new(1, -48, 0, 6)
+		else
+			value.TextSize = 13
+			value.Size = UDim2.new(0, 34, 0, 18)
+			value.Position = UDim2.new(1, -34, 0, 0)
+			local title = Instance.new("TextLabel")
+			title.BackgroundTransparency = 1
+			title.Font = UITheme.Medium
+			title.TextSize = 13
+			title.TextXAlignment = Enum.TextXAlignment.Left
+			title.TextTruncate = Enum.TextTruncate.AtEnd
+			title.TextColor3 = UITheme.Muted
+			title.Text = if short and vital.Name == "Kesehatan" then "Sehat" else vital.Name
+			title.Size = UDim2.new(1, -52, 0, 18)
+			title.Position = UDim2.fromOffset(25, 0)
+			title.Parent = cell
+			track.Position = UDim2.new(0, 25, 0, 22)
+			track.Size = UDim2.new(1, -25, 0, 6)
+		end
+
+		local fill = Instance.new("Frame")
+		fill.BorderSizePixel = 0
+		fill.BackgroundColor3 = vital.Color
+		fill.Size = UDim2.fromScale(1, 1)
+		fill.Parent = track
+		corner(fill, 4)
+
+		local function show(animate: boolean)
+			local amount = math.clamp(tonumber(localPlayer:GetAttribute(vital.Key)) or 100, 0, 100)
+			value.Text = tostring(amount)
+			value.TextColor3 = if amount <= LOW then (if dark then Color3.fromRGB(226, 150, 128) else UITheme.Danger) elseif dark then UITheme.OnDark else UITheme.Ink
+			local goal = UDim2.fromScale(amount / 100, 1)
+			if animate then
+				TweenService:Create(fill, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = goal }):Play()
+			else
+				fill.Size = goal
+			end
+		end
+		show(false)
+		table.insert(links, localPlayer:GetAttributeChangedSignal(vital.Key):Connect(function()
+			show(true)
+		end))
+	end
+	host.Destroying:Connect(function()
+		for _, link in ipairs(links) do
+			link:Disconnect()
+		end
+	end)
+end
+
+return VitalBars

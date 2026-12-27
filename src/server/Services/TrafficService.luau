@@ -1,27 +1,21 @@
 --!strict
 -- ServerScriptService/Services/TrafficService.luau
 -- Aktivitas kehidupan Warga Lokal Desa Harmoni:
---   * 8 warga desa Humanoid R15 ASLI yang berjalan santai mengelilingi jalan paping semen desa & Alun-alun.
+--   * Warga Humanoid R15 yang berjalan menyusuri gang desa. Daftar orang, rute, & percakapannya di VillagerLooks.
 --   * Dilengkapi ProximityPrompt ("Ajak Bicara"): saat pemain mengajak bicara, warga otomatis BERHENTI
 --     berjalan, menoleh menghadap pemain selama berdialog, lalu kembali melanjutkan langkah setelah dialog selesai!
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
+
+local VillageLayout = require(ReplicatedStorage:WaitForChild("Configs"):WaitForChild("VillageLayout"))
+local VillagerLooks = require(ReplicatedStorage:WaitForChild("Configs"):WaitForChild("VillagerLooks"))
 
 local NPCRigFactory = require(script.Parent:WaitForChild("NPCRigFactory"))
 
 local TrafficService = {}
 
-type WalkerConfig = {
-	Name: string,
-	Role: string,
-	Start: Vector3,
-	End: Vector3,
-	Speed: number,
-	Shirt: Color3,
-	Pants: Color3,
-	HatColor: Color3?,
-	Lines: { string },
-}
+type WalkerConfig = VillagerLooks.Walker
 
 -- Dipasang MainServer: menambahkan permintaan warga ke dialog & tanda seru di atas kepala
 local decorateDialog: ((Player, any) -> any)? = nil
@@ -67,15 +61,44 @@ local function addWalkerLabel(head: BasePart, nameText: string, roleText: string
 	sub.Parent = bb
 end
 
+-- Titik-titik yang dilalui: tengah gang digeser ke satu sisi, diambil tiap kira-kira 14 stud
+local function routeOf(cfg: WalkerConfig): { Vector3 }
+	local whole: { Vector3 } = {}
+	for _, lane in ipairs(cfg.Lanes) do
+		for _, p in ipairs(VillageLayout.LanePath(lane)) do
+			table.insert(whole, p)
+		end
+	end
+	local route = {}
+	local since = 99
+	for i = 2, #whole - 1 do
+		since += (whole[i] - whole[i - 1]).Magnitude
+		if since >= 14 then
+			local along = whole[i + 1] - whole[i - 1]
+			if along.Magnitude > 0.1 then
+				local unit = along.Unit
+				table.insert(route, whole[i] + Vector3.new(-unit.Z, 0, unit.X) * cfg.Side)
+				since = 0
+			end
+		end
+	end
+	return route
+end
+
 local function startVillagerWalk(folder: Instance, cfg: WalkerConfig, openDialogRemote: RemoteEvent?)
+	local route = routeOf(cfg)
+	if #route < 2 then
+		return
+	end
 	task.spawn(function()
+		local look = VillagerLooks.Get(cfg.Name)
 		local rig = NPCRigFactory.Spawn({
 			Name = cfg.Name,
-			Pos = cfg.Start,
-			LookAt = cfg.End,
-			Shirt = cfg.Shirt,
-			Pants = cfg.Pants,
-			HatColor = cfg.HatColor,
+			Pos = route[1] + Vector3.new(0, 0.3, 0),
+			LookAt = route[2],
+			Shirt = Color3.fromRGB(140, 120, 96),
+			Pants = Color3.fromRGB(66, 60, 54),
+			Look = look,
 			Anchored = false,
 			Parent = folder,
 		})
@@ -165,9 +188,9 @@ local function startVillagerWalk(folder: Instance, cfg: WalkerConfig, openDialog
 			end
 		end)
 
-		local goingToEnd = true
+		local goal, direction = 2, 1
 		while rig.Parent do
-			local target = if goingToEnd then cfg.End else cfg.Start
+			local target = route[goal]
 			local stepTicks = 0
 			local moveRefreshCounter = 0
 
@@ -197,7 +220,7 @@ local function startVillagerWalk(folder: Instance, cfg: WalkerConfig, openDialog
 					task.wait(0.18)
 				else
 					local flat = Vector3.new(target.X - root.Position.X, 0, target.Z - root.Position.Z)
-					if flat.Magnitude < 3.2 then
+					if flat.Magnitude < 2.6 then
 						break
 					end
 					if moveRefreshCounter <= 0 then
@@ -211,6 +234,13 @@ local function startVillagerWalk(folder: Instance, cfg: WalkerConfig, openDialog
 				end
 			end
 
+			goal += direction
+			if goal >= 1 and goal <= #route then
+				continue
+			end
+			direction = -direction
+			goal += direction * 2
+
 			-- Istirahat sejenak di ujung rute sambil tetap bisa diajak bicara
 			local pauseEnd = os.clock() + 2.6 + math.random()
 			while rig.Parent and os.clock() < pauseEnd do
@@ -219,7 +249,6 @@ local function startVillagerWalk(folder: Instance, cfg: WalkerConfig, openDialog
 				end
 				task.wait(0.2)
 			end
-			goingToEnd = not goingToEnd
 		end
 	end)
 end
@@ -257,123 +286,7 @@ function TrafficService.Init(remotes: Folder?)
 	folder.Name = "VillageWalkers"
 	folder.Parent = Workspace
 
-	-- 8 Warga Lokal Desa Harmoni berjalan santai di jalanan paping semen desa & semua bisa diajak berdialog!
-	local villagerConfigs: { WalkerConfig } = {
-		{
-			Name = "Kang Asep",
-			Role = "Pekebun Ladang",
-			Start = Vector3.new(-4, 0.48, 18),
-			End = Vector3.new(-4, 0.48, 102),
-			Speed = 7.0,
-			Shirt = Color3.fromRGB(132, 174, 112),
-			Pants = Color3.fromRGB(74, 58, 46),
-			HatColor = Color3.fromRGB(218, 192, 126),
-			Lines = {
-				"Halo! Aku baru saja mengecek saluran irigasi di sepanjang ladang desa. Semenjak jalan desa dipaping rapi, angkut hasil panen jadi jauh lebih ringan!",
-				"Tips dariku: kalau cuaca sedang Hujan Rintik, tanaman Padi dan Stroberi tumbuh jauh lebih cepat tanpa perlu kamu siram manual.",
-			},
-		},
-		{
-			Name = "Pak Budi",
-			Role = "Petani Senior",
-			Start = Vector3.new(-86, 0.48, -10),
-			End = Vector3.new(-22, 0.48, -10),
-			Speed = 7.4,
-			Shirt = Color3.fromRGB(168, 118, 86),
-			Pants = Color3.fromRGB(64, 54, 48),
-			HatColor = Color3.fromRGB(204, 176, 118),
-			Lines = {
-				"Selamat datang di Desa Harmoni, Nak! Senang rasanya melihat anak muda yang bersemangat merawat tanah lembah ini lagi.",
-				"Jangan lupa mampir ke jembatan Sungai Barat ya — kincir air tua kita berputar jernih dan ikan-ikan Koi sering berkumpul di bawahnya!",
-			},
-		},
-		{
-			Name = "Bu Ratna",
-			Role = "Warga Permukiman",
-			Start = Vector3.new(5, 0.48, -32),
-			End = Vector3.new(5, 0.48, -124),
-			Speed = 6.8,
-			Shirt = Color3.fromRGB(186, 112, 118),
-			Pants = Color3.fromRGB(68, 62, 74),
-			HatColor = nil,
-			Lines = {
-				"Wah, kamu petani baru yang tinggal di Gubuk Tua tengah hutan itu ya? Kudengar kamu sudah membersihkan gubuk itu sampai kinclong!",
-				"Kalau tenagamu mulai habis sehabis mencangkul, mampir saja ke Pasar Desa beli bekal hangat atau beristirahat tidur di gubukmu.",
-			},
-		},
-		{
-			Name = "Mbah Wiryo",
-			Role = "Perajin Bambu",
-			Start = Vector3.new(-68, 0.48, -88),
-			End = Vector3.new(66, 0.48, -88),
-			Speed = 6.2,
-			Shirt = Color3.fromRGB(124, 142, 128),
-			Pants = Color3.fromRGB(62, 54, 46),
-			HatColor = Color3.fromRGB(194, 166, 108),
-			Lines = {
-				"Keranjang panen dan pagar bambu di desa ini kebanyakan hasil anyaman tanganku sendiri lho, hehe.",
-				"Kalau daun tanamanmu mendadak menguning atau berlubang, segera dekati petaknya dan tekan E untuk memeriksa gejalanya sebelum layu!",
-			},
-		},
-		{
-			Name = "Sinta",
-			Role = "Pemudi Desa",
-			Start = Vector3.new(24, 0.48, -10),
-			End = Vector3.new(98, 0.48, -10),
-			Speed = 7.6,
-			Shirt = Color3.fromRGB(96, 152, 188),
-			Pants = Color3.fromRGB(54, 62, 76),
-			HatColor = nil,
-			Lines = {
-				"Air mancur batu tiga tingkat di Alun-alun sekarang jadi tempat favorit warga buat duduk santai sore-sore!",
-				"Kabarnya kalau kamu berhasil membuka seluruh lahan ekspansi dan panen besar, desa kita bakal menggelar Festival Panen meriah!",
-			},
-		},
-		{
-			Name = "Pak Karto",
-			Role = "Petani Padi",
-			Start = Vector3.new(-70, 0.48, -138),
-			End = Vector3.new(70, 0.48, -138),
-			Speed = 6.4,
-			Shirt = Color3.fromRGB(150, 132, 92),
-			Pants = Color3.fromRGB(66, 58, 48),
-			HatColor = Color3.fromRGB(208, 182, 120),
-			Lines = {
-				"Gang paling utara ini baru, lho. Rumahnya bertambah, tetangga jadi makin ramai.",
-				"Padi itu tidak harus terendam terus. Airnya diselingi kering sebentar, akarnya malah lebih kuat.",
-			},
-		},
-		{
-			Name = "Mbak Wulan",
-			Role = "Pedagang Sayur",
-			Start = Vector3.new(-72, 0.48, -28),
-			End = Vector3.new(72, 0.48, -28),
-			Speed = 7.0,
-			Shirt = Color3.fromRGB(196, 120, 150),
-			Pants = Color3.fromRGB(72, 64, 86),
-			HatColor = nil,
-			Lines = {
-				"Sayurku dipetik subuh tadi, masih segar! Jual ke pasar jangan menunggu layu, ya.",
-				"Dari ujung toko bibit sampai toko obat sekarang jalannya lega sekali.",
-			},
-		},
-		{
-			Name = "Kang Dadang",
-			Role = "Pengantar Kompos",
-			Start = Vector3.new(-78, 0.48, 98),
-			End = Vector3.new(-4, 0.48, 98),
-			Speed = 6.8,
-			Shirt = Color3.fromRGB(108, 128, 88),
-			Pants = Color3.fromRGB(62, 56, 48),
-			HatColor = Color3.fromRGB(190, 162, 104),
-			Lines = {
-				"Tiap hari aku angkut kompos dari kandang ke ladang. Tanah yang diberi kompos jadi gembur.",
-				"Kalau tanahmu keras, beri kompos dulu sebelum menanam.",
-			},
-		},
-	}
-
-	for _, v in ipairs(villagerConfigs) do
+	for _, v in ipairs(VillagerLooks.Walkers) do
 		startVillagerWalk(folder, v, openDialogRemote)
 	end
 end

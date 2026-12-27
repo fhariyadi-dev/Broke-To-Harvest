@@ -42,6 +42,39 @@ local RULES: { [string]: Rule } = {
 	KandangKambing = { Far = 300 },
 	KandangDomba = { Far = 300 },
 	KandangAyam = { Far = 300 },
+	-- Rumah warga: versi Jauh memakai susunan, warna, dan jumlah genteng yang sama, hanya lengkungnya lebih sederhana
+	RumahWarga1 = { Far = 410, Mid = 80 },
+	RumahWarga2 = { Far = 410, Mid = 80 },
+	RumahWarga3 = { Far = 410, Mid = 80 },
+	RumahWarga4 = { Far = 410, Mid = 80 },
+	RumahWarga5 = { Far = 410, Mid = 80 },
+	KincirRumah = { Far = 420 },
+	BakPohon = { Far = 240 },
+	PagarBambu = { Far = 170, Shared = true },
+	JemuranBaju = { Far = 170, Shared = true },
+	BatuKali = { Far = 190, Shared = true },
+	RumputAir = { Far = 170, Shared = true },
+	TiangPetunjuk = { Far = 260, Shared = true },
+	BilahArah = { Far = 260, Shared = true },
+	BalaiDesa = { Far = 420 },
+	TokoDesa = { Far = 420 },
+	IsiTokoBibit = { Far = 150 },
+	IsiTokoAlat = { Far = 150 },
+	IsiTokoPasar = { Far = 150 },
+	IsiTokoObat = { Far = 150 },
+	LabTua = { Far = 420 },
+	GapuraKayu = { Far = 480 },
+	AirMancur = { Far = 380 },
+	LantaiAlun = { Far = 330 },
+	BakBunga = { Far = 220 },
+	GerobakJamu = { Far = 220 },
+	GerobakSayur = { Far = 220 },
+	PapanKebun = { Far = 260 },
+	PapanCuaca = { Far = 260 },
+	LampuJalan = { Far = 260, Shared = true },
+	BungaAster = { Far = 100, Shared = true },
+	BungaKenikir = { Far = 100, Shared = true },
+	BungaTapakDara = { Far = 100, Shared = true },
 	SemakPakis = { Far = 85, Shared = true },
 	SemakDaun = { Far = 95, Shared = true },
 	SemakTalas = { Far = 85, Shared = true },
@@ -506,6 +539,20 @@ local function unload(name: string)
 			hide(anchor)
 		end
 	end
+end
+
+-- Dipakai pengendali lain (mis. sepeda) untuk meminta bagian mesh. nil bila mesh tidak bisa dibuat.
+local requested: { [string]: boolean? } = {}
+function ModelController.RequestPieces(name: string): { { Part: MeshPart, Center: Vector3 } }?
+	while requested[name] do
+		task.wait() -- sedang dibuat untuk peminta lain
+	end
+	if templates[name] == nil then
+		requested[name] = true
+		loadModel(name)
+		requested[name] = nil
+	end
+	return templates[name] or nil
 end
 
 function ModelController.Init()

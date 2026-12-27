@@ -9,6 +9,7 @@ local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
+local VillageLayout = require(ReplicatedStorage:WaitForChild("Configs"):WaitForChild("VillageLayout"))
 
 local AudioConfig = require(ReplicatedStorage.Configs.AudioConfig)
 
@@ -24,7 +25,10 @@ local bgmSounds: { [string]: Sound } = {}
 local spatialSounds: { Sound } = {}
 local rainSound: Sound? = nil
 local isSheltered = false
+local RAIN_VOLUME = 0.62 -- cukup terdengar di atas musik; di bawah atap turun menjadi separuhnya
 local lastBell = 0
+local currentPhase = "Pagi"
+local cricketSound: Sound? = nil
 
 local function createLoopSound(name: string, soundId: string, baseVol: number): Sound?
 	if not soundId or soundId == "" then
@@ -87,6 +91,70 @@ local function getBell(): Sound
 	return s
 end
 
+-- Suara mana yang hidup pada waktu tertentu: "Siang" (burung), "Malam" (jangkrik & kodok), atau "Selalu"
+local function timeFactor(when: any): number
+	if when == "Malam" then
+		return if currentPhase == "Malam" then 1 elseif currentPhase == "Senja" then 0.45 else 0
+	elseif when == "Siang" then
+		return if currentPhase == "Malam" then 0 elseif currentPhase == "Senja" then 0.5 else 1
+	end
+	return 1
+end
+
+function AudioController.SetTimePhase(phase: any, fade: number?)
+	if type(phase) == "string" then
+		currentPhase = phase
+	end
+	local info = TweenInfo.new(fade or 4)
+	for _, snd in ipairs(spatialSounds) do
+		if snd.Parent then
+			local base = (snd:GetAttribute("BaseVolume") :: number?) or 0.35
+			local goal = if isSfxMuted then 0 else base * timeFactor(snd:GetAttribute("Waktu"))
+			TweenService:Create(snd, info, { Volume = goal }):Play()
+		end
+	end
+	local crickets = cricketSound
+	if crickets then
+		local base = (crickets:GetAttribute("BaseVolume") :: number?) or 0.2
+		local goal = if isSfxMuted then 0 else base * timeFactor("Malam")
+		if goal > 0 and not crickets.IsPlaying then
+			crickets:Play()
+		end
+		TweenService:Create(crickets, info, { Volume = goal }):Play()
+	end
+end
+
+-- SUARA HUJAN: volumenya dihitung ulang terus-menerus dari keadaan sekarang (cuaca, atap, saklar efek suara), bukan
+-- hanya saat cuaca berganti. Jadi bila pemutarannya terhenti atau terlambat dimuat, suaranya pulih sendiri.
+local function rainEqualizer(sound: Sound): EqualizerSoundEffect
+	local eq = sound:FindFirstChildOfClass("EqualizerSoundEffect")
+	if not eq then
+		eq = Instance.new("EqualizerSoundEffect")
+		eq.LowGain = 0
+		eq.MidGain = 0
+		eq.HighGain = 0
+		eq.Parent = sound
+	end
+	return eq
+end
+
+local function stepRain(dt: number)
+	local sound = rainSound
+	if not sound then
+		return
+	end
+	local goal = if currentWeatherId == "Hujan" and not isSfxMuted then (if isSheltered then RAIN_VOLUME * 0.55 else RAIN_VOLUME) else 0
+	if goal > 0 and not sound.IsPlaying then
+		sound:Play()
+	elseif goal == 0 and sound.IsPlaying and sound.Volume < 0.005 then
+		sound:Stop()
+	end
+	local blend = 1 - math.exp(-dt * 1.8)
+	sound.Volume += (goal - sound.Volume) * blend
+	local eq = rainEqualizer(sound)
+	eq.HighGain += ((if isSheltered then -9 else 0) - eq.HighGain) * blend
+end
+
 function AudioController.Init()
 	local citySnd = createLoopSound("CityBGM", AudioConfig.CityBGM, 0.28)
 	if citySnd then
@@ -100,7 +168,7 @@ function AudioController.Init()
 	if festSnd then
 		bgmSounds.Festival = festSnd
 	end
-	rainSound = createLoopSound("RainAmbience", AudioConfig.RainAmbience, 0.30)
+	rainSound = createLoopSound("RainAmbience", AudioConfig.RainAmbience, RAIN_VOLUME)
 
 	getBell()
 
@@ -117,12 +185,16 @@ function AudioController.Init()
 	-- Tiap tempat punya rekamannya sendiri, jadi nadanya hampir tidak perlu diubah.
 	-- Pitch yang sedikit berbeda membuat dua sumber dengan rekaman sama tidak terdengar kembar.
 	local spatialSpecs = {
-		{ Name = "KincirAirSungai", Pos = Vector3.new(-137.5, 1.5, 14), Id = AudioConfig.WaterwheelAmbience, Vol = 0.55, Pitch = 0.94, MinD = 14, MaxD = 92, LowGain = 2, HighGain = -1 },
-		{ Name = "SungaiBaratDermaga", Pos = Vector3.new(-140, 0.5, -44), Id = AudioConfig.RiverAmbience, Vol = 0.45, Pitch = 1.0, MinD = 12, MaxD = 78, LowGain = 0, HighGain = 0 },
-		{ Name = "SungaiSelatanDermaga", Pos = Vector3.new(46, 0.5, 386), Id = AudioConfig.RiverAmbience, Vol = 0.46, Pitch = 0.95, MinD = 12, MaxD = 80, LowGain = 0, HighGain = 0 },
-		{ Name = "AirMancurAlunAlun", Pos = Vector3.new(0, 3.0, -10), Id = AudioConfig.FountainAmbience, Vol = 0.40, Pitch = 1.0, MinD = 10, MaxD = 56, LowGain = 0, HighGain = 0 },
-		{ Name = "BurungHutanTaniro", Pos = Vector3.new(12, 8.0, 880), Id = AudioConfig.ForestAmbience, Vol = 0.32, Pitch = 1.0, MinD = 22, MaxD = 135, LowGain = 0, HighGain = -2 },
+		{ Name = "KincirAirSungai", Pos = (VillageLayout.Frame(VillageLayout.Mill) * CFrame.new(-9.4, 1.5, 0)).Position, Id = AudioConfig.WaterwheelAmbience, Vol = 0.55, Pitch = 0.94, MinD = 14, MaxD = 92, LowGain = 2, HighGain = -1 },
+		{ Name = "SungaiBaratDermaga", Pos = Vector3.new(VillageLayout.WestRiverX(-44) + 6, 0.5, -44), Id = AudioConfig.RiverAmbience, Vol = 0.45, Pitch = 1.0, MinD = 12, MaxD = 78, LowGain = 0, HighGain = 0 },
+		{ Name = "SungaiSelatanDermaga", Pos = Vector3.new(46, 0.5, VillageLayout.SouthRiverZ(46) - 6), Id = AudioConfig.RiverAmbience, Vol = 0.46, Pitch = 0.95, MinD = 12, MaxD = 80, LowGain = 0, HighGain = 0 },
+		{ Name = "AirMancurAlunAlun", Pos = Vector3.new(VillageLayout.Plaza.X, 3.0, VillageLayout.Plaza.Z), Id = AudioConfig.FountainAmbience, Vol = 0.40, Pitch = 1.0, MinD = 10, MaxD = 56, LowGain = 0, HighGain = 0 },
+		{ Name = "BurungHutanTaniro", Pos = Vector3.new(12, 8.0, 880), Id = AudioConfig.ForestAmbience, Time = "Siang", Vol = 0.32, Pitch = 1.0, MinD = 22, MaxD = 135, LowGain = 0, HighGain = -2 },
 		{ Name = "DaunHutanGubuk", Pos = Vector3.new(32, 8.0, 640), Id = AudioConfig.LeavesAmbience, Vol = 0.34, Pitch = 1.0, MinD = 22, MaxD = 130, LowGain = 0, HighGain = -2 },
+		-- Kodok di tepi air, hanya terdengar saat senja & malam
+		{ Name = "KodokSungaiBarat", Pos = Vector3.new(VillageLayout.WestRiverX(78) + 17, 1, 78), Id = AudioConfig.FrogAmbience, Time = "Malam", Vol = 0.42, Pitch = 1.0, MinD = 12, MaxD = 85, LowGain = 0, HighGain = 0 },
+		{ Name = "KodokSungaiSelatan", Pos = Vector3.new(18, 1, VillageLayout.SouthRiverZ(18) - 19), Id = AudioConfig.FrogAmbience, Time = "Malam", Vol = 0.42, Pitch = 0.96, MinD = 12, MaxD = 90, LowGain = 0, HighGain = 0 },
+		{ Name = "KodokSawahTimur", Pos = Vector3.new(94, 1, 180), Id = AudioConfig.FrogAmbience, Time = "Malam", Vol = 0.36, Pitch = 1.04, MinD = 12, MaxD = 80, LowGain = 0, HighGain = 0 },
 		{ Name = "AnginBukitKincir", Pos = Vector3.new(-85, 16.0, -210), Id = AudioConfig.LeavesAmbience, Vol = 0.34, Pitch = 0.92, MinD = 20, MaxD = 120, LowGain = 0, HighGain = -2 },
 	}
 	for _, sp in ipairs(spatialSpecs) do
@@ -143,12 +215,13 @@ function AudioController.Init()
 			snd.Name = sp.Name .. "_3D"
 			snd.SoundId = sp.Id
 			snd.Looped = true
-			snd.Volume = sp.Vol
+			snd.Volume = 0
 			snd.PlaybackSpeed = sp.Pitch
 			snd.RollOffMode = Enum.RollOffMode.InverseTapered
 			snd.RollOffMinDistance = sp.MinD
 			snd.RollOffMaxDistance = sp.MaxD
 			snd:SetAttribute("BaseVolume", sp.Vol)
+			snd:SetAttribute("Waktu", sp.Time or "Selalu")
 			snd.Parent = emitterPart
 
 			local eq = Instance.new("EqualizerSoundEffect")
@@ -164,10 +237,14 @@ function AudioController.Init()
 		end
 	end
 
+	cricketSound = createLoopSound("Jangkrik", AudioConfig.CricketAmbience, 0.2)
+	AudioController.SetTimePhase(currentPhase)
+
 	-- Crossfade BGM otomatis mengikuti zona karakter (Kebun Riset <-> Desa Harmoni <-> Festival)
 	crossfadeTo(detectPlayerZoneTrack())
 	local timer = 0
 	RunService.Heartbeat:Connect(function(dt)
+		stepRain(math.min(dt, 0.1))
 		timer += dt
 		if timer < 1.5 then
 			return
@@ -180,50 +257,12 @@ function AudioController.Init()
 	end)
 end
 
--- Di dalam ruangan suara hujan terdengar lebih pelan dan teredam
-local function rainVolume(baseVol: number): number
-	return if isSheltered then baseVol * 0.45 else baseVol
-end
-
 function AudioController.SetSheltered(sheltered: boolean)
-	if sheltered == isSheltered then
-		return
-	end
 	isSheltered = sheltered
-	if not rainSound then
-		return
-	end
-	local eq = rainSound:FindFirstChildOfClass("EqualizerSoundEffect")
-	if not eq then
-		eq = Instance.new("EqualizerSoundEffect")
-		eq.LowGain = 0
-		eq.MidGain = 0
-		eq.HighGain = 0
-		eq.Parent = rainSound
-	end
-	TweenService:Create(eq :: EqualizerSoundEffect, TweenInfo.new(0.6), { HighGain = if sheltered then -14 else 0 }):Play()
-	if currentWeatherId == "Hujan" and not isMusicMuted then
-		local baseVol = (rainSound:GetAttribute("BaseVolume") :: number?) or 0.30
-		TweenService:Create(rainSound, TweenInfo.new(0.6), { Volume = rainVolume(baseVol) }):Play()
-	end
 end
 
 function AudioController.SetWeather(weatherId: string)
 	currentWeatherId = weatherId
-	if not rainSound then
-		return
-	end
-	local baseVol = (rainSound:GetAttribute("BaseVolume") :: number?) or 0.30
-	if weatherId == "Hujan" and not isMusicMuted then
-		if not rainSound.IsPlaying then
-			pcall(function()
-				rainSound:Play()
-			end)
-		end
-		TweenService:Create(rainSound, TweenInfo.new(1.5), { Volume = rainVolume(baseVol) }):Play()
-	else
-		TweenService:Create(rainSound, TweenInfo.new(1.5), { Volume = 0 }):Play()
-	end
 end
 
 function AudioController.PlayFestivalMusic()
@@ -311,30 +350,12 @@ function AudioController.SetMusicMuted(muted: boolean): boolean
 			snd.Volume = 0
 		end
 	end
-	if rainSound then
-		local rVol = (rainSound:GetAttribute("BaseVolume") :: number?) or 0.30
-		if isMusicMuted or currentWeatherId ~= "Hujan" then
-			rainSound.Volume = 0
-		else
-			if not rainSound.IsPlaying then
-				pcall(function()
-					rainSound:Play()
-				end)
-			end
-			rainSound.Volume = rVol
-		end
-	end
-	for _, s3d in ipairs(spatialSounds) do
-		if s3d and s3d.Parent then
-			local bVol = (s3d:GetAttribute("BaseVolume") :: number?) or 0.35
-			s3d.Volume = if isMusicMuted then 0 else bVol
-		end
-	end
 	return isMusicMuted
 end
 
 function AudioController.SetSfxMuted(muted: boolean): boolean
 	isSfxMuted = muted
+	AudioController.SetTimePhase(currentPhase, 0.3) -- sungai, burung, jangkrik ikut saklar ini
 	return isSfxMuted
 end
 

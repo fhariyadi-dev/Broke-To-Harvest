@@ -18,6 +18,10 @@ local AudioConfig = {
 	ForestAmbience = "rbxassetid://9116971178",   -- ProSoundEffects: Morning Forest Birds 3 (kicau burung hutan)
 	LeavesAmbience = "rbxassetid://9116258071",   -- ProSoundEffects: Leaves Rustle Wind Blowing Through Trees 1 (daun berdesir)
 
+	-- Suasana malam (menyala pelan saat senja, penuh saat malam)
+	CricketAmbience = "rbxassetid://9112764891",  -- ProSoundEffects: Crickets Night 3 (jangkrik malam)
+	FrogAmbience = "rbxassetid://9112762877",     -- ProSoundEffects: Crickets And Frogs 3 (kodok & jangkrik di tepi air)
+
 	-- SFX Interaksi Singkat
 	ClickSFX = "rbxassetid://9119713951",         -- Roblox Official SFX: Switch 2 (Klik tombol & interaksi halus)
 	SuccessSFX = "rbxassetid://4612375233",       -- Chime Sukses (Panen, Naik Level, Mancing, Selesai Misi)

@@ -103,6 +103,11 @@ local function solveTwoBone(root: Vector3, goal: Vector3, l1: number, l2: number
 	return root + dir * (l1 * c) + side * (l1 * math.sqrt(1 - c * c)), root + dir * dist
 end
 
+-- Dipakai juga oleh BikeRider
+FishingRig.Limbs = LIMBS
+FishingRig.LimbFrame = limbFrame
+FishingRig.SolveTwoBone = solveTwoBone
+
 -- ===== Joran =====
 local function rodPart(parent: Instance, name: string, size: Vector3, color: Color3, material: Enum.Material, shape: Enum.PartType?): Part
 	local p = Instance.new("Part")

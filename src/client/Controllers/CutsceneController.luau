@@ -306,11 +306,11 @@ function CutsceneController.PlayEnding(summary: any)
 
 	if cam then
 		cam.CameraType = Enum.CameraType.Scriptable
-		cam.CFrame = CFrame.lookAt(Vector3.new(-36, 24, 34), Vector3.new(0, 5, -4))
+		cam.CFrame = CFrame.lookAt(Vector3.new(-46, 30, 14), Vector3.new(0, 5, -44))
 		TweenService:Create(
 			cam,
 			TweenInfo.new(5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
-			{ CFrame = CFrame.lookAt(Vector3.new(36, 22, 26), Vector3.new(0, 5, -4)) }
+			{ CFrame = CFrame.lookAt(Vector3.new(44, 26, 6), Vector3.new(0, 5, -44)) }
 		):Play()
 	end
 

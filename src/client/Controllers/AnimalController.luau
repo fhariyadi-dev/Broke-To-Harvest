@@ -10,7 +10,9 @@
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
+local VillageLayout = require(ReplicatedStorage:WaitForChild("Configs"):WaitForChild("VillageLayout"))
 
 local MeshBaker = require(script.Parent:WaitForChild("MeshBaker"))
 local AnimalMotion = require(script.Parent:WaitForChild("AnimalMotion"))
@@ -285,19 +287,18 @@ end
 -- ===== Ikan sungai & kupu-kupu (sepenuhnya di sisi pemain) =====
 local function addFish()
 	local specs = {}
-	-- Sungai Selatan (Z = 390)
+	-- Sungai Selatan & Sungai Barat: ikan mengikuti kelokan aliran
 	for x = -320, 320, 20 do
 		local n = math.abs(x)
-		table.insert(specs, { Vector3.new(x, -2.45 - (n % 5) * 0.16, 390 + (((x * 7) % 9) - 4) * 0.6), 15 + n % 7, 7.8 + n % 3, 0.46 + (n % 5) * 0.05, x % 40 == 0, 0.96 + (n % 4) * 0.10 })
+		table.insert(specs, { Vector3.new(x, -2.45 - (n % 5) * 0.16, VillageLayout.SouthRiverZ(x) + (((x * 7) % 9) - 4) * 0.6), 15 + n % 7, 7.8 + n % 3, 0.46 + (n % 5) * 0.05, x % 40 == 0, 0.96 + (n % 4) * 0.10 })
 	end
-	-- Sungai Barat (X = -144)
 	for z = -280, 340, 20 do
 		local n = math.abs(z)
-		table.insert(specs, { Vector3.new(-144 + (((z * 5) % 7) - 3) * 0.6, -2.45 - (n % 5) * 0.16, z), 6.4 + (n % 3) * 0.5, 15 + n % 6, 0.48 + (n % 5) * 0.05, z % 40 == 0, 0.96 + (n % 4) * 0.10 })
+		table.insert(specs, { Vector3.new(VillageLayout.WestRiverX(z) + (((z * 5) % 7) - 3) * 0.6, -2.45 - (n % 5) * 0.16, z), 6.4 + (n % 3) * 0.5, 15 + n % 6, 0.48 + (n % 5) * 0.05, z % 40 == 0, 0.96 + (n % 4) * 0.10 })
 	end
 	-- Kolam air mancur Alun-alun
 	for i = 1, 6 do
-		table.insert(specs, { Vector3.new(0, 2.65 + (i % 3) * 0.04, -10), 3.1 + (i % 4) * 0.45, 3.1 + (i % 4) * 0.45, 0.74 + (i % 3) * 0.10, false, 0.54 + (i % 3) * 0.04 })
+		table.insert(specs, { Vector3.new(VillageLayout.Plaza.X, 2.5 + (i % 3) * 0.04, VillageLayout.Plaza.Z), 3.1 + (i % 4) * 0.45, 3.1 + (i % 4) * 0.45, 0.74 + (i % 3) * 0.10, false, 0.54 + (i % 3) * 0.04 })
 	end
 	for i, s in ipairs(specs) do
 		local a = createAnimal("Fish", i, i, s[6])
@@ -336,8 +337,8 @@ local function addButterflies()
 		{ Vector3.new(-58, 4.0, 42), Color3.fromRGB(122, 218, 252) },
 		{ Vector3.new(44, 3.8, 36), Color3.fromRGB(252, 148, 178) },
 		{ Vector3.new(54, 3.5, 76), Color3.fromRGB(255, 226, 118) },
-		{ Vector3.new(12, 4.2, -10), Color3.fromRGB(168, 236, 142) },
-		{ Vector3.new(-14, 3.9, -14), Color3.fromRGB(252, 184, 96) },
+		{ Vector3.new(26, 4.2, -26), Color3.fromRGB(168, 236, 142) },
+		{ Vector3.new(-26, 3.9, -58), Color3.fromRGB(252, 184, 96) },
 		{ Vector3.new(-92, 3.8, 86), Color3.fromRGB(244, 166, 248) },
 		{ Vector3.new(112, 3.7, 12), Color3.fromRGB(255, 212, 92) },
 	}

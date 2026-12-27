@@ -22,9 +22,13 @@ local QuestConfig = require(ReplicatedStorage.Configs.QuestConfig)
 local QuizConfig = require(ReplicatedStorage.Configs.QuizConfig)
 local RequestConfig = require(ReplicatedStorage.Configs.RequestConfig)
 local ShopConfig = require(ReplicatedStorage.Configs.ShopConfig)
+local VillageLayout = require(ReplicatedStorage.Configs.VillageLayout)
 local TrialConfig = require(ReplicatedStorage.Configs.TrialConfig)
 local PlotNotesConfig = require(ReplicatedStorage.Configs.PlotNotesConfig)
 local AudioController = require(script.Parent:WaitForChild("AudioController"))
+local InventoryPanel = require(script.Parent:WaitForChild("InventoryPanel"))
+local ItemIcons = require(script.Parent:WaitForChild("ItemIcons"))
+local VitalBars = require(script.Parent:WaitForChild("VitalBars"))
 local UITheme = require(script.Parent:WaitForChild("UITheme"))
 local WeatherVFXController = require(script.Parent:WaitForChild("WeatherVFXController"))
 local WaypointController = require(script.Parent:WaitForChild("WaypointController"))
@@ -48,8 +52,6 @@ local questDescLbl: TextLabel
 local questProgFill: Frame
 local questProgLbl: TextLabel
 local moneyLbl: TextLabel
-local energyFill: Frame
-local energyLbl: TextLabel
 local weatherIconLbl: TextLabel
 local weatherDayBadgeLbl: TextLabel
 local weatherTitleLbl: TextLabel
@@ -258,7 +260,6 @@ local MODAL_CLOSE_KEYS: { [Enum.KeyCode]: boolean } = {
 	[Enum.KeyCode.Backspace] = true,
 	[Enum.KeyCode.ButtonB] = true,
 }
-local inventoryPreviewConn: RBXScriptConnection? = nil
 
 local function notifyNpcDialogClosed()
 	if isNpcDialogOpen then
@@ -273,10 +274,6 @@ local function notifyNpcDialogClosed()
 end
 
 local function closeModal()
-	if inventoryPreviewConn then
-		inventoryPreviewConn:Disconnect()
-		inventoryPreviewConn = nil
-	end
 	notifyNpcDialogClosed()
 	for _, child in ipairs(modalContainer:GetChildren()) do
 		child:Destroy()
@@ -915,7 +912,7 @@ function UIController.OpenSettings()
 
 	addToggleRow(
 		"Musik Latar (BGM)",
-		"Musik suasana pedesaan & efek hujan lembut.",
+		"Musik suasana pedesaan.",
 		not AudioController.IsMusicMuted(),
 		"Menyala",
 		"Mati",
@@ -1367,813 +1364,10 @@ function UIController.OpenEducationBook()
 end
 
 -- === RPG GRID BACKPACK KOTAK-KOTAK (12 Slot Awal, Slot 13-36 Terkunci via Misi Tas!) ===
+-- Jendela Tas & Karakter (isinya di InventoryPanel)
 function UIController.OpenInventory(initialFilter: string?)
-	local profile = currentProfile
-	if not profile then
-		return
-	end
-	profile.Fish = profile.Fish or {}
-	profile.Seeds = profile.Seeds or {}
-	profile.Items = profile.Items or {}
-	profile.Harvests = profile.Harvests or {}
-	profile.PremiumHarvests = profile.PremiumHarvests or {}
-
-	local maxSlots = math.clamp(tonumber(profile.BackpackSlots) or 12, 12, 36)
-	local totalDisplaySlots = 36
-	local bagName = if type(profile.BackpackName) == "string" and #profile.BackpackName > 0 then profile.BackpackName else "Kantong Awal"
-
-	-- Kumpulkan seluruh item unik (1 jenis barang = 1 slot kotak bertumpuk)
-	type InvEntry = {
-		Bucket: string,
-		Id: string,
-		Category: string,
-		Name: string,
-		ShortName: string,
-		Icon: string,
-		Tint: Color3,
-		Qty: number,
-		Rarity: string,
-		Accent: Color3,
-		Desc: string,
-		SellPrice: number,
-		ActionKind: string, -- "Seed" • "Consume" • "SellHint"
-	}
-	local allEntries: { InvEntry } = {}
-
-	-- 1. Ikan (termasuk IKAN SECRET!)
-	for _, fishId in ipairs(FishConfig.Order) do
-		local qty = profile.Fish[fishId] or 0
-		local fish = FishConfig.Fish[fishId]
-		if fish and qty > 0 then
-			local isSecret = (fish.Rarity == "SECRET")
-			local rCol = if isSecret then UITheme.Wood else (FishConfig.RarityColors[fish.Rarity] or Color3.fromRGB(112, 168, 198))
-			table.insert(allEntries, {
-				Bucket = "Fish",
-				Id = fishId,
-				Category = "Ikan",
-				Name = fish.DisplayName,
-				ShortName = string.gsub(string.gsub(fish.DisplayName, "^Ikan ", ""), " %w+$", ""),
-				Icon = "ikan",
-				Tint = fish.Color,
-				Qty = qty,
-				Rarity = if isSecret then "SECRET" else fish.Rarity,
-				Accent = rCol,
-				Desc = fish.Description .. " • Nilai jual: " .. tostring(fish.SellPrice) .. " G di Pasar Desa.",
-				SellPrice = fish.SellPrice,
-				ActionKind = "SellHint",
-			})
-		end
-	end
-
-	-- 2. Hasil Panen Unggul (+25%)
-	for _, cropId in ipairs(CropConfig.Order) do
-		local qty = profile.PremiumHarvests[cropId] or 0
-		local crop = CropConfig.Crops[cropId]
-		if crop and qty > 0 then
-			local premPrice = math.floor(crop.SellPrice * 1.25)
-			table.insert(allEntries, {
-				Bucket = "PremiumHarvests",
-				Id = cropId,
-				Category = "Panen",
-				Name = crop.DisplayName .. " (Unggul)",
-				ShortName = crop.Id .. " +",
-				Icon = UITheme.CropIcon(cropId),
-				Tint = crop.FruitColor,
-				Qty = qty,
-				Rarity = "Unggul",
-				Accent = Color3.fromRGB(224, 184, 82),
-				Desc = "Hasil panen kualitas unggul (+25%) • Jual di Pasar Desa: " .. tostring(premPrice) .. " G/buah.",
-				SellPrice = premPrice,
-				ActionKind = "SellHint",
-			})
-		end
-	end
-
-	-- 3. Hasil Panen Reguler
-	for _, cropId in ipairs(CropConfig.Order) do
-		local qty = profile.Harvests[cropId] or 0
-		local crop = CropConfig.Crops[cropId]
-		if crop and qty > 0 then
-			table.insert(allEntries, {
-				Bucket = "Harvests",
-				Id = cropId,
-				Category = "Panen",
-				Name = crop.DisplayName,
-				ShortName = crop.Id,
-				Icon = UITheme.CropIcon(cropId),
-				Tint = crop.FruitColor,
-				Qty = qty,
-				Rarity = "Panen",
-				Accent = Color3.fromRGB(196, 132, 74),
-				Desc = "Hasil panen segar dari ladang • Jual di Pasar Desa: " .. tostring(crop.SellPrice) .. " G/buah.",
-				SellPrice = crop.SellPrice,
-				ActionKind = "SellHint",
-			})
-		end
-	end
-
-	-- 4. Bibit Tanaman
-	for _, cropId in ipairs(CropConfig.Order) do
-		local qty = profile.Seeds[cropId] or 0
-		local crop = CropConfig.Crops[cropId]
-		if crop and qty > 0 then
-			table.insert(allEntries, {
-				Bucket = "Seeds",
-				Id = cropId,
-				Category = "Bibit",
-				Name = "Bibit " .. crop.DisplayName,
-				ShortName = crop.Id,
-				Icon = "bibit",
-				Tint = UITheme.Green,
-				Qty = qty,
-				Rarity = crop.SeasonLabel,
-				Accent = Color3.fromRGB(92, 166, 112),
-				Desc = "Bibit untuk ditanam di petak kebun (" .. crop.SeasonLabel .. ") • Estimasi panen: " .. tostring(crop.SellPrice) .. " G.",
-				SellPrice = crop.SeedPrice,
-				ActionKind = "Seed",
-			})
-		end
-	end
-
-	-- 5. Bekal, Pupuk, & Obat Tanaman
-	for itemId, qty in pairs(profile.Items) do
-		local itemCfg = ShopConfig.Items[itemId]
-		if itemCfg and qty > 0 then
-			table.insert(allEntries, {
-				Bucket = "Items",
-				Id = itemId,
-				Category = "Bekal",
-				Name = itemCfg.DisplayName,
-				ShortName = string.match(itemCfg.DisplayName, "^%S+") or itemCfg.DisplayName,
-				Icon = UITheme.ItemIcon(itemId),
-				Tint = UITheme.Wood,
-				Qty = qty,
-				Rarity = itemCfg.Category,
-				Accent = if itemCfg.Category == "Konsumsi" then Color3.fromRGB(108, 164, 198) else Color3.fromRGB(152, 122, 186),
-				Desc = itemCfg.Description,
-				SellPrice = itemCfg.Price or 0,
-				ActionKind = if itemCfg.Category == "Konsumsi" then "Consume" else "SellHint",
-			})
-		end
-	end
-
-	local usedSlots = #allEntries
-	local activeFilter = initialFilter or "Semua"
-
-	local backdrop = beginModal(true)
-
-	local cam = Workspace.CurrentCamera
-	local vp = if cam then cam.ViewportSize else Vector2.new(1280, 720)
-	local isCompact = vp.X < 680
-	local winW = math.clamp(math.floor(vp.X - 24), 340, 756)
-	local winH = math.clamp(math.floor(vp.Y - 84), 296, 488)
-
-	local win = Instance.new("TextButton")
-	win.AutoButtonColor = false
-	win.Text = ""
-	win.Size = UDim2.fromOffset(winW, winH)
-	win.Position = UDim2.fromScale(0.5, 0.5)
-	win.AnchorPoint = Vector2.new(0.5, 0.5)
-	win.BackgroundColor3 = UITheme.Window
-	win.BackgroundTransparency = 0
-	win.BorderSizePixel = 0
-	win.Parent = backdrop
-	addCorner(win, 16)
-	
-
-	-- Header tipis RPG Inventory
-	local topBar = Instance.new("Frame")
-	topBar.Size = UDim2.new(1, 0, 0, 48)
-	topBar.BackgroundColor3 = Color3.fromRGB(249, 249, 244)
-	topBar.BackgroundTransparency = 1
-	topBar.BorderSizePixel = 0
-	topBar.Parent = win
-	addCorner(topBar, 16)
-
-	local invTitle = Instance.new("TextLabel")
-	invTitle.Size = UDim2.new(1, -180, 1, 0)
-	invTitle.Position = UDim2.fromOffset(18, 0)
-	invTitle.BackgroundTransparency = 1
-	invTitle.Font = Enum.Font.BuilderSansBold
-	invTitle.TextSize = 20
-	invTitle.TextXAlignment = Enum.TextXAlignment.Left
-	invTitle.TextColor3 = Color3.fromRGB(40, 47, 40)
-	invTitle.Text = "Tas: " .. bagName
-	invTitle.Parent = topBar
-
-	local slotPill = Instance.new("TextLabel")
-	slotPill.Size = UDim2.fromOffset(102, 26)
-	slotPill.Position = UDim2.new(1, -164, 0.5, -13)
-	slotPill.BackgroundColor3 = if usedSlots >= maxSlots then Color3.fromRGB(158, 78, 62) else Color3.fromRGB(236, 237, 228)
-	slotPill.Font = Enum.Font.BuilderSansBold
-	slotPill.TextSize = 13
-	slotPill.TextColor3 = if usedSlots >= maxSlots then Color3.fromRGB(40, 47, 40) else Color3.fromRGB(128, 98, 64)
-	slotPill.Text = string.format("%d / %d Slot", usedSlots, maxSlots)
-	slotPill.Parent = topBar
-	addCorner(slotPill, 9)
-	addStroke(slotPill, Color3.fromRGB(207, 210, 196), 1.1)
-
-	addCloseButton(topBar)
-
-	-- Area Konten 2 Kolom (Kiri: Avatar & Perlengkapan; Kanan: Filter + Grid Kotak + Detail)
-	local leftW = if isCompact then 0 else 222
-	local bodyY = 56
-	local bodyH = winH - bodyY - 12
-
-	if not isCompact then
-		local leftCol = Instance.new("Frame")
-		leftCol.Size = UDim2.fromOffset(leftW, bodyH)
-		leftCol.Position = UDim2.fromOffset(12, bodyY)
-		leftCol.BackgroundColor3 = Color3.fromRGB(249, 249, 244)
-		leftCol.BorderSizePixel = 0
-		leftCol.ClipsDescendants = true -- layar HP pendek: baris terbawah tidak keluar dari kotak
-		leftCol.Parent = win
-		addCorner(leftCol, 12)
-		addStroke(leftCol, Color3.fromRGB(207, 210, 196), 1.2)
-
-		-- 3 Slot Perlengkapan Kiri (Sarung Tangan, Alat, Tas Aktif — mirip gambar ke-3!)
-		local eqList = {
-			{ Icon = "sarung", Label = "Tangan", Active = profile.HasGloves == true, Sub = if profile.HasGloves then "Aktif" else "Belum" },
-			{ Icon = "cangkul", Label = "Alat", Active = true, Sub = "Lv." .. tostring((profile.ToolLevels and profile.ToolLevels.Cangkul) or 1) },
-			{ Icon = "tas", Label = "Tas", Active = true, Sub = tostring(maxSlots) .. " Sl" },
-		}
-		for idx, eq in ipairs(eqList) do
-			local eqSlot = Instance.new("Frame")
-			eqSlot.Size = UDim2.fromOffset(50, 52)
-			eqSlot.Position = UDim2.fromOffset(10, 12 + (idx - 1) * 58)
-			eqSlot.BackgroundColor3 = if eq.Active then Color3.fromRGB(236, 237, 228) else Color3.fromRGB(236, 237, 228)
-			eqSlot.BorderSizePixel = 0
-			eqSlot.Parent = leftCol
-			addCorner(eqSlot, 9)
-			addStroke(eqSlot, if eq.Active then Color3.fromRGB(207, 210, 196) else Color3.fromRGB(207, 210, 196), 1.2)
-
-			local eqIc = Instance.new("Frame")
-			eqIc.Size = UDim2.new(1, 0, 0, 30)
-			eqIc.Position = UDim2.fromOffset(0, 4)
-			eqIc.BackgroundTransparency = 1
-			eqIc.Parent = eqSlot
-			UITheme.Icon(eqIc, eq.Icon, 22, if eq.Active then UITheme.Ink else UITheme.Muted)
-
-			local eqSub = Instance.new("TextLabel")
-			eqSub.Size = UDim2.new(1, -4, 0, 14)
-			eqSub.Position = UDim2.new(0, 2, 1, -16)
-			eqSub.BackgroundTransparency = 1
-			eqSub.Font = Enum.Font.BuilderSansBold
-			eqSub.TextSize = 12
-			eqSub.TextColor3 = if eq.Active then Color3.fromRGB(128, 98, 64) else Color3.fromRGB(101, 109, 97)
-			eqSub.Text = eq.Sub
-			eqSub.Parent = eqSlot
-		end
-
-		-- Potret Avatar 3D Live (ViewportFrame Karakter Pemain!)
-		local portraitBox = Instance.new("Frame")
-		portraitBox.Size = UDim2.fromOffset(142, 168)
-		portraitBox.Position = UDim2.fromOffset(68, 12)
-		portraitBox.BackgroundColor3 = Color3.fromRGB(236, 237, 228)
-		portraitBox.BorderSizePixel = 0
-		portraitBox.ClipsDescendants = true
-		portraitBox.Parent = leftCol
-		addCorner(portraitBox, 10)
-		addStroke(portraitBox, Color3.fromRGB(207, 210, 196), 1.2)
-
-		local vpFrame = Instance.new("ViewportFrame")
-		vpFrame.Size = UDim2.fromScale(1, 1)
-		vpFrame.BackgroundTransparency = 1
-		vpFrame.Ambient = Color3.fromRGB(210, 214, 204)
-		vpFrame.LightColor = Color3.fromRGB(255, 246, 224)
-		vpFrame.LightDirection = Vector3.new(-0.5, -0.6, -1)
-		vpFrame.Parent = portraitBox
-
-		local previewBuilt = false
-		pcall(function()
-			local char = localPlayer.Character
-			if char then
-				local realRoot = char:FindFirstChild("HumanoidRootPart")
-				if realRoot and realRoot:IsA("BasePart") then
-					local prevArch = char.Archivable
-					char.Archivable = true
-					local clone = char:Clone()
-					char.Archivable = prevArch
-					if clone then
-						-- Hapus script/suara/motor pada clone agar bisa disinkronkan langsung tiap frame persis pose nyata!
-						for _, d in ipairs(clone:GetDescendants()) do
-							if d:IsA("BaseScript") or d:IsA("Sound") or d:IsA("ForceField") or d:IsA("JointInstance") or d:IsA("WeldConstraint") then
-								d:Destroy()
-							elseif d:IsA("BasePart") then
-								d.Anchored = true
-								d.CanCollide = false
-							end
-						end
-
-						-- Petakan seluruh part karakter asli -> part clone berdasarkan path hierarki (termasuk tangan, kaki, aksesoris & sarung tangan!)
-						local function getRelPath(rootInst: Instance, node: Instance): string
-							local parts = {}
-							local cur: Instance? = node
-							while cur and cur ~= rootInst do
-								table.insert(parts, 1, cur.Name)
-								cur = cur.Parent
-							end
-							return table.concat(parts, "/")
-						end
-
-						local realMap: { [string]: BasePart } = {}
-						for _, rd in ipairs(char:GetDescendants()) do
-							if rd:IsA("BasePart") then
-								realMap[getRelPath(char, rd)] = rd
-							end
-						end
-
-						local syncPairs: { { Real: BasePart, Clone: BasePart } } = {}
-						for _, cd in ipairs(clone:GetDescendants()) do
-							if cd:IsA("BasePart") then
-								local match = realMap[getRelPath(clone, cd)]
-								if match then
-									table.insert(syncPairs, { Real = match, Clone = cd })
-								end
-							end
-						end
-
-						local wm = Instance.new("WorldModel")
-						wm.Parent = vpFrame
-						clone.Parent = wm
-
-						-- Bingkai seluruh tubuh menghadap kamera + sudut 14 derajat agar gerakan jalan/lari/lompat terlihat persis seperti Minecraft!
-						local baseOrigin = CFrame.new(0, 0, 0) * CFrame.Angles(0, math.rad(194), 0)
-						local camVp = Instance.new("Camera")
-						camVp.FieldOfView = 38
-						camVp.CFrame = CFrame.lookAt(Vector3.new(0, 0.35, 7.6), Vector3.new(0, -0.15, 0))
-						camVp.Parent = vpFrame
-						vpFrame.CurrentCamera = camVp
-
-						local function syncCharacterPose()
-							if not char.Parent or not realRoot.Parent or not vpFrame.Parent then
-								return
-							end
-							local rCF = realRoot.CFrame
-							-- Gerakan bernapas/berjalan halus mengikuti tinggi lompatan kecil relatif
-							for _, pair in ipairs(syncPairs) do
-								if pair.Real.Parent and pair.Clone.Parent then
-									local rel = rCF:ToObjectSpace(pair.Real.CFrame)
-									pair.Clone.CFrame = baseOrigin * rel
-								end
-							end
-						end
-
-						syncCharacterPose()
-						if inventoryPreviewConn then
-							inventoryPreviewConn:Disconnect()
-						end
-						inventoryPreviewConn = RunService.RenderStepped:Connect(function()
-							if not vpFrame.Parent or not modalContainer.Visible then
-								if inventoryPreviewConn then
-									inventoryPreviewConn:Disconnect()
-									inventoryPreviewConn = nil
-								end
-								return
-							end
-							syncCharacterPose()
-						end)
-						previewBuilt = true
-					end
-				end
-			end
-		end)
-		if not previewBuilt then
-			local fallbackIc = Instance.new("TextLabel")
-			fallbackIc.Size = UDim2.fromScale(1, 1)
-			fallbackIc.BackgroundTransparency = 1
-			fallbackIc.TextSize = 56
-			fallbackIc.Text = ""
-			fallbackIc.Parent = portraitBox
-		end
-
-		-- Statistik Karakter Ringkas di bawah Avatar
-		local statsHost = Instance.new("Frame")
-		statsHost.Size = UDim2.new(1, -20, 1, -196)
-		statsHost.Position = UDim2.fromOffset(10, 188)
-		statsHost.BackgroundTransparency = 1
-		statsHost.Parent = leftCol
-
-		local stLayout = Instance.new("UIListLayout")
-		stLayout.Padding = UDim.new(0, 4)
-		stLayout.SortOrder = Enum.SortOrder.LayoutOrder
-		stLayout.Parent = statsHost
-
-		local qDone = math.max(0, (profile.ActiveQuestIndex or 1) - 1)
-		local statLines = {
-			{ Text = string.format("Level %d   •   XP %d / %d", profile.Level or 1, profile.XP or 0, profile.NextLevelXP or 100), Col = Color3.fromRGB(40, 47, 40), Bold = true },
-			{ Text = "Koin: " .. tostring(profile.Money or 0) .. " G", Col = Color3.fromRGB(128, 98, 64), Bold = true },
-			{ Text = "Misi Tuntas: " .. tostring(qDone) .. " / " .. tostring(#QuestConfig.Quests), Col = Color3.fromRGB(40, 47, 40), Bold = false },
-			{ Text = string.format("Tenaga: %d / %d", profile.Energy or 100, profile.MaxEnergy or 100), Col = Color3.fromRGB(101, 109, 97), Bold = false },
-			{ Text = "Tas: " .. bagName .. " (" .. tostring(maxSlots) .. " Slot)", Col = Color3.fromRGB(128, 98, 64), Bold = true },
-			{ Text = "Slot 13–36 dibuka lewat Misi Tas yang akan datang.", Col = Color3.fromRGB(101, 109, 97), Bold = false },
-		}
-		for idx, st in ipairs(statLines) do
-			local sl = Instance.new("TextLabel")
-			sl.LayoutOrder = idx
-			sl.Size = UDim2.new(1, 0, 0, if idx == #statLines then 32 else 19)
-			sl.BackgroundTransparency = 1
-			sl.Font = if st.Bold then Enum.Font.BuilderSansBold else Enum.Font.BuilderSans
-			sl.TextSize = if idx == #statLines then 12 else 13
-			sl.TextWrapped = true
-			sl.TextXAlignment = Enum.TextXAlignment.Left
-			sl.TextColor3 = st.Col
-			sl.Text = st.Text
-			sl.Parent = statsHost
-		end
-	end
-
-	-- === KOLOM KANAN: FILTER + GRID KOTAK-KOTAK + DETAIL INSPECTOR ===
-	local rightX = if isCompact then 12 else (leftW + 22)
-	local rightW = winW - rightX - 12
-
-	local rightCol = Instance.new("Frame")
-	rightCol.Size = UDim2.fromOffset(rightW, bodyH)
-	rightCol.Position = UDim2.fromOffset(rightX, bodyY)
-	rightCol.BackgroundTransparency = 1
-	rightCol.Parent = win
-
-	-- Baris Filter Rapi
-	local filterBar = Instance.new("Frame")
-	filterBar.Size = UDim2.new(1, 0, 0, 32)
-	filterBar.BackgroundTransparency = 1
-	filterBar.Parent = rightCol
-
-	local fLayout = Instance.new("UIListLayout")
-	fLayout.FillDirection = Enum.FillDirection.Horizontal
-	fLayout.Padding = UDim.new(0, 6)
-	fLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	fLayout.Parent = filterBar
-
-	local filters = { "Semua", "Ikan", "Panen", "Bibit", "Bekal" }
-	for idx, fName in ipairs(filters) do
-		local isAct = (activeFilter == fName)
-		local fb = Instance.new("TextButton")
-		fb.LayoutOrder = idx
-		fb.Size = UDim2.new(0.2, -5, 1, 0)
-		fb.BackgroundColor3 = if isAct then Color3.fromRGB(78, 116, 72) else Color3.fromRGB(236, 237, 228)
-		fb.Font = Enum.Font.BuilderSansBold
-		fb.TextSize = 13
-		fb.TextColor3 = if isAct then UITheme.Card else Color3.fromRGB(40, 47, 40)
-		fb.Text = fName
-		fb.Parent = filterBar
-		addCorner(fb, 8)
-		addStroke(fb, if isAct then Color3.fromRGB(207, 210, 196) else Color3.fromRGB(207, 210, 196), 1.1)
-		fb.MouseButton1Click:Connect(function()
-			AudioController.PlaySFX("Click")
-			UIController.OpenInventory(fName)
-		end)
-	end
-
-	-- Panel Detail Bawah (Inspector — mirip bagian bawah Gambar 3!)
-	local detailH = 98
-	local detailBox = Instance.new("Frame")
-	detailBox.Size = UDim2.new(1, 0, 0, detailH)
-	detailBox.Position = UDim2.new(0, 0, 1, -detailH)
-	detailBox.BackgroundColor3 = Color3.fromRGB(249, 249, 244)
-	detailBox.BorderSizePixel = 0
-	detailBox.Parent = rightCol
-	addCorner(detailBox, 12)
-	addStroke(detailBox, Color3.fromRGB(207, 210, 196), 1.2)
-
-	local detIconBox = Instance.new("Frame")
-	detIconBox.Size = UDim2.fromOffset(58, 58)
-	detIconBox.Position = UDim2.new(0, 12, 0.5, -29)
-	detIconBox.BackgroundColor3 = Color3.fromRGB(236, 237, 228)
-	detIconBox.BorderSizePixel = 0
-	detIconBox.Parent = detailBox
-	addCorner(detIconBox, 10)
-	local detIconStroke = Instance.new("UIStroke")
-	detIconStroke.Color = Color3.fromRGB(207, 210, 196)
-	detIconStroke.Thickness = 1.4
-	detIconStroke.Parent = detIconBox
-
-
-	local detTitle = Instance.new("TextLabel")
-	detTitle.Size = UDim2.new(1, -206, 0, 20)
-	detTitle.Position = UDim2.fromOffset(80, 10)
-	detTitle.BackgroundTransparency = 1
-	detTitle.Font = Enum.Font.BuilderSansBold
-	detTitle.TextSize = 15
-	detTitle.TextTruncate = Enum.TextTruncate.AtEnd
-	detTitle.TextXAlignment = Enum.TextXAlignment.Left
-	detTitle.TextColor3 = Color3.fromRGB(40, 47, 40)
-	detTitle.Text = bagName .. " (" .. tostring(usedSlots) .. "/" .. tostring(maxSlots) .. " Slot)"
-	detTitle.Parent = detailBox
-
-	local detSub = Instance.new("TextLabel")
-	detSub.Size = UDim2.new(1, -206, 0, 16)
-	detSub.Position = UDim2.fromOffset(80, 30)
-	detSub.BackgroundTransparency = 1
-	detSub.Font = Enum.Font.BuilderSansBold
-	detSub.TextSize = 12
-	detSub.TextXAlignment = Enum.TextXAlignment.Left
-	detSub.TextColor3 = Color3.fromRGB(128, 98, 64)
-	detSub.Text = "Klik kotak barang di atas untuk melihat detail & aksi"
-	detSub.Parent = detailBox
-
-	local detDesc = Instance.new("TextLabel")
-	detDesc.Size = UDim2.new(1, -206, 0, 42)
-	detDesc.Position = UDim2.fromOffset(80, 48)
-	detDesc.BackgroundTransparency = 1
-	detDesc.Font = Enum.Font.BuilderSans
-	detDesc.TextSize = 12
-	detDesc.TextWrapped = true
-	detDesc.TextXAlignment = Enum.TextXAlignment.Left
-	detDesc.TextYAlignment = Enum.TextYAlignment.Top
-	detDesc.TextColor3 = Color3.fromRGB(101, 109, 97)
-	detDesc.Text = "Awal bermain tersedia 12 slot aktif. Slot 13–36 yang terkunci dapat dibuka dengan mendapatkan Tas baru dari Misi Desa."
-	detDesc.Parent = detailBox
-
-	local primaryActBtn = Instance.new("TextButton")
-	primaryActBtn.Size = UDim2.fromOffset(112, 32)
-	primaryActBtn.Position = UDim2.new(1, -122, 0, 14)
-	primaryActBtn.BackgroundColor3 = Color3.fromRGB(78, 116, 72)
-	primaryActBtn.Font = Enum.Font.BuilderSansBold
-	primaryActBtn.TextSize = 13
-	primaryActBtn.TextColor3 = UITheme.Card
-	primaryActBtn.Text = "Pakai"
-	primaryActBtn.Visible = false
-	primaryActBtn.Parent = detailBox
-	addCorner(primaryActBtn, 8)
-
-	local discardBtn = Instance.new("TextButton")
-	discardBtn.Size = UDim2.fromOffset(112, 28)
-	discardBtn.Position = UDim2.new(1, -122, 0, 54)
-	discardBtn.BackgroundColor3 = Color3.fromRGB(158, 78, 62)
-	discardBtn.Font = Enum.Font.BuilderSansBold
-	discardBtn.TextSize = 12
-	discardBtn.TextColor3 = UITheme.Card
-	discardBtn.Text = "Buang 1"
-	discardBtn.Visible = false
-	discardBtn.Parent = detailBox
-	addCorner(discardBtn, 8)
-
-	local selectedEntry: InvEntry? = nil
-	local confirmDiscardSecret = false
-	local slotStrokeRefs: { [number]: UIStroke } = {}
-	local slotDefaultCols: { [number]: Color3 } = {}
-	local selectedSlotIdx = -1
-
-	local function selectInventoryEntry(slotIdx: number, entry: InvEntry?, isLocked: boolean)
-		if selectedSlotIdx > 0 and slotStrokeRefs[selectedSlotIdx] then
-			slotStrokeRefs[selectedSlotIdx].Color = slotDefaultCols[selectedSlotIdx] or UITheme.Line
-			slotStrokeRefs[selectedSlotIdx].Thickness = 1
-		end
-		selectedSlotIdx = slotIdx
-		confirmDiscardSecret = false
-		if slotStrokeRefs[slotIdx] then
-			slotStrokeRefs[slotIdx].Color = UITheme.Green
-			slotStrokeRefs[slotIdx].Thickness = 2
-		end
-
-		if isLocked then
-			selectedEntry = nil
-			UITheme.SetIcon(detIconBox, "gembok", 30, UITheme.Muted)
-			detIconStroke.Color = Color3.fromRGB(207, 210, 196)
-			detTitle.Text = "Slot #" .. tostring(slotIdx) .. " Terkunci"
-			detSub.Text = "Kapasitas Saat Ini: " .. tostring(maxSlots) .. " Slot (" .. bagName .. ")"
-			detSub.TextColor3 = Color3.fromRGB(128, 98, 64)
-			detDesc.Text = "Slot ini masih terkunci! Kerjakan Misi Tas yang akan hadir di Desa Harmoni untuk mendapatkan ransel berkapasitas lebih besar."
-			primaryActBtn.Visible = false
-			discardBtn.Visible = false
-			return
-		end
-
-		if not entry then
-			selectedEntry = nil
-			UITheme.SetIcon(detIconBox, "kotak", 30, UITheme.Muted)
-			detIconStroke.Color = Color3.fromRGB(207, 210, 196)
-			detTitle.Text = "Slot Kosong (#" .. tostring(slotIdx) .. ")"
-			detSub.Text = "Tersedia untuk menyimpan ikan, panen, bibit, atau bekal"
-			detSub.TextColor3 = Color3.fromRGB(101, 109, 97)
-			detDesc.Text = "Tangkap ikan di Dermaga Sungai, panen kebun, atau belanja di toko desa untuk mengisi slot ini."
-			primaryActBtn.Visible = false
-			discardBtn.Visible = false
-			return
-		end
-
-		selectedEntry = entry
-		UITheme.SetIcon(detIconBox, entry.Icon, 34, entry.Tint)
-		detIconStroke.Color = UITheme.Line
-		detTitle.Text = entry.Name .. "  (x" .. tostring(entry.Qty) .. ")"
-		detSub.Text = entry.Category .. "  •  " .. entry.Rarity
-		detSub.TextColor3 = UITheme.Muted
-		detDesc.Text = entry.Desc
-
-		if entry.ActionKind == "Seed" then
-			primaryActBtn.Visible = true
-			primaryActBtn.BackgroundColor3 = Color3.fromRGB(78, 116, 72)
-			primaryActBtn.Text = if selectedSeedId == entry.Id then "✓ Bibit Aktif" else "Pakai Bibit"
-		elseif entry.ActionKind == "Consume" then
-			primaryActBtn.Visible = true
-			primaryActBtn.BackgroundColor3 = Color3.fromRGB(128, 98, 64)
-			primaryActBtn.Text = "Makan / Minum"
-		else
-			primaryActBtn.Visible = true
-			primaryActBtn.BackgroundColor3 = Color3.fromRGB(78, 116, 72)
-			primaryActBtn.Text = "Jual di Pasar"
-		end
-
-		discardBtn.Visible = true
-		discardBtn.Text = if entry.Rarity == "SECRET" then "Buang Secret" else "Buang 1"
-	end
-
-	primaryActBtn.MouseButton1Click:Connect(function()
-		if not selectedEntry then
-			return
-		end
-		AudioController.PlaySFX("Click")
-		if selectedEntry.ActionKind == "Seed" then
-			selectedSeedId = selectedEntry.Id
-			selectedToolIndex = 3
-			refreshHotbarVisuals()
-			syncLoadoutToServer()
-			UIController.ShowToast({
-				Title = "Bibit Dipilih: " .. selectedEntry.ShortName,
-				Message = "Dekati petak tanah yang sudah dicangkul lalu tekan E untuk menanam.",
-				Kind = "Success",
-			})
-			closeModal()
-		elseif selectedEntry.ActionKind == "Consume" then
-			if remotesFolder then
-				local useFood = remotesFolder:FindFirstChild("UseFood")
-				if useFood and useFood:IsA("RemoteEvent") then
-					useFood:FireServer(selectedEntry.Id)
-				end
-			end
-			closeModal()
-		else
-			UIController.ShowToast({
-				Title = "Jual di Pasar Desa",
-				Message = "Bawa " .. selectedEntry.Name .. " ke Pasar Desa di Alun-alun untuk dijual (" .. tostring(selectedEntry.SellPrice) .. " G/item)!",
-				Kind = "Info",
-			})
-		end
-	end)
-
-	discardBtn.MouseButton1Click:Connect(function()
-		if not selectedEntry then
-			return
-		end
-		if selectedEntry.Rarity == "SECRET" and not confirmDiscardSecret then
-			confirmDiscardSecret = true
-			discardBtn.Text = "Yakin Buang?"
-			return
-		end
-		AudioController.PlaySFX("Click")
-		if remotesFolder then
-			local shopAction = remotesFolder:FindFirstChild("ShopAction")
-			if shopAction and shopAction:IsA("RemoteEvent") then
-				shopAction:FireServer({
-					Action = "DiscardItem",
-					Bucket = selectedEntry.Bucket,
-					Id = selectedEntry.Id,
-					Qty = 1,
-				})
-			end
-		end
-		task.delay(0.18, function()
-			if modalContainer.Visible then
-				UIController.OpenInventory(activeFilter)
-			end
-		end)
-	end)
-
-	-- Grid Kotak-Kotak Scrollable (36 kotak: 1..maxSlots terbuka, selebihnya terkunci 🔒!)
-	local gridScroll = Instance.new("ScrollingFrame")
-	gridScroll.Size = UDim2.new(1, 0, 1, -(detailH + 46))
-	gridScroll.Position = UDim2.fromOffset(0, 38)
-	gridScroll.BackgroundColor3 = Color3.fromRGB(249, 249, 244)
-	gridScroll.BorderSizePixel = 0
-	gridScroll.CanvasSize = UDim2.fromOffset(0, 0)
-	gridScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
-	gridScroll.ScrollBarThickness = 5
-	gridScroll.ScrollBarImageColor3 = Color3.fromRGB(168, 154, 114)
-	gridScroll.Parent = rightCol
-	addCorner(gridScroll, 12)
-	addStroke(gridScroll, Color3.fromRGB(207, 210, 196), 1.1)
-	addPadding(gridScroll, 8)
-
-	local cellSize = if isCompact then 58 else 68
-	local gridLayout = Instance.new("UIGridLayout")
-	gridLayout.CellSize = UDim2.fromOffset(cellSize, cellSize)
-	gridLayout.CellPadding = UDim2.fromOffset(7, 7)
-	gridLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-	gridLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	gridLayout.Parent = gridScroll
-
-	-- Filter daftar item yg ditampilkan di kotak terbuka
-	local visibleEntries: { InvEntry } = {}
-	for _, e in ipairs(allEntries) do
-		if activeFilter == "Semua" or e.Category == activeFilter then
-			table.insert(visibleEntries, e)
-		end
-	end
-
-	local firstSelectableSlot = -1
-	local firstSelectableEntry: InvEntry? = nil
-
-	for slotIdx = 1, totalDisplaySlots do
-		local isLocked = slotIdx > maxSlots
-		local entry: InvEntry? = if not isLocked then visibleEntries[slotIdx] else nil
-
-		local cell = Instance.new("TextButton")
-		cell.LayoutOrder = slotIdx
-		cell.BorderSizePixel = 0
-		cell.Text = ""
-		cell.Parent = gridScroll
-		addCorner(cell, 9)
-
-		local borderCol: Color3
-		if isLocked then
-			cell.BackgroundColor3 = Color3.fromRGB(249, 249, 244)
-			cell.BackgroundTransparency = 0.25
-			borderCol = UITheme.Line
-		elseif entry then
-			cell.BackgroundColor3 = Color3.fromRGB(236, 237, 228)
-			cell.BackgroundTransparency = 0.02
-			borderCol = UITheme.Line
-		else
-			cell.BackgroundColor3 = Color3.fromRGB(236, 237, 228)
-			cell.BackgroundTransparency = 0.08
-			borderCol = UITheme.Line
-		end
-
-		local cStroke = Instance.new("UIStroke")
-		cStroke.Color = borderCol
-		cStroke.Thickness = if entry and entry.Rarity == "SECRET" then 2.0 else 1.2
-		cStroke.Transparency = if isLocked then 0.55 elseif entry then 0.15 else 0.45
-		cStroke.Parent = cell
-		slotStrokeRefs[slotIdx] = cStroke
-		slotDefaultCols[slotIdx] = borderCol
-
-		if isLocked then
-			local lockIc = Instance.new("Frame")
-			lockIc.Size = UDim2.fromScale(1, 1)
-			lockIc.BackgroundTransparency = 1
-			lockIc.Parent = cell
-			UITheme.Icon(lockIc, "gembok", 18, Color3.fromRGB(178, 182, 168))
-		elseif entry then
-			if firstSelectableSlot == -1 then
-				firstSelectableSlot = slotIdx
-				firstSelectableEntry = entry
-			end
-
-			local icLbl = Instance.new("Frame")
-			icLbl.Size = UDim2.new(1, 0, 0, cellSize - 24)
-			icLbl.Position = UDim2.fromOffset(0, 6)
-			icLbl.BackgroundTransparency = 1
-			icLbl.Parent = cell
-			UITheme.Icon(icLbl, entry.Icon, if isCompact then 24 else 28, entry.Tint)
-
-			local qtyBadge = Instance.new("TextLabel")
-			qtyBadge.Size = UDim2.fromOffset(26, 15)
-			qtyBadge.Position = UDim2.new(1, -28, 0, 3)
-			qtyBadge.BackgroundColor3 = Color3.fromRGB(249, 249, 244)
-			qtyBadge.BackgroundTransparency = 0.18
-			qtyBadge.Font = Enum.Font.BuilderSansBold
-			qtyBadge.TextSize = 12
-			qtyBadge.TextColor3 = Color3.fromRGB(40, 47, 40)
-			qtyBadge.Text = "x" .. tostring(entry.Qty)
-			qtyBadge.Parent = cell
-			addCorner(qtyBadge, 5)
-
-			if entry.Rarity == "SECRET" then
-				local secDot = Instance.new("TextLabel")
-				secDot.Size = UDim2.fromOffset(16, 15)
-				secDot.Position = UDim2.fromOffset(3, 3)
-				secDot.BackgroundColor3 = Color3.fromRGB(78, 116, 72)
-				secDot.Font = Enum.Font.BuilderSansBold
-				secDot.TextSize = 12
-				secDot.TextColor3 = UITheme.Card
-				secDot.Text = "S"
-				secDot.Parent = cell
-				addCorner(secDot, 5)
-			end
-
-			local shortLbl = Instance.new("TextLabel")
-			shortLbl.Size = UDim2.new(1, -6, 0, 14)
-			shortLbl.Position = UDim2.new(0, 3, 1, -16)
-			shortLbl.BackgroundTransparency = 1
-			shortLbl.Font = Enum.Font.BuilderSansMedium
-			shortLbl.TextSize = 12
-			shortLbl.TextTruncate = Enum.TextTruncate.AtEnd
-			shortLbl.TextColor3 = Color3.fromRGB(40, 47, 40)
-			shortLbl.TextXAlignment = Enum.TextXAlignment.Center
-			shortLbl.Text = entry.ShortName
-			shortLbl.Parent = cell
-		end
-
-		cell.MouseButton1Click:Connect(function()
-			AudioController.PlaySFX("Click")
-			selectInventoryEntry(slotIdx, entry, isLocked)
-		end)
-	end
-
-	-- Otomatis sorot item pertama jika ada
-	if firstSelectableSlot > 0 and firstSelectableEntry then
-		selectInventoryEntry(firstSelectableSlot, firstSelectableEntry, false)
+	if currentProfile then
+		InventoryPanel.Open(currentProfile, initialFilter)
 	end
 end
 
@@ -3221,19 +2415,8 @@ function UIController.UpdateState(profile: any)
 	end
 	lastMoneyVal = curMoney
 
-	-- 2. Bar Energi Berkilau
-	local energy = math.clamp(profile.Energy or 100, 0, profile.MaxEnergy or 100)
-	local maxE = math.max(1, profile.MaxEnergy or 100)
-	local ratio = energy / maxE
-	TweenService:Create(energyFill, TweenInfo.new(0.28, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), { Size = UDim2.fromScale(ratio, 1) }):Play()
-	energyLbl.Text = "Tenaga  " .. tostring(energy) .. " / " .. tostring(maxE)
-	if ratio <= 0.2 then
-		energyFill.BackgroundColor3 = Color3.fromRGB(112, 62, 50)
-	elseif ratio <= 0.5 then
-		energyFill.BackgroundColor3 = Color3.fromRGB(176, 142, 82)
-	else
-		energyFill.BackgroundColor3 = Color3.fromRGB(96, 140, 86)
-	end
+	-- 2. Kebutuhan tubuh dibaca VitalBars dari Attribute pemain; isi jendela Tas ikut diperbarui bila sedang terbuka
+	InventoryPanel.Refresh(profile)
 
 	-- 3. Panel Jurnal Misi Utama + Progress Bar Hidup!
 	local qIdx = profile.ActiveQuestIndex or 1
@@ -3797,6 +2980,41 @@ end
 function UIController.Init(remotes: Folder)
 	remotesFolder = remotes
 	table.clear(hotbarButtons)
+	InventoryPanel.Init({
+		BeginModal = beginModal,
+		CloseButton = addCloseButton,
+		Close = closeModal,
+		Corner = addCorner,
+		Stroke = addStroke,
+		Feel = attachInteractiveFeel,
+		Fire = function(name: string, ...: any)
+			local remote = remotes:FindFirstChild(name)
+			if remote and remote:IsA("RemoteEvent") then
+				remote:FireServer(...)
+			end
+		end,
+		Toast = function(info: any)
+			UIController.ShowToast(info)
+		end,
+		UseSeed = function(cropId: string)
+			selectedSeedId = cropId
+			selectedToolIndex = 3
+			refreshHotbarVisuals()
+			syncLoadoutToServer()
+			UIController.ShowToast({ Title = "Bibit " .. cropId .. " Dipilih", Message = "Dekati petak tanah yang sudah dicangkul lalu tekan E untuk menanam.", Kind = "Success" })
+		end,
+		ActiveSeed = function(): string
+			return selectedSeedId
+		end,
+	})
+	task.spawn(function()
+		-- Ikon tas dilukis setelah dunia siap, supaya jendela pertama kali terbuka tanpa jeda
+		while localPlayer:GetAttribute("ModelReady") ~= true do
+			task.wait(1)
+		end
+		task.wait(4)
+		ItemIcons.Preload()
+	end)
 	local toggleMinimapFn: (() -> ())? = nil
 	local syncMinimapVisFn: (() -> ())? = nil
 
@@ -4366,43 +3584,41 @@ function UIController.Init(remotes: Folder)
 	weatherDayBadgeLbl.Text = "HARI 1"
 	weatherDayBadgeLbl.Parent = dayPill
 
-	-- KAPSUL 2: Bar Tenaga Tenang (Tenaga 100 / 100)
-	local barBg = Instance.new("Frame")
-	barBg.Size = UDim2.fromOffset(236, 20)
-	barBg.AnchorPoint = Vector2.new(1, 0)
-	barBg.Position = UDim2.new(1, -12, 0, 88)
-	barBg.BackgroundColor3 = Color3.fromRGB(29, 36, 30)
-	barBg.BackgroundTransparency = 0.16
-	barBg.BorderSizePixel = 0
-	barBg.Parent = mainGui
-	attachResponsiveScale(barBg)
-	addCorner(barBg, 10)
-	addGlassStroke(barBg, Color3.fromRGB(190, 196, 178), 0.58, 1.1)
-	table.insert(hideablePanels, barBg)
-
-	energyFill = Instance.new("Frame")
-	energyFill.Size = UDim2.fromScale(1, 1)
-	energyFill.BackgroundColor3 = Color3.fromRGB(96, 140, 86)
-	energyFill.BorderSizePixel = 0
-	energyFill.Parent = barBg
-	addCorner(energyFill, 10)
-
-	energyLbl = Instance.new("TextLabel")
-	energyLbl.Size = UDim2.fromScale(1, 1)
-	energyLbl.BackgroundTransparency = 1
-	energyLbl.Font = Enum.Font.BuilderSansBold
-	energyLbl.TextSize = 12
-	energyLbl.TextColor3 = Color3.fromRGB(238, 240, 231)
-	energyLbl.TextStrokeColor3 = Color3.fromRGB(18, 26, 22)
-	energyLbl.TextStrokeTransparency = 0.35
-	energyLbl.Text = "Tenaga  100 / 100"
-	energyLbl.Parent = barBg
+	-- KAPSUL 2: Kesehatan, energi, makan, & minum
+	local vitalsCard = Instance.new("Frame")
+	vitalsCard.Size = UDim2.fromOffset(236, 46)
+	vitalsCard.AnchorPoint = Vector2.new(1, 0)
+	vitalsCard.Position = UDim2.new(1, -12, 0, 88)
+	vitalsCard.BackgroundColor3 = Color3.fromRGB(29, 36, 30)
+	vitalsCard.BackgroundTransparency = 0.16
+	vitalsCard.BorderSizePixel = 0
+	vitalsCard.Parent = mainGui
+	attachResponsiveScale(vitalsCard)
+	addCorner(vitalsCard, 10)
+	addGlassStroke(vitalsCard, Color3.fromRGB(190, 196, 178), 0.58, 1.1)
+	table.insert(hideablePanels, vitalsCard)
+	do
+		local inner = Instance.new("Frame")
+		inner.BackgroundTransparency = 1
+		inner.Position = UDim2.fromOffset(9, 4)
+		inner.Size = UDim2.new(1, -18, 1, -8)
+		inner.Parent = vitalsCard
+		VitalBars.Fill(inner, true, 6)
+		local openBag = Instance.new("TextButton")
+		openBag.Text = ""
+		openBag.BackgroundTransparency = 1
+		openBag.Size = UDim2.fromScale(1, 1)
+		openBag.Parent = vitalsCard
+		openBag.MouseButton1Click:Connect(function()
+			UIController.OpenInventory("Bekal")
+		end)
+	end
 
 	-- STRIP 3: Cuaca + Lokasi dalam 1 strip kaca halus
 	local weatherCard = Instance.new("Frame")
 	weatherCard.Size = UDim2.fromOffset(236, 28)
 	weatherCard.AnchorPoint = Vector2.new(1, 0)
-	weatherCard.Position = UDim2.new(1, -12, 0, 112)
+	weatherCard.Position = UDim2.new(1, -12, 0, 138)
 	weatherCard.BackgroundColor3 = Color3.fromRGB(29, 36, 30)
 	weatherCard.BackgroundTransparency = 0.22
 	weatherCard.BorderSizePixel = 0
@@ -4470,20 +3686,22 @@ function UIController.Init(remotes: Folder)
 				nextZone = "Gubuk Tua"
 			elseif pos.Z > 515 then
 				nextZone = "Hutan Belantara"
-			elseif pos.Z > 120 then
+			elseif pos.Z > 200 or (pos.Z > 120 and pos.X < 60) then
 				nextZone = "Jalur Hutan"
-			elseif pos.Z >= 12 and pos.Z <= 115 and math.abs(pos.X) <= 122 then
+			elseif pos.Z >= 12 and pos.Z <= 115 and pos.X >= -118 and pos.X <= 92 then
 				nextZone = "Ladang Desa"
-			elseif pos.X > 136 then
-				nextZone = "Rimba Timur"
-			elseif pos.X < -160 then
-				nextZone = "Kali Barat"
-			elseif pos.Z < -150 then
-				nextZone = "Bukit Kincir"
-			elseif pos.Z < -58 then
-				nextZone = "Permukiman"
-			else
+			elseif (pos.X - VillageLayout.Lab.X) ^ 2 + (pos.Z - VillageLayout.Lab.Z) ^ 2 < 45 ^ 2 then
+				nextZone = "Laboratorium"
+			elseif (pos.X - VillageLayout.Plaza.X) ^ 2 + (pos.Z - VillageLayout.Plaza.Z) ^ 2 < 52 ^ 2 then
 				nextZone = "Alun-alun"
+			elseif pos.X > 215 then
+				nextZone = "Rimba Timur"
+			elseif pos.X < VillageLayout.WestRiverX(pos.Z) + 20 then
+				nextZone = "Kali Barat"
+			elseif pos.Z < -235 then
+				nextZone = "Bukit Kincir"
+			else
+				nextZone = "Permukiman"
 			end
 			if nextZone ~= lastZoneText then
 				lastZoneText = nextZone
@@ -5079,7 +4297,7 @@ function UIController.Init(remotes: Folder)
 	minimapCard.Name = "MinimapCard"
 	minimapCard.Size = UDim2.fromOffset(236, 272)
 	minimapCard.AnchorPoint = Vector2.new(1, 0)
-	minimapCard.Position = UDim2.new(1, -12, 0, 146)
+	minimapCard.Position = UDim2.new(1, -12, 0, 172)
 	minimapCard.BackgroundColor3 = Color3.fromRGB(29, 36, 30)
 	minimapCard.BackgroundTransparency = 0.14
 	minimapCard.BorderSizePixel = 0
@@ -5336,20 +4554,33 @@ function UIController.Init(remotes: Folder)
 			addFlat(CFrame.new(r[1], -3.6, r[2]), Vector3.new(r[3], 1.2, r[4]), Color3.fromRGB(92, 102, 96))
 		end
 
-		-- 4. Sungai Barat (X = -144) & Sungai Selatan (Z = 390) + Tepi Pasir Alami
-		addFlat(CFrame.new(-144, -3.1, -60), Vector3.new(36, 0.6, 940), Color3.fromRGB(186, 168, 128))
-		addFlat(CFrame.new(-144, -2.6, -60), Vector3.new(28, 0.6, 940), Color3.fromRGB(54, 152, 198))
-		addFlat(CFrame.new(0, -3.1, 390), Vector3.new(1240, 0.6, 38), Color3.fromRGB(186, 168, 128))
-		addFlat(CFrame.new(0, -2.6, 390), Vector3.new(1240, 0.6, 30), Color3.fromRGB(54, 152, 198))
+		-- 4. Sungai berkelok & tepi pasirnya
+		local function riverStrip(from: number, to: number, step: number, at: (number) -> Vector3, half: (number) -> number)
+			for t = from, to - step, step do
+				local a, b = at(t), at(t + step)
+				addRoadSegment(a, b, half(t) * 2 + 9, -3.1, Color3.fromRGB(186, 168, 128))
+				addRoadSegment(a, b, half(t) * 2, -2.6, Color3.fromRGB(74, 122, 132))
+			end
+		end
+		riverStrip(-330, 390, 20, function(z)
+			return Vector3.new(VillageLayout.WestRiverX(z), 0, z)
+		end, VillageLayout.WestRiverHalf)
+		riverStrip(-620, 620, 31, function(x)
+			return Vector3.new(x, 0, VillageLayout.SouthRiverZ(x))
+		end, VillageLayout.SouthRiverHalf)
 
-		-- 5. Jalan Paping Desa & Bundaran Alun-Alun (Persis peta asli!)
-		addFlat(CFrame.new(0, -2.1, -10), Vector3.new(285, 0.5, 22), Color3.fromRGB(178, 182, 184))
-		addFlat(CFrame.new(0, -2.1, -10), Vector3.new(24, 0.5, 278), Color3.fromRGB(178, 182, 184))
-		addFlat(CFrame.new(0, -1.9, -10) * CFrame.Angles(0, 0, math.rad(90)), Vector3.new(0.6, 62, 62), Color3.fromRGB(194, 196, 194), Enum.PartType.Cylinder)
+		-- 5. Gang desa & alun-alun menurut denah
+		for _, lane in ipairs(VillageLayout.Lanes) do
+			local path = VillageLayout.LanePath(lane.Name)
+			for k = 1, #path - 1, 3 do
+				addRoadSegment(path[k], path[math.min(#path, k + 3)], lane.Width, -2.1, Color3.fromRGB(176, 170, 156))
+			end
+		end
+		addFlat(CFrame.new(VillageLayout.Plaza.X, -1.9, VillageLayout.Plaza.Z) * CFrame.Angles(0, 0, math.rad(90)), Vector3.new(0.6, VillageLayout.Plaza.Radius * 2, VillageLayout.Plaza.Radius * 2), Color3.fromRGB(194, 188, 174), Enum.PartType.Cylinder)
 
 		-- Blok Kebun Utama, Ekspansi, & Kandang Ternak
 		addFlat(CFrame.new(-48, -2.2, 56), Vector3.new(58, 0.5, 68), Color3.fromRGB(108, 158, 72))
-		addFlat(CFrame.new(16, -2.2, 60), Vector3.new(50, 0.5, 76), Color3.fromRGB(98, 146, 68))
+		addFlat(CFrame.new(50, -2.2, 62), Vector3.new(66, 0.5, 90), Color3.fromRGB(98, 146, 68))
 		addFlat(CFrame.new(-102, -2.2, 102), Vector3.new(44, 0.5, 36), Color3.fromRGB(154, 124, 84))
 
 		-- 6. Jalan Hutan Berliku S-Curve Asli (Selatan, Timur, Barat, Utara)
@@ -5427,12 +4658,16 @@ function UIController.Init(remotes: Folder)
 
 	-- Daftar Landmark & Target 10 Misi (persis WaypointController!)
 	local radarLandmarks = {
-		{ Label = "Alun-alun", Pos = Vector3.new(0, 0, -10), Col = Color3.fromRGB(96, 186, 224) },
+		{ Label = "Alun-alun", Pos = Vector3.new(VillageLayout.Plaza.X, 0, VillageLayout.Plaza.Z), Col = Color3.fromRGB(96, 186, 224) },
 		{ Label = "Kebun", Pos = Vector3.new(-48, 0, 54), Col = Color3.fromRGB(96, 188, 108) },
-		{ Label = "R. Kaca", Pos = Vector3.new(-102, 0, 36), Col = Color3.fromRGB(134, 206, 228) },
+		{ Label = "Lab Tua", Pos = Vector3.new(VillageLayout.Lab.X, 0, VillageLayout.Lab.Z), Col = Color3.fromRGB(134, 206, 228) },
 		{ Label = "Ternak", Pos = Vector3.new(-102, 0, 102), Col = Color3.fromRGB(218, 174, 86) },
-		{ Label = "Toko", Pos = Vector3.new(46, 0, -34), Col = Color3.fromRGB(224, 146, 74) },
-		{ Label = "Pancing", Pos = Vector3.new(-132, 0, -44), Col = Color3.fromRGB(78, 168, 218) },
+		{ Label = "Bibit", Pos = Vector3.new(VillageLayout.Shops.TokoBibit.X, 0, VillageLayout.Shops.TokoBibit.Z), Col = Color3.fromRGB(186, 112, 84) },
+		{ Label = "Alat", Pos = Vector3.new(VillageLayout.Shops.TokoPeralatan.X, 0, VillageLayout.Shops.TokoPeralatan.Z), Col = Color3.fromRGB(104, 132, 164) },
+		{ Label = "Pasar", Pos = Vector3.new(VillageLayout.Shops.PasarDesa.X, 0, VillageLayout.Shops.PasarDesa.Z), Col = Color3.fromRGB(204, 146, 78) },
+		{ Label = "Obat", Pos = Vector3.new(VillageLayout.Shops.TokoPestisida.X, 0, VillageLayout.Shops.TokoPestisida.Z), Col = Color3.fromRGB(142, 116, 162) },
+		{ Label = "Air", Pos = Vector3.new(VillageLayout.Mill.X, 0, VillageLayout.Mill.Z), Col = Color3.fromRGB(110, 154, 170) },
+		{ Label = "Pancing", Pos = Vector3.new(-126, 0, -44), Col = Color3.fromRGB(78, 168, 218) },
 		{ Label = "Kincir", Pos = Vector3.new(-85, 0, -210), Col = Color3.fromRGB(224, 210, 172) },
 		{ Label = "Gubuk", Pos = Vector3.new(68, 0, 640), Col = Color3.fromRGB(218, 118, 86) },
 		{ Label = "TANIRO", Pos = Vector3.new(-19, 0, 926), Col = Color3.fromRGB(238, 198, 72) },
@@ -5445,10 +4680,10 @@ function UIController.Init(remotes: Folder)
 		[2] = Vector3.new(-19, 4, 926),
 		[3] = Vector3.new(68, 4, 640),
 		[4] = Vector3.new(68, 4, 640),
-		[5] = Vector3.new(-66, 4, -42),
+		[5] = VillageLayout.FrontOf(VillageLayout.Shops.TokoBibit, 9),
 		[6] = Vector3.new(-48, 4, 55),
-		[7] = Vector3.new(26, 4, -47),
-		[8] = Vector3.new(66, 4, -42),
+		[7] = VillageLayout.FrontOf(VillageLayout.Shops.PasarDesa, 9),
+		[8] = VillageLayout.FrontOf(VillageLayout.Shops.TokoPestisida, 9),
 		[9] = Vector3.new(16, 4, 36),
 		[10] = Vector3.new(16, 4, 86),
 	}
@@ -5469,8 +4704,10 @@ function UIController.Init(remotes: Folder)
 		local ic = Instance.new("TextLabel")
 		ic.Size = UDim2.fromScale(1, 1)
 		ic.BackgroundTransparency = 1
-		ic.TextSize = 10
-		ic.Text = ""
+		ic.Font = Enum.Font.BuilderSansBold
+		ic.TextSize = 11
+		ic.TextColor3 = Color3.fromRGB(28, 34, 28)
+		ic.Text = string.sub(mk.Label, 1, 1)
 		ic.ZIndex = 8
 		ic.Parent = b
 

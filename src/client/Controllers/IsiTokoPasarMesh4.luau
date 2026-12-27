@@ -1,0 +1,7 @@
+-- StarterPlayerScripts/Controllers/IsiTokoPasarMesh4.luau
+-- DATA MODEL 3D (dibuat otomatis, jangan diedit manual). Dibaca oleh ModelController.
+return {
+	Data = {
+		"Pig/KEQoPyhFKEQoPyhAKEUoQChGKEUoQChBKEYoQShHKEYoQShCKEcoQihIKEcoQihDKEgoQyhJKEgoQyg+KEkoPihEKEkoRChFKEooRShGKEsoRihHKEwoRyhIKE0oSChJKE4oSShEKE8oUShXKFYoUihYKFcoUyhZKFgoVChaKFkoVShbKFooUChWKFsoVihXKFwoVyhdKFwoVyhYKF0oWCheKF0oWChZKF4oWShfKF4oWShaKF8oWihgKF8oWihbKGAoWyhhKGAoWyhWKGEoVihcKGEoXChdKGIoXShjKGIoXSheKGMoXihkKGMoXihfKGQoXyhlKGQoXyhgKGUoYChmKGUoYChhKGYoYShnKGYoYShcKGcoXChiKGcoYihjKGgoYyhkKGkoZChlKGooZShmKGsoZihnKGwoZyhiKG0o",
+	},
+}

@@ -4,8 +4,13 @@
 -- warna baju/celana, serta rambut atau topi. Dipakai oleh NPC desa/kota dan pejalan kaki.
 -- Fungsi Spawn() boleh yield (menunggu server Roblox) -> panggil di dalam task.spawn.
 
+local CollectionService = game:GetService("CollectionService")
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
+
+local VillagerLooks = require(ReplicatedStorage:WaitForChild("Configs"):WaitForChild("VillagerLooks"))
 
 local NPCRigFactory = {}
 
@@ -18,6 +23,7 @@ export type SpawnOptions = {
 	Pants: Color3,
 	HatColor: Color3?,
 	HairColor: Color3?,
+	Look: VillagerLooks.Look?, -- postur & perlengkapan khusus warga ini
 	Anchored: boolean,
 	Parent: Instance,
 }
@@ -53,16 +59,27 @@ local function newPart(name: string, size: Vector3, color: Color3, shape: Enum.P
 end
 
 function NPCRigFactory.Spawn(opts: SpawnOptions): Model?
-	local skin = opts.Skin or Color3.fromRGB(240, 205, 170)
+	local look = opts.Look
+	local skin = if look then look.Skin else opts.Skin or Color3.fromRGB(214, 170, 130)
+	local shirt = if look then look.Shirt else opts.Shirt
+	local pants = if look then look.Pants else opts.Pants
 
 	local ok, created = pcall(function()
 		local desc = Instance.new("HumanoidDescription")
 		desc.HeadColor = skin
-		desc.TorsoColor = opts.Shirt
-		desc.LeftArmColor = opts.Shirt
-		desc.RightArmColor = opts.Shirt
-		desc.LeftLegColor = opts.Pants
-		desc.RightLegColor = opts.Pants
+		desc.TorsoColor = shirt
+		desc.LeftArmColor = shirt
+		desc.RightArmColor = shirt
+		desc.LeftLegColor = pants
+		desc.RightLegColor = pants
+		if look then
+			desc.HeightScale = look.Height
+			desc.WidthScale = look.Width
+			desc.DepthScale = (look.Width + 1) / 2
+			desc.HeadScale = look.Head
+			desc.BodyTypeScale = look.BodyType
+			desc.ProportionScale = 0
+		end
 		return Players:CreateHumanoidModelFromDescription(desc, Enum.HumanoidRigType.R15)
 	end)
 	if not ok or not created then
@@ -85,7 +102,7 @@ function NPCRigFactory.Spawn(opts: SpawnOptions): Model?
 	hum.WalkSpeed = 8
 
 	-- Tangan kulit & sepatu gelap supaya tampak berpakaian
-	for _, handName in ipairs({ "LeftHand", "RightHand" }) do
+	for _, handName in ipairs(if look and look.Short then { "LeftHand", "RightHand", "LeftLowerArm", "RightLowerArm" } else { "LeftHand", "RightHand" }) do
 		local hand = model:FindFirstChild(handName)
 		if hand and hand:IsA("BasePart") then
 			hand.Color = skin
@@ -164,8 +181,17 @@ function NPCRigFactory.Spawn(opts: SpawnOptions): Model?
 		face.Parent = head
 	end
 
-	-- Topi petani atau rambut
-	if opts.HatColor then
+	-- Pakaian & perlengkapan (rambut, kerudung, caping, batik, bakul, ...) dipasang WardrobeController di layar pemain
+	if look then
+		local wear = {}
+		for _, item in ipairs(look.Wear) do
+			local tint = item.Color
+			table.insert(wear, { Kind = item.Kind, Color = if tint then tint:ToHex() else nil })
+		end
+		model:SetAttribute("Busana", HttpService:JSONEncode(wear))
+		CollectionService:AddTag(model, "WargaBerbusana")
+	-- Topi petani atau rambut sederhana
+	elseif opts.HatColor then
 		local hatColor = opts.HatColor
 		addAccessory(head, newPart("HatBrim", Vector3.new(0.18, 2.4, 2.4), hatColor, Enum.PartType.Cylinder), CFrame.new(0, 0.58, 0) * CFrame.Angles(0, 0, math.rad(90)))
 		addAccessory(head, newPart("HatTop", Vector3.new(0.9, 1.5, 1.5), hatColor, Enum.PartType.Cylinder), CFrame.new(0, 0.98, 0) * CFrame.Angles(0, 0, math.rad(90)))

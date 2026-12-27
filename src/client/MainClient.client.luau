@@ -66,7 +66,11 @@ local FieldPanels = require(Controllers:WaitForChild("FieldPanels"))
 local FishingRig = require(Controllers:WaitForChild("FishingRig"))
 local FishingController = require(Controllers:WaitForChild("FishingController"))
 local AnimalController = require(Controllers:WaitForChild("AnimalController"))
+local BikeController = require(Controllers:WaitForChild("BikeController"))
+local PlazaController = require(Controllers:WaitForChild("PlazaController"))
 local ModelController = require(Controllers:WaitForChild("ModelController"))
+local RiverController = require(Controllers:WaitForChild("RiverController"))
+local WardrobeController = require(Controllers:WaitForChild("WardrobeController"))
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 
@@ -82,6 +86,10 @@ AudioController.Init()
 FishingController.Init(remotes)
 ModelController.Init()
 AnimalController.Init()
+BikeController.Init()
+PlazaController.Init()
+RiverController.Init()
+WardrobeController.Init()
 
 local introTriggered = false
 
@@ -153,6 +161,7 @@ weatherRemote.OnClientEvent:Connect(function(info)
 	UIController.UpdateWeather(info)
 	WeatherVFXController.SetWeather(info.WeatherId, info.TimePhase)
 	AudioController.SetWeather(info.WeatherId)
+	AudioController.SetTimePhase(info.TimePhase)
 end)
 
 local openShopRemote = remotes:WaitForChild("OpenShopUI") :: RemoteEvent

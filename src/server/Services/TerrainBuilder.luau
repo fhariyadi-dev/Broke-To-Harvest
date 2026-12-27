@@ -5,9 +5,11 @@
 --   * Zona Naskah Pertama: Lahan Penelitian Kampus & Jalan Pulang Berkabut di Selatan Jauh (Z = 940..1240)
 --   * Pegunungan Megah Sebelum Masuk Desa (Z = 520..900) dengan celah lembah berliku
 --   * Jalanan lika-liku di hutan & pegunungan (Selatan, Timur, Barat, Utara) terpotong rapi di Terrain
---   * Sungai Barat (X = -144, lebar 28, permukaan air Y = -1.8) & Sungai Selatan (Z = 390)
+--   * Sungai Barat & Sungai Selatan yang berkelok (alirannya di VillageLayout; permukaan air Y = -1.8)
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
+local VillageLayout = require(ReplicatedStorage:WaitForChild("Configs"):WaitForChild("VillageLayout"))
 
 local TerrainBuilder = {}
 
@@ -71,6 +73,51 @@ function TerrainBuilder.GetNorthTrailX(z: number): number
 	return (math.sin(dz * 0.023) * 56 + math.cos(dz * 0.046) * 16) * env
 end
 
+-- Jarak dari tepi jalan terdekat (jalan hutan maupun gang desa). Negatif berarti berdiri di badan jalan.
+local TRAILS: { { From: number, To: number, Half: number, At: (number) -> Vector3 } } = {
+	{ From = 112, To = 984, Half = 8.8, At = function(z) return Vector3.new(TerrainBuilder.GetSouthRoadX(z), 0, z) end },
+	{ From = 140, To = 770, Half = 6.8, At = function(x) return Vector3.new(x, 0, TerrainBuilder.GetEastTrailZ(x)) end },
+	{ From = -770, To = -168, Half = 6.8, At = function(x) return Vector3.new(x, 0, TerrainBuilder.GetWestTrailZ(x)) end },
+	{ From = -730, To = -136, Half = 6.6, At = function(z) return Vector3.new(TerrainBuilder.GetNorthTrailX(z), 0, z) end },
+}
+function TerrainBuilder.RoadDistance(x: number, z: number): number
+	local best = math.huge
+	if x > -190 and x < 370 and z > -240 and z < 200 then
+		best = VillageLayout.PathDistance(x, z)
+	end
+	for index, trail in ipairs(TRAILS) do
+		local along = if index == 2 or index == 3 then x else z
+		if along < trail.From - 24 or along > trail.To + 24 then
+			continue
+		end
+		local a = trail.At(math.clamp(along - 24, trail.From, trail.To))
+		for step = -20, 24, 4 do
+			local b = trail.At(math.clamp(along + step, trail.From, trail.To))
+			local dx, dz = b.X - a.X, b.Z - a.Z
+			local t = math.clamp(((x - a.X) * dx + (z - a.Z) * dz) / math.max(1e-6, dx * dx + dz * dz), 0, 1)
+			best = math.min(best, math.sqrt((a.X + dx * t - x) ^ 2 + (a.Z + dz * t - z) ^ 2) - trail.Half)
+			a = b
+		end
+	end
+	return best
+end
+
+-- Titik terdekat dari (x, z) yang bebas dari badan jalan sejauh "gap" dan tidak di sungai.
+-- Semua papan, lampu, dan warga di pinggir jalan ditaruh lewat sini supaya tidak menghalangi pemain.
+function TerrainBuilder.ClearSpot(x: number, z: number, gap: number): Vector3
+	for ring = 0, 24 do
+		local radius = ring * 1.2
+		for k = 0, if ring == 0 then 0 else 11 do
+			local a = k * math.pi / 6 + ring * 0.4
+			local px, pz = x + math.cos(a) * radius, z + math.sin(a) * radius
+			if TerrainBuilder.RoadDistance(px, pz) >= gap and VillageLayout.RiverDistance(px, pz) >= 1.5 then
+				return Vector3.new(px, 0, pz)
+			end
+		end
+	end
+	return Vector3.new(x, 0, z)
+end
+
 -- Lokasi koordinat bersama:
 -- Setelah loadscreen pindah alam, pemain bangun TEPAT DI DEPAN KABUT TEPI HUTAN (Z = 958),
 -- disambut TANIRO di jalan hutan belantara (Z = 926), lalu menempuh perjalanan hutan belantara yang agak jauh menuju GUBUK TUA KOTOR (Z = 640)!
@@ -122,16 +169,17 @@ function TerrainBuilder.Build()
 		terrain:SetMaterialColor(Enum.Material.Ground, Color3.fromRGB(142, 114, 82))
 		terrain:SetMaterialColor(Enum.Material.Sand, Color3.fromRGB(204, 182, 138))
 		terrain:SetMaterialColor(Enum.Material.Rock, Color3.fromRGB(116, 122, 120))
+		terrain:SetMaterialColor(Enum.Material.Cobblestone, Color3.fromRGB(142, 134, 120))
 		terrain:SetMaterialColor(Enum.Material.Mud, Color3.fromRGB(108, 86, 64))
 		terrain:SetMaterialColor(Enum.Material.Slate, Color3.fromRGB(98, 106, 108))
 	end)
 
 	safe("Water", function()
-		terrain.WaterColor = Color3.fromRGB(86, 140, 138)
-		terrain.WaterTransparency = 0.5
-		terrain.WaterReflectance = 0.35
-		terrain.WaterWaveSize = 0.14
-		terrain.WaterWaveSpeed = 8
+		terrain.WaterColor = Color3.fromRGB(70, 112, 104)
+		terrain.WaterTransparency = 0.62
+		terrain.WaterReflectance = 0.18
+		terrain.WaterWaveSize = 0.1
+		terrain.WaterWaveSpeed = 6
 	end)
 
 	-- AKTIFKAN RERUMPUTAN 3D NYATA BERGOYANG DI SELURUH DESA & HUTAN!
@@ -179,11 +227,8 @@ function TerrainBuilder.Build()
 					local wz = z0 + (iz - 0.5) * res
 					local nz = (wz - cz) / halfZ
 
-					-- Jangan pernah menyentuh jalur Sungai Barat (X=-144±34) atau Sungai Selatan (Z=390±38)!
-					if math.abs(wx - (-144)) < 34 and wz > -390 and wz < 420 then
-						continue
-					end
-					if math.abs(wz - 390) < 38 then
+					-- Jangan pernah menyentuh jalur sungai
+					if VillageLayout.RiverDistance(wx, wz) < 20 then
 						continue
 					end
 
@@ -284,42 +329,35 @@ function TerrainBuilder.Build()
 	end
 	task.wait()
 
-	-- 4. SUNGAI AIR ASLI DIPERDALAM & 100% BEBAS HAMBATAN (Sungai Selatan & Sungai Barat — kedalaman 12.2 stud!)
-	local function carveRiver(cx: number, cz: number, sx: number, sz: number)
-		safe("River", function()
-			-- Gali saluran sungai dalam & bersih dari atas (Y = +6) sampai dasar (Y = -14.5) agar 0% dataran/bukit menutup sungai!
-			terrain:FillBlock(CFrame.new(cx, -4.5, cz), Vector3.new(sx, 21, sz), Enum.Material.Air)
-			-- Dasar sungai berpasir & batu kali di kedalaman Y = -15.5
-			terrain:FillBlock(CFrame.new(cx, -15.5, cz), Vector3.new(sx + 6, 3.5, sz + 6), Enum.Material.Sand)
-			-- Air sungai jernih & dalam dari Y = -14.0 hingga Y = -1.8 (12.2 stud!)
-			terrain:FillBlock(CFrame.new(cx, -7.9, cz), Vector3.new(sx, 12.2, sz), Enum.Material.Water)
-		end)
+	-- 4. SUNGAI BERKELOK: palung dalam di tengah, tepian landai berpasir, lebarnya berubah-ubah.
+	--    Dikerjakan berlapis di sepanjang aliran (tepian, dasar, galian, lalu air) supaya sambungannya mulus.
+	local course: { { X: number, Z: number, R: number } } = {}
+	for z = -326, 396, 6 do
+		table.insert(course, { X = VillageLayout.WestRiverX(z), Z = z, R = VillageLayout.WestRiverHalf(z) })
 	end
-
-	-- Tepian pasir lembut di sepanjang Sungai Selatan (Z = 390) & Sungai Barat (X = -144)
-	safe("Banks", function()
-		terrain:FillBlock(CFrame.new(0, -3.0, 368), Vector3.new(MAP_HALF_X * 1.8, 4, 10), Enum.Material.Sand)
-		terrain:FillBlock(CFrame.new(0, -3.0, 412), Vector3.new(MAP_HALF_X * 1.8, 4, 10), Enum.Material.Sand)
-		terrain:FillBlock(CFrame.new(-161, -3.0, 40), Vector3.new(8, 4, 720), Enum.Material.Sand)
-		terrain:FillBlock(CFrame.new(-127, -3.0, 40), Vector3.new(8, 4, 720), Enum.Material.Sand)
+	for x = -MAP_HALF_X * 0.9, MAP_HALF_X * 0.9, 8 do
+		table.insert(course, { X = x, Z = VillageLayout.SouthRiverZ(x), R = VillageLayout.SouthRiverHalf(x) })
+	end
+	local function riverPass(y: number, height: number, extra: number, material: Enum.Material)
+		for i, c in ipairs(course) do
+			terrain:FillCylinder(CFrame.new(c.X, y, c.Z), height, c.R + extra, material)
+			if i % 90 == 0 then
+				task.wait()
+			end
+		end
+	end
+	safe("River", function()
+		riverPass(-3.0, 4, 8.5, Enum.Material.Sand) -- pasir tepian
+		riverPass(-10.5, 13.5, 4, Enum.Material.Mud) -- dinding & dasar palung
+		riverPass(1.9, 8.8, 2.6, Enum.Material.Air) -- tepian landai
+		riverPass(-4.5, 21, 0, Enum.Material.Air) -- palung
+		riverPass(-2.15, 0.7, 2.6, Enum.Material.Water)
+		riverPass(-7.9, 12.2, 0, Enum.Material.Water)
 	end)
-
-	carveRiver(0, 390, MAP_HALF_X * 1.8, 36)
-	carveRiver(-144, 40, 28, 720)
 	task.wait()
 
 	-- 7. RATAKAN & BERSIHKAN TERRAIN DI BAWAH JALAN, ALUN-ALUN, KEBUN, & JALAN LIKA-LIKU
 	-- PENTING: Y = -3.0, H = 4 (rentang -5..-1) menimpa PENUH lapisan Grass agar 0% rumput tumbuh di tengah jalan!
-	local function carveUnderRoad(xMin: number, xMax: number, zMin: number, zMax: number, mat: Enum.Material)
-		local cx = (xMin + xMax) / 2
-		local cz = (zMin + zMax) / 2
-		local sx = math.max(4, xMax - xMin)
-		local sz = math.max(4, zMax - zMin)
-		safe("CarveUnderRoad", function()
-			terrain:FillBlock(CFrame.new(cx, -3.0, cz), Vector3.new(sx, 4, sz), mat)
-			terrain:FillBlock(CFrame.new(cx, 2.0, cz), Vector3.new(sx, 4, sz), Enum.Material.Air)
-		end)
-	end
 
 	local function paintGroundNoGrass(xMin: number, xMax: number, zMin: number, zMax: number, mat: Enum.Material)
 		local cx = (xMin + xMax) / 2
@@ -332,33 +370,65 @@ function TerrainBuilder.Build()
 		end)
 	end
 
-	-- A. Jalan Paping Semen Utama Desa, Gerbang Desa (Z = 116), Gang Permukiman, Jalur Ladang, & Alun-alun (bebas rumput & 0% tanah coklat!)
-	carveUnderRoad(-15, 15, -156, 132, Enum.Material.Concrete)
-	carveUnderRoad(-132, 146, -21, 1, Enum.Material.Concrete)
-	carveUnderRoad(-106, 106, -98, -82, Enum.Material.Concrete)
-	carveUnderRoad(-106, 106, -148, -132, Enum.Material.Concrete)
-	carveUnderRoad(-30, 30, -40, 18, Enum.Material.Concrete)
-	carveUnderRoad(-108, 92, 8, 18, Enum.Material.Concrete)
-	carveUnderRoad(-94, -82, 10, 102, Enum.Material.Concrete)
+	-- A. Alun-alun, halaman toko, & gang desa: tanah padat dan batu, tanpa rumput. Rumput hanya ada di pekarangan warga.
+	local function disc(x: number, z: number, radius: number, material: Enum.Material)
+		terrain:FillCylinder(CFrame.new(x, -3.0, z), 4, radius, material)
+		terrain:FillCylinder(CFrame.new(x, 2.0, z), 4, radius, Enum.Material.Air)
+	end
+	safe("PaintVillage", function()
+		local plaza = VillageLayout.Plaza
+		disc(plaza.X, plaza.Z, plaza.Radius + 13, Enum.Material.Ground)
+		for _, place in pairs(VillageLayout.Shops) do
+			disc(place.X, place.Z, 15, Enum.Material.Ground)
+			local front = VillageLayout.FrontOf(place, 14)
+			disc(front.X, front.Z, 10, Enum.Material.Ground)
+		end
+		for _, place in ipairs({ VillageLayout.Hall, VillageLayout.Lab }) do
+			disc(place.X, place.Z, 19, Enum.Material.Ground)
+		end
+		disc(VillageLayout.Mill.X + 2, VillageLayout.Mill.Z + 4, 9, Enum.Material.Ground)
+		for _, house in ipairs(VillageLayout.Houses) do
+			local door = VillageLayout.FrontOf(house, 13) -- tanah terinjak di depan pintu
+			disc(door.X, door.Z, 3.4, Enum.Material.Ground)
+		end
+	end)
 
-	-- B. Halaman Bangunan Desa memakai alas batu/semen bersih (BUKAN tanah luas!) & tanah subur HANYA tepat di dalam pagar 3 kebun!
-	paintGroundNoGrass(-122, 122, -58, -22, Enum.Material.Concrete)
-	paintGroundNoGrass(-116, -88, 20, 88, Enum.Material.Concrete)
-	-- Pelataran Kandang Ternak Besar (-126..-78, 82..122) memakai tanah/pasir rata BEBAS RUMPUT TEMBUS!
+	-- B. Kebun, lumbung, & kandang memakai tanah rata bebas rumput
+	paintGroundNoGrass(-116, -88, 62, 88, Enum.Material.Ground)
 	paintGroundNoGrass(-128, -76, 78, 128, Enum.Material.Ground)
 	paintGroundNoGrass(-110, -61, 103, 153, Enum.Material.Ground) -- kandang kambing, domba, ayam, & jalan setapaknya
 	paintGroundNoGrass(-80, -18, 18, 92, Enum.Material.Ground)
 	paintGroundNoGrass(18, 82, 18, 54, Enum.Material.Ground)
 	paintGroundNoGrass(18, 82, 64, 108, Enum.Material.Ground)
 
+	-- Gang desa dari batu kali yang ditata, bahu jalannya tanah padat
+	safe("PaintLanes", function()
+		-- Jalan tanah kecil lebih dulu, lalu gang batu di atasnya, supaya persimpangannya tidak terputus
+		for _, stone in ipairs({ false, true }) do
+			for _, extra in ipairs({ 1.6, -0.4 }) do
+				for _, lane in ipairs(VillageLayout.Lanes) do
+					local small = string.sub(lane.Name, 1, 6) == "Ladang" or lane.Name == "Kincir" or lane.Name == "Dermaga"
+					if small == stone then
+						continue
+					end
+					for _, p in ipairs(VillageLayout.LanePath(lane.Name)) do
+						disc(p.X, p.Z, lane.Width / 2 + extra, if small or extra > 0 then Enum.Material.Ground else Enum.Material.Cobblestone)
+					end
+				end
+				task.wait()
+			end
+		end
+		disc(VillageLayout.Plaza.X, VillageLayout.Plaza.Z, VillageLayout.Plaza.Radius + 1, Enum.Material.Cobblestone)
+	end)
+
 	-- C. Bersihkan Celah Pegunungan & Koridor Jalur Tanah Lika-Liku Hutan Belantara Selatan (Z = 112..986)
 	-- Berhenti di Kabut Tepi Hutan (Z = 985) sehingga tidak pernah tembus ke Kebun Riset!
 	for z = 112, 984, 8 do
-		if z < 368 or z > 412 then
+		if z < 366 or z > 414 then
 			local cx = TerrainBuilder.GetSouthRoadX(z)
 			safe("CarveSouthWinding", function()
 				terrain:FillBlock(CFrame.new(cx, 18, z), Vector3.new(44, 38, 18), Enum.Material.Air)
-				terrain:FillBlock(CFrame.new(cx, -3.0, z), Vector3.new(24, 4, 18), Enum.Material.Ground)
+				terrain:FillCylinder(CFrame.new(cx, -3.0, z), 4, 11.5, Enum.Material.Ground)
 				terrain:FillBlock(CFrame.new(cx, 2.0, z), Vector3.new(24, 4, 18), Enum.Material.Air)
 			end)
 		end
@@ -380,27 +450,27 @@ function TerrainBuilder.Build()
 	task.wait()
 
 	-- D. Bersihkan Jalan Lika-Liku Hutan Timur (X = 140..780), Barat (X = -168..-780), & Utara (Z = -136..-740)
-	for x = 140, 780, 10 do
+	for x = 140, 780, 7 do
 		local cz = TerrainBuilder.GetEastTrailZ(x)
 		safe("CarveEastTrail", function()
 			terrain:FillBlock(CFrame.new(x, 12, cz), Vector3.new(18, 26, 26), Enum.Material.Air)
-			terrain:FillBlock(CFrame.new(x, -3.0, cz), Vector3.new(18, 4, 22), Enum.Material.Ground)
+			terrain:FillCylinder(CFrame.new(x, -3.0, cz), 4, 9.6, Enum.Material.Ground)
 			terrain:FillBlock(CFrame.new(x, 2.0, cz), Vector3.new(18, 4, 22), Enum.Material.Air)
 		end)
 	end
-	for x = -168, -780, -10 do
+	for x = -168, -780, -7 do
 		local cz = TerrainBuilder.GetWestTrailZ(x)
 		safe("CarveWestTrail", function()
 			terrain:FillBlock(CFrame.new(x, 12, cz), Vector3.new(18, 26, 26), Enum.Material.Air)
-			terrain:FillBlock(CFrame.new(x, -3.0, cz), Vector3.new(18, 4, 22), Enum.Material.Ground)
+			terrain:FillCylinder(CFrame.new(x, -3.0, cz), 4, 9.6, Enum.Material.Ground)
 			terrain:FillBlock(CFrame.new(x, 2.0, cz), Vector3.new(18, 4, 22), Enum.Material.Air)
 		end)
 	end
-	for z = -136, -740, -10 do
+	for z = -136, -740, -7 do
 		local cx = TerrainBuilder.GetNorthTrailX(z)
 		safe("CarveNorthTrail", function()
 			terrain:FillBlock(CFrame.new(cx, 14, z), Vector3.new(26, 30, 18), Enum.Material.Air)
-			terrain:FillBlock(CFrame.new(cx, -3.0, z), Vector3.new(22, 4, 18), Enum.Material.Ground)
+			terrain:FillCylinder(CFrame.new(cx, -3.0, z), 4, 9.6, Enum.Material.Ground)
 			terrain:FillBlock(CFrame.new(cx, 2.0, z), Vector3.new(22, 4, 18), Enum.Material.Air)
 		end)
 	end
@@ -417,7 +487,7 @@ function TerrainBuilder.Build()
 	safe("ClearResearchValley", function()
 		terrain:FillBlock(CFrame.new(0, 26, 2045), Vector3.new(400, 56, 620), Enum.Material.Air)
 	end)
-	carveUnderRoad(-14, 14, 1750, 2040, Enum.Material.Mud)
+	paintGroundNoGrass(-14, 14, 1750, 2040, Enum.Material.Mud)
 	-- Halaman kebun riset: tanah garapan per blok, dipisah jalur rumput alami & jalan setapak
 	paintGroundNoGrass(-12, 12, 2036, 2284, Enum.Material.Mud)
 	paintGroundNoGrass(-116, -20, 2044, 2084, Enum.Material.Ground)

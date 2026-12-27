@@ -231,6 +231,12 @@ for _, sign in ipairs(prompts.PlotSigns or {}) do
 		})
 	end)
 end
+if prompts.PlantLab then
+	prompts.PlantLab.Triggered:Connect(function(player)
+		showNoteRemote:FireClient(player, FarmService.GetLabReport(player))
+	end)
+end
+
 if prompts.WeatherStation then
 	prompts.WeatherStation.Triggered:Connect(function(player)
 		local r = WeatherService.GetStationReport()
@@ -370,6 +376,13 @@ end
 
 -- Hubungkan Kotak Kompos Kandang Ternak (Pupuk Organik gratis tiap 90 detik!)
 local compostCooldown: { [number]: number } = {}
+-- Sumur desa: minum gratis
+for _, wellPrompt in ipairs(VillageDetailBuilder.GetWellPrompts()) do
+	wellPrompt.Triggered:Connect(function(player)
+		EnergyService.DrinkWater(player)
+	end)
+end
+
 local compostPrompt = VillageDetailBuilder.GetCompostPrompt()
 if compostPrompt then
 	compostPrompt.Triggered:Connect(function(player)
@@ -775,9 +788,8 @@ demoRemote.OnServerEvent:Connect(function(player, payload)
 		DataService.Sync(player)
 		DataService.Notify(player, "Sarung Tangan Pelindung Terpasang", "Gubuk Tua dibersihkan & sarung tangan langsung terpasang untuk demo bertani.", "Success")
 	elseif action == "RefillEnergy" then
-		profile.Energy = profile.MaxEnergy or 100
-		DataService.Sync(player)
-		DataService.Notify(player, "Tenaga Penuh (100/100)", "Energi petani dipulihkan penuh.", "Success")
+		EnergyService.RefillAll(player)
+		DataService.Notify(player, "Badan Bugar", "Energi, makan, minum, dan kesehatan dipulihkan penuh.", "Success")
 	elseif action == "ToggleFestival" then
 		local curOn = Workspace:GetAttribute("MarketFestivalActive") == true
 		local nextOn = not curOn
@@ -808,11 +820,11 @@ demoRemote.OnServerEvent:Connect(function(player, payload)
 				local hutPos = TerrainBuilder.GetForestHutPos()
 				destCF = CFrame.lookAt(hutPos + Vector3.new(-14, 3.4, 8), hutPos + Vector3.new(0, 3.4, 0))
 			elseif spot == "AlunAlun" then
-				destCF = CFrame.lookAt(Vector3.new(0, 3.6, 18), Vector3.new(0, 3.6, -10))
+				destCF = CFrame.lookAt(Vector3.new(0, 3.6, 6), Vector3.new(0, 3.6, -44))
 			elseif spot == "Kebun" then
 				destCF = CFrame.lookAt(Vector3.new(-22, 3.6, 54), Vector3.new(-48, 3.6, 54))
 			elseif spot == "Dermaga" then
-				destCF = CFrame.lookAt(Vector3.new(-112, 3.6, -44), Vector3.new(-144, 3.6, -44))
+				destCF = CFrame.lookAt(Vector3.new(-122.5, 3.6, -40), Vector3.new(-146, 3.6, -44))
 			elseif spot == "Kandang" then
 				destCF = CFrame.lookAt(Vector3.new(-76, 3.6, 102), Vector3.new(-102, 3.6, 102))
 			end

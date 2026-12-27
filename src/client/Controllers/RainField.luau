@@ -5,26 +5,31 @@
 -- Jadi di dalam ruangan tetap kering, sementara hujan di luar jendela tetap terlihat.
 
 local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local RainField = {}
 
 local CELL = 6 -- lebar satu petak (stud)
 local COUNT = 9 -- petak per sisi: 9 x 6 = 54 stud
-local DROP_HEIGHT = 24 -- tinggi awal butir hujan di atas kamera
+local DROP_HEIGHT = 15 -- tinggi awal butir di atas kamera; cukup di luar pandangan, tetapi butirnya sempat melintas di depan mata
 local PROBE_HEIGHT = 90
-local FAST, SLOW = 66, 52
-local TOTAL_DROPS = 420
+local FALL_SPEED = 60 -- semua butir sama cepat, supaya semuanya benar-benar sampai ke tanah
+local ALIVE_LIFE = 0.42 -- waktu jatuh saat kamera dekat tanah; dipakai menjaga jumlah butir tetap sama saat kamera tinggi
+-- Butir per detik tiap petak menurut jaraknya dari kamera (petak terdekat paling rapat)
+local RATE_BY_RING = { [0] = 50, 50, 34, 20, 20 }
 local TOTAL_SPLASH = 160
 local CACHE_SECONDS = 12
 
-type Tile = { Drop: Part, DropEmitter: ParticleEmitter, Splash: Part, SplashEmitter: ParticleEmitter, X: number, Z: number, Y: number, Top: number, Center: number }
+type Tile = { Drop: Part, DropEmitter: ParticleEmitter, Splash: Part, SplashEmitter: ParticleEmitter, X: number, Z: number, Y: number, Top: number, Center: number, Ring: number }
 
 local tiles: { Tile } = {}
 local folder: Folder? = nil
 local isOn = false
 local heights: { [string]: number } = {}
 local cacheAge = 0
+-- Layar sentuh memakai butir lebih sedikit
+local density = if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then 0.6 else 1
 local probeTop = 0
 local params = RaycastParams.new()
 params.FilterType = Enum.RaycastFilterType.Exclude
@@ -57,16 +62,16 @@ local function build()
 		e.Color = ColorSequence.new(Color3.fromRGB(224, 240, 255))
 		e.LightEmission = 0.30
 		e.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.25),
-			NumberSequenceKeypoint.new(0.5, 0.14),
-			NumberSequenceKeypoint.new(1, 0.45),
+			NumberSequenceKeypoint.new(0, 0.5),
+			NumberSequenceKeypoint.new(0.2, 0.16),
+			NumberSequenceKeypoint.new(1, 0.16),
 		})
 		e.Size = NumberSequence.new(0.24, 0.22)
 		e.Squash = NumberSequence.new(-2.4)
-		e.Rate = TOTAL_DROPS / (COUNT * COUNT)
-		e.Speed = NumberRange.new(SLOW, FAST)
+		e.Rate = RATE_BY_RING[4]
+		e.Speed = NumberRange.new(FALL_SPEED)
 		e.EmissionDirection = Enum.NormalId.Bottom
-		e.SpreadAngle = Vector2.new(1, 1)
+		e.SpreadAngle = Vector2.new(0, 0)
 		e.Enabled = false
 		e.Parent = drop
 
@@ -85,8 +90,28 @@ local function build()
 		s.Acceleration = Vector3.new(0, -18, 0)
 		s.Enabled = false
 		s.Parent = splash
-		table.insert(tiles, { Drop = drop, DropEmitter = e, Splash = splash, SplashEmitter = s, X = math.huge, Z = math.huge, Y = math.huge, Top = 0, Center = 0 })
+		table.insert(tiles, { Drop = drop, DropEmitter = e, Splash = splash, SplashEmitter = s, X = math.huge, Z = math.huge, Y = math.huge, Top = 0, Center = 0, Ring = -1 })
 	end
+end
+
+-- Benda tak terlihat (penahan, penampung efek) tidak menahan hujan, kecuali lembaran penahan di bawah atap bangunan
+local function letsRainThrough(part: Instance): boolean
+	if not part:IsA("BasePart") or part.Transparency < 0.95 then
+		return false
+	end
+	local name = part.Name
+	return not (string.find(name, "Atap") or string.find(name, "Plafon") or string.find(name, "Kanopi") or string.find(name, "Roof"))
+end
+
+local function castSolid(from: Vector3, dir: Vector3): RaycastResult?
+	for _ = 1, 12 do
+		local hit = Workspace:Raycast(from, dir, params)
+		if not hit or not letsRainThrough(hit.Instance) then
+			return hit
+		end
+		params:AddToFilter(hit.Instance) -- diingat, jadi tidak perlu ditembus dua kali
+	end
+	return nil
 end
 
 -- Tinggi permukaan teratas di satu titik; hasilnya diingat sebentar supaya hemat raycast
@@ -96,7 +121,7 @@ local function surfaceAt(x: number, z: number): number
 	if known then
 		return known
 	end
-	local hit = Workspace:Raycast(Vector3.new(x, probeTop, z), Vector3.new(0, -400, 0), params)
+	local hit = castSolid(Vector3.new(x, probeTop, z), Vector3.new(0, -400, 0))
 	local y = if hit then hit.Position.Y else probeTop - 400
 	heights[key] = y
 	return y
@@ -146,6 +171,7 @@ function RainField.Update(camPos: Vector3, footY: number, dt: number)
 			-- Petak menempel pada dunia; saat kamera berjalan hanya petak di tepi yang berpindah
 			local t = tiles[(cx % COUNT) * COUNT + (cz % COUNT) + 1]
 			local moved = t.X ~= cx or t.Z ~= cz
+			local ring = math.max(math.abs(i - (COUNT - 1) / 2), math.abs(j - (COUNT - 1) / 2))
 			if moved then
 				t.X, t.Z = cx, cz
 				local x0, z0 = cx * CELL, cz * CELL
@@ -154,14 +180,16 @@ function RainField.Update(camPos: Vector3, footY: number, dt: number)
 				t.Top = math.max(t.Center, surfaceAt(x0, z0), surfaceAt(x0 + CELL, z0), surfaceAt(x0, z0 + CELL), surfaceAt(x0 + CELL, z0 + CELL))
 				t.Splash.CFrame = CFrame.new(x0 + CELL / 2, t.Center + 0.15, z0 + CELL / 2)
 			end
-			if moved or math.abs(t.Y - spawnY) > 0.75 then
+			if moved or t.Ring ~= ring or math.abs(t.Y - spawnY) > 0.75 then
+				t.Ring = ring
 				t.Y = spawnY
 				t.Drop.CFrame = CFrame.new((cx + 0.5) * CELL, spawnY, (cz + 0.5) * CELL)
 				local fall = spawnY - t.Top
 				t.DropEmitter.Enabled = fall > 3
+				t.DropEmitter.Rate = RATE_BY_RING[ring] * math.clamp(ALIVE_LIFE * FALL_SPEED / math.max(fall, 1), 0.4, 1.2) * density
 				if fall > 3 then
-					local life = math.min(fall / FAST, 0.85)
-					t.DropEmitter.Lifetime = NumberRange.new(life * 0.92, life)
+					local life = math.min(fall / FALL_SPEED, 1.1)
+					t.DropEmitter.Lifetime = NumberRange.new(life)
 				end
 				t.SplashEmitter.Enabled = math.abs(t.Center - footY) < 26 and t.Center < spawnY
 			end
@@ -169,10 +197,34 @@ function RainField.Update(camPos: Vector3, footY: number, dt: number)
 	end
 end
 
--- true bila ada atap di atas titik ini
+-- true bila ada atap di atas titik ini. Tubuh, topi, dan alat pemain sendiri selalu dilewati: karakter yang baru muncul
+-- belum tercatat di daftar abaian hujan, dan dulu rambutnya sendiri dikira atap sehingga suara hujannya hampir hilang.
+local shelterParams = RaycastParams.new()
+shelterParams.FilterType = Enum.RaycastFilterType.Exclude
+shelterParams.IgnoreWater = true
 function RainField.IsSheltered(pos: Vector3): boolean
-	local hit = Workspace:Raycast(pos + Vector3.new(0, 1.5, 0), Vector3.new(0, 45, 0), params)
-	return hit ~= nil
+	local ignore: { Instance } = {}
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr.Character then
+			table.insert(ignore, plr.Character)
+		end
+	end
+	shelterParams.FilterDescendantsInstances = ignore
+	-- Harus tertutup di beberapa titik: ranting, papan, atau lampu di atas kepala belum dianggap atap
+	local covered = 0
+	for _, offset in ipairs({ Vector3.zero, Vector3.new(1.4, 0, 0), Vector3.new(-1.4, 0, 0), Vector3.new(0, 0, 1.4), Vector3.new(0, 0, -1.4) }) do
+		for _ = 1, 10 do
+			local hit = Workspace:Raycast(pos + offset + Vector3.new(0, 1.2, 0), Vector3.new(0, 45, 0), shelterParams)
+			if not hit then
+				break
+			elseif not letsRainThrough(hit.Instance) then
+				covered += 1
+				break
+			end
+			shelterParams:AddToFilter(hit.Instance)
+		end
+	end
+	return covered >= 4
 end
 
 return RainField

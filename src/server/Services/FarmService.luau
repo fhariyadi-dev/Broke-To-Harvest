@@ -1274,6 +1274,80 @@ function FarmService.Inspect(player: Player, plotId: string)
 	})
 end
 
+-- Laporan mikroskop Laboratorium Tua: semua tanaman pemain yang bergejala atau sakit, beserta penanganannya
+function FarmService.GetLabReport(player: Player): any
+	local profile = DataServiceRef.Get(player)
+	local growing, early, sick = 0, 0, 0
+	local found: { [string]: { Early: { string }, Sick: { string } } } = {}
+	local ids: { string } = {}
+	for id in pairs(plotsById) do
+		table.insert(ids, id)
+	end
+	table.sort(ids, function(a, b)
+		local na, nb = tonumber(string.match(a, "%d+$")) or 0, tonumber(string.match(b, "%d+$")) or 0
+		return if na == nb then a < b else na < nb
+	end)
+	local areaNames: { [string]: string } = { KebunTerbengkalai = "Kebun Terbengkalai", AreaEkspansi = "Area Ekspansi" }
+	for _, id in ipairs(ids) do
+		local plot = plotsById[id]
+		local crop = if plot.CropId then CropConfig.Crops[plot.CropId] else nil
+		if crop and plot.OwnerUserId == player.UserId then
+			growing += 1
+			local diseaseId = plot.DiseaseId or plot.Symptom
+			if diseaseId and DiseaseConfig.Diseases[diseaseId] then
+				local entry = found[diseaseId] or { Early = {}, Sick = {} }
+				found[diseaseId] = entry
+				local place = crop.DisplayName .. " (petak " .. (string.match(id, "%d+$") or "?") .. (if areaNames[plot.AreaId] then ", " .. areaNames[plot.AreaId] else "") .. ")"
+				if plot.DiseaseId then
+					sick += 1
+					table.insert(entry.Sick, place)
+				else
+					early += 1
+					table.insert(entry.Early, place)
+				end
+			end
+		end
+	end
+
+	local sections: { any } = {}
+	local healthy = early + sick == 0
+	if healthy then
+		table.insert(sections, {
+			"Hasil sampel",
+			if growing > 0 then "Tidak ada hama, bakteri, atau jamur pada tanamanmu. Tetap periksa daun secara rutin." else "Belum ada tanaman di ladangmu. Kembalilah setelah kamu menanam.",
+		})
+	end
+	for _, diseaseId in ipairs({ "UlatBuah", "LayuBakteri", "JamurDaun" }) do
+		local d: any = DiseaseConfig.Diseases[diseaseId]
+		local entry = found[diseaseId]
+		if entry then
+			local lines: { string } = {}
+			if #entry.Sick > 0 then
+				table.insert(lines, "Sudah sakit: " .. table.concat(entry.Sick, ", ") .. ".")
+			end
+			if #entry.Early > 0 then
+				table.insert(lines, "Gejala awal: " .. table.concat(entry.Early, ", ") .. ".")
+			end
+			local stock = profile.Items[d.CureItemId] or 0
+			table.insert(lines, "Obat: " .. d.CureItemName .. " (stok " .. tostring(stock) .. ")." .. (if stock == 0 then " Beli di Toko Obat Tanaman." else ""))
+			table.insert(lines, d.EducationNote)
+			table.insert(sections, { d.DisplayName, table.concat(lines, "\n") })
+		elseif healthy then
+			table.insert(sections, { "Kenali: " .. d.DisplayName, d.Symptom .. " Obat: " .. d.CureItemName .. "." })
+		end
+	end
+	return {
+		Title = "Laboratorium Tua",
+		Subtitle = "Hasil pemeriksaan mikroskop",
+		Readings = {
+			{ "Tanaman", tostring(growing) },
+			{ "Gejala awal", tostring(early) },
+			{ "Sakit", tostring(sick) },
+		},
+		Sections = sections,
+	}
+end
+
 function FarmService.PlotAction(player: Player, plotId: string, action: string)
 	local plot = plotsById[plotId]
 	if not plot then

@@ -1,7 +1,6 @@
 --!strict
 -- ServerScriptService/Services/VillageDetailBuilder.luau
 -- Detail pedesaan asli Indonesia × Studio Ghibli:
---   * Kincir Air kayu 8-jari-jari berputar LANGSUNG DI DALAM AIR Sungai Barat (X = -137.5, bukan di tanah!)
 --   * Rerumputan hias, pakis, semak, & bunga liar alami di seluruh desa
 --   * Pos Ronda dengan kentongan bambu, Sumur timba batu kali, Orang-orangan sawah, Saung sawah
 --   * Peti sayur/buah realistis, tumpukan jerami, gerobak kebun, batu pijakan & batu sungai organik
@@ -12,8 +11,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local CustomAssetService = require(script.Parent:WaitForChild("CustomAssetService"))
 
+local VillageLayout = require(ReplicatedStorage:WaitForChild("Configs"):WaitForChild("VillageLayout"))
+local TerrainBuilder = require(script.Parent:WaitForChild("TerrainBuilder"))
+
 local VillageDetailBuilder = {}
 local compostPromptRef: ProximityPrompt? = nil
+local wellPromptsRef: { ProximityPrompt } = {}
 local fishingPromptsRef: { { Prompt: ProximityPrompt, SpotName: string, StandPos: Vector3, WaterPos: Vector3 } } = {}
 local animalPromptsRef: { { Prompt: ProximityPrompt, Id: string, Name: string, Kind: string, Model: Model, Fact: string } } = {}
 local liveAnimalsById: { [string]: any } = {}
@@ -22,6 +25,10 @@ local weatherBoardLabels: { Current: TextLabel?, Next: TextLabel?, Tip: TextLabe
 
 function VillageDetailBuilder.GetCompostPrompt(): ProximityPrompt?
 	return compostPromptRef
+end
+
+function VillageDetailBuilder.GetWellPrompts(): { ProximityPrompt }
+	return wellPromptsRef
 end
 
 function VillageDetailBuilder.GetFishingPrompts(): { { Prompt: ProximityPrompt, SpotName: string, StandPos: Vector3, WaterPos: Vector3 } }
@@ -100,221 +107,6 @@ end
 -- 1. Kincir Air Kayu Berputar DI DALAM AIR Sungai Barat (Sungai: X = -158..-130, Air Y = -1.8)
 -- Rumah penggilingan berdiri di tepian timur sungai (X = -124.5) dengan pondasi batu menancap ke dasar sungai,
 -- sementara poros & roda kincir menjorok keluar ke X = -137.5 sehingga bilahnya tercelup dan memutar air!
-local function buildWaterwheel(parent: Instance, millCenter: Vector3)
-	local model = Instance.new("Model")
-	model.Name = "KincirAirSungai"
-	model.Parent = parent
-
-	-- Pondasi batu kali tebal menancap dalam sampai dasar sungai (Y = -17.5..+2.6) -> 0% melayang di sungai dalam!
-	makePart({
-		Name = "MillStoneFoundation",
-		Size = Vector3.new(11.5, 20.2, 13.0),
-		Position = millCenter + Vector3.new(0, -7.5, 0),
-		Color = Color3.fromRGB(128, 126, 120),
-		Material = Enum.Material.Cobblestone,
-		Parent = model,
-	})
-	-- Badan rumah penggilingan kayu tradisional
-	makePart({
-		Name = "MillBody",
-		Size = Vector3.new(10.0, 7.2, 11.4),
-		Position = millCenter + Vector3.new(0.4, 6.2, 0),
-		Color = Color3.fromRGB(224, 206, 174),
-		Material = Enum.Material.WoodPlanks,
-		Parent = model,
-	})
-	-- Balok kayu penyangga sudut dinding
-	for _, dx in ipairs({ -4.6, 5.2 }) do
-		for _, dz in ipairs({ -5.5, 5.5 }) do
-			makePart({
-				Name = "MillTimber",
-				Size = Vector3.new(0.65, 7.4, 0.65),
-				Position = millCenter + Vector3.new(dx, 6.2, dz),
-				Color = Color3.fromRGB(108, 74, 46),
-				Material = Enum.Material.Wood,
-				Parent = model,
-			})
-		end
-	end
-	-- Jendela hangat di rumah penggilingan
-	makePart({
-		Name = "MillWindow",
-		Size = Vector3.new(0.4, 2.4, 2.4),
-		Position = millCenter + Vector3.new(5.5, 6.4, 0),
-		Color = Color3.fromRGB(255, 228, 158),
-		Material = Enum.Material.Neon,
-		Parent = model,
-	})
-	-- Atap pelana miring
-	makePart({
-		Name = "MillRoofL",
-		Size = Vector3.new(7.6, 0.75, 13.8),
-		CFrame = CFrame.new(millCenter + Vector3.new(-2.4, 11.2, 0)) * CFrame.Angles(0, 0, math.rad(28)),
-		Color = Color3.fromRGB(142, 84, 58),
-		Material = Enum.Material.WoodPlanks,
-		Parent = model,
-	})
-	makePart({
-		Name = "MillRoofR",
-		Size = Vector3.new(7.6, 0.75, 13.8),
-		CFrame = CFrame.new(millCenter + Vector3.new(3.2, 11.2, 0)) * CFrame.Angles(0, 0, math.rad(-28)),
-		Color = Color3.fromRGB(142, 84, 58),
-		Material = Enum.Material.WoodPlanks,
-		Parent = model,
-	})
-
-	-- Penyangga poros kayu yang menjorok dari dinding ke atas aliran sungai (X = -139.8)
-	local wheelCenterX = -137.5
-	local wheelCenterY = 1.65
-	local wheelCenterZ = millCenter.Z
-
-	-- Tiang pancang batu + pondasi dasar tertanam dalam sampai dasar sungai (Y = -19.2 -> 0% melayang di bawah air!)
-	makePart({
-		Name = "OuterAxlePierStone",
-		Size = Vector3.new(2.4, 21.0, 2.8),
-		Position = Vector3.new(wheelCenterX - 2.4, -8.7, wheelCenterZ),
-		Color = Color3.fromRGB(118, 120, 116),
-		Material = Enum.Material.Cobblestone,
-		Parent = model,
-	})
-	makePart({
-		Name = "OuterAxlePierFooting",
-		Size = Vector3.new(3.6, 3.2, 4.0),
-		Position = Vector3.new(wheelCenterX - 2.4, -15.6, wheelCenterZ),
-		Color = Color3.fromRGB(102, 104, 100),
-		Material = Enum.Material.Slate,
-		Parent = model,
-	})
-	makePart({
-		Name = "OuterAxleBracket",
-		Size = Vector3.new(1.2, 1.4, 2.0),
-		Position = Vector3.new(wheelCenterX - 2.4, wheelCenterY, wheelCenterZ),
-		Color = Color3.fromRGB(96, 66, 42),
-		Material = Enum.Material.Wood,
-		Parent = model,
-	})
-
-	-- Poros panjang dari rumah penggilingan (X = -129.5) menembus sampai penyangga luar (X = -140.0)
-	local axleLength = math.abs((millCenter.X - 4.2) - (wheelCenterX - 2.5))
-	local axleMidX = ((millCenter.X - 4.2) + (wheelCenterX - 2.5)) / 2
-	makePart({
-		Name = "WaterwheelAxleShaft",
-		Size = Vector3.new(axleLength, 1.15, 1.15),
-		Position = Vector3.new(axleMidX, wheelCenterY, wheelCenterZ),
-		Color = Color3.fromRGB(98, 66, 40),
-		Material = Enum.Material.Wood,
-		Shape = Enum.PartType.Cylinder,
-		Parent = model,
-	})
-
-	-- Hub Kincir Air tepat di atas aliran sungai (X = -137.5, Y = 1.65) -> radius 4.45 -> ujung bawah di Y = -2.80 (DI DALAM AIR Y = -1.8!)
-	local hub = makePart({
-		Name = "WaterwheelHub",
-		Size = Vector3.new(3.4, 1.85, 1.85),
-		Position = Vector3.new(wheelCenterX, wheelCenterY, wheelCenterZ),
-		Color = Color3.fromRGB(108, 72, 44),
-		Material = Enum.Material.Wood,
-		Shape = Enum.PartType.Cylinder,
-		Parent = model,
-	})
-
-	local wheelRadius = 4.45
-	local wheelParts: { { Part: BasePart, Offset: CFrame } } = {}
-	local spokeCount = 8
-
-	for i = 0, spokeCount - 1 do
-		local angle = math.rad(i * (360 / spokeCount))
-		local nextAngle = math.rad((i + 1) * (360 / spokeCount))
-		local midAngle = (angle + nextAngle) / 2
-
-		-- 2 jari-jari kiri-kanan roda kayu
-		for _, sx in ipairs({ -1.15, 1.15 }) do
-			local spoke = makePart({
-				Name = "Spoke_" .. tostring(i + 1),
-				Size = Vector3.new(0.32, 0.42, wheelRadius),
-				Color = Color3.fromRGB(118, 80, 48),
-				Material = Enum.Material.Wood,
-				CanCollide = false,
-				Parent = model,
-			})
-			local spokeOff = CFrame.Angles(angle, 0, 0) * CFrame.new(sx, 0, wheelRadius * 0.5)
-			spoke.CFrame = hub.CFrame * spokeOff
-			table.insert(wheelParts, { Part = spoke, Offset = spokeOff })
-
-			-- Ring velg kayu luar (oktagonal halus)
-			local chordLen = 2 * (wheelRadius * 0.86) * math.sin(math.pi / spokeCount) + 0.35
-			local rim = makePart({
-				Name = "Rim_" .. tostring(i + 1),
-				Size = Vector3.new(0.34, chordLen, 0.55),
-				Color = Color3.fromRGB(132, 92, 56),
-				Material = Enum.Material.WoodPlanks,
-				CanCollide = false,
-				Parent = model,
-			})
-			local rimOff = CFrame.Angles(midAngle, 0, 0) * CFrame.new(sx, 0, wheelRadius * 0.86)
-			rim.CFrame = hub.CFrame * rimOff
-			table.insert(wheelParts, { Part = rim, Offset = rimOff })
-		end
-
-		-- Bilah dayung air lebar yang mencelup dan mengangkat air sungai!
-		local blade = makePart({
-			Name = "Paddle_" .. tostring(i + 1),
-			Size = Vector3.new(2.75, 1.25, 0.28),
-			Color = Color3.fromRGB(152, 108, 66),
-			Material = Enum.Material.WoodPlanks,
-			CanCollide = false,
-			Parent = model,
-		})
-		local bladeOff = CFrame.Angles(angle, 0, 0) * CFrame.new(0, 0, wheelRadius) * CFrame.Angles(math.rad(15), 0, 0)
-		blade.CFrame = hub.CFrame * bladeOff
-		table.insert(wheelParts, { Part = blade, Offset = bladeOff })
-	end
-
-	-- Buih putih & cipratan air tepat di permukaan Sungai Barat (Y = -1.75) di bawah kincir!
-	local foamPart = makePart({
-		Name = "WaterwheelFoam",
-		Size = Vector3.new(3.8, 0.16, 5.2),
-		Position = Vector3.new(wheelCenterX, -1.72, wheelCenterZ),
-		Color = Color3.fromRGB(232, 248, 255),
-		Material = Enum.Material.SmoothPlastic,
-		Transparency = 0.42,
-		CanCollide = false,
-		Parent = model,
-	})
-	local splash = Instance.new("ParticleEmitter")
-	splash.Color = ColorSequence.new(Color3.fromRGB(228, 248, 255))
-	splash.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.45),
-		NumberSequenceKeypoint.new(1, 0.12),
-	})
-	splash.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.2),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	splash.Lifetime = NumberRange.new(0.55, 0.95)
-	splash.Rate = 18
-	splash.Speed = NumberRange.new(3.5, 7.5)
-	splash.SpreadAngle = Vector2.new(50, 50)
-	splash.Acceleration = Vector3.new(0, -16, 0)
-	splash.Parent = foamPart
-
-	-- Putaran halus real-time mengikuti arus sungai!
-	local wheelAccum = 0
-	RunService.Heartbeat:Connect(function(dt)
-		wheelAccum += dt
-		if wheelAccum < 0.05 then
-			return
-		end
-		local stepDt = wheelAccum
-		wheelAccum = 0
-		if hub.Parent then
-			hub.CFrame = hub.CFrame * CFrame.Angles(stepDt * 0.95, 0, 0)
-			for _, item in ipairs(wheelParts) do
-				item.Part.CFrame = hub.CFrame * item.Offset
-			end
-		end
-	end)
-end
 
 -- 2. Sumur Timba Batu Kali 3D Realistis (Tembok Batu 12-Segmen Berongga, Lantai Paving Bebas Rumput, Kerekan Tali & Ember Kayu!)
 local function buildVillageWell(parent: Instance, pos: Vector3)
@@ -336,6 +128,17 @@ local function buildVillageWell(parent: Instance, pos: Vector3)
 	local timberWarm = Color3.fromRGB(128, 88, 54)
 	local roofShingle = Color3.fromRGB(142, 78, 52)
 	local ironDark = Color3.fromRGB(48, 50, 54)
+
+	local drinkSpot = makePart({ Name = "TitikMinum", Size = Vector3.new(1, 1, 1), Position = pos + Vector3.new(0, 3, 0), Color = Color3.new(1, 1, 1), Transparency = 1, CanCollide = false, Parent = parent })
+	drinkSpot.CanQuery = false
+	local drink = Instance.new("ProximityPrompt")
+	drink.ActionText = "Minum Air Sumur"
+	drink.ObjectText = "Sumur Desa"
+	drink.HoldDuration = 0.4
+	drink.MaxActivationDistance = 9
+	drink.RequiresLineOfSight = false
+	drink.Parent = drinkSpot
+	table.insert(wellPromptsRef, drink)
 
 	-- 1. Lantai Paving Batu Melingkar (menutup rumput & jadi pijakan alami!)
 	makePart({
@@ -682,12 +485,17 @@ local function buildMarketAndFarmProps(parent: Instance)
 	props.Name = "PropsPedesaanAsli"
 	props.Parent = parent
 
+	-- Peti sayur di samping Pasar Desa, tidak di depan pintu maupun di gang
+	local market = VillageLayout.Frame(VillageLayout.Shops.PasarDesa)
+	local function beside(x: number, z: number): Vector3
+		return (market * CFrame.new(x, 0, z)).Position
+	end
 	local crates = {
-		{ Vector3.new(20, 0.25, -32), Color3.fromRGB(224, 68, 56) },
-		{ Vector3.new(23, 0.25, -32), Color3.fromRGB(246, 206, 74) },
-		{ Vector3.new(26, 0.25, -32), Color3.fromRGB(94, 172, 84) },
-		{ Vector3.new(-26, 0.25, -26), Color3.fromRGB(234, 96, 46) },
-		{ Vector3.new(-29, 0.25, -26), Color3.fromRGB(232, 72, 102) },
+		{ beside(10.6, -5), Color3.fromRGB(176, 66, 52) },
+		{ beside(10.8, -2.2), Color3.fromRGB(196, 158, 66) },
+		{ beside(10.6, 0.6), Color3.fromRGB(94, 142, 78) },
+		{ beside(-10.6, -4.6), Color3.fromRGB(182, 86, 48) },
+		{ beside(-10.8, -1.8), Color3.fromRGB(160, 62, 74) },
 	}
 	for i, c in ipairs(crates) do
 		makePart({
@@ -712,17 +520,17 @@ local function buildMarketAndFarmProps(parent: Instance)
 	end
 
 	local hayPositions = {
-		Vector3.new(-90, 1.05, 68),
-		Vector3.new(-87, 1.05, 71),
-		Vector3.new(-88.5, 3.05, 69.5),
-		Vector3.new(-90, 1.05, 82),
+		Vector3.new(-99, 1.05, 60.5),
+		Vector3.new(-102.6, 1.05, 60),
+		Vector3.new(-100.8, 3.05, 60.3),
+		Vector3.new(-106.4, 1.05, 60.8),
 	}
 	for idx, hp in ipairs(hayPositions) do
 		makePart({
 			Name = "HayBale_" .. tostring(idx),
 			Size = Vector3.new(3.4, 2.1, 2.4),
 			CFrame = CFrame.new(hp) * CFrame.Angles(0, math.rad(idx * 22), 0),
-			Color = Color3.fromRGB(224, 194, 102),
+			Color = Color3.fromRGB(184, 156, 88),
 			Material = Enum.Material.Grass,
 			Parent = props,
 		})
@@ -730,10 +538,10 @@ local function buildMarketAndFarmProps(parent: Instance)
 
 	-- Tong Kayu 3D & Peti Sayur Realistis (otomatis memakai MeshPart 3D dari Synty Props Pack 6933790012!)
 	local barrelCoords = {
-		Vector3.new(18, 0.38, -32),
-		Vector3.new(-24, 0.38, -28),
-		Vector3.new(-88, 0.38, 60),
-		Vector3.new(54, 0.38, -6),
+		beside(10.7, 4) + Vector3.new(0, 0.1, 0),
+		(VillageLayout.Frame(VillageLayout.Shops.TokoBibit) * CFrame.new(10.8, 0.1, -3)).Position,
+		Vector3.new(-95.5, 0.1, 61),
+		(VillageLayout.Frame(VillageLayout.Shops.TokoPeralatan) * CFrame.new(-10.8, 0.1, -2)).Position,
 	}
 	for idx, bp in ipairs(barrelCoords) do
 		local bModel = Instance.new("Model")
@@ -842,73 +650,66 @@ local function buildMarketAndFarmProps(parent: Instance)
 	end
 end
 
--- 6. Batu Pijakan Alam (Stepping Stones) ke Rumah Pemain, Balai Desa & Permukiman Warga
-local function buildSteppingStones(parent: Instance)
-	local stones = Instance.new("Folder")
-	stones.Name = "BatuPijakanDesa"
-	stones.Parent = parent
+-- Titik penanda model yang dipakai berulang (batu kali, gelagah, tiang papan arah); cadangannya satu untuk semua
+local function placeShared(parent: Instance, kind: string, cf: CFrame, scale: number, spareSize: Vector3, spareColor: Color3): Part
+	local spareFolder = ReplicatedStorage:FindFirstChild("ModelCadangan")
+	if spareFolder and not spareFolder:FindFirstChild(kind) then
+		local spare = Instance.new("Model")
+		spare.Name = kind
+		makePart({ Name = "Cadangan", Size = spareSize, CFrame = CFrame.new(0, spareSize.Y / 2 - 0.3, 0), Color = spareColor, Material = Enum.Material.Slate, CanCollide = false, Parent = spare })
+		spare.WorldPivot = CFrame.identity
+		spare.Parent = spareFolder
+	end
+	local anchor = makePart({ Name = "Titik" .. kind, Size = Vector3.new(0.2, 0.2, 0.2), CFrame = cf, Color = Color3.new(1, 1, 1), Transparency = 1, CanCollide = false, Parent = parent })
+	anchor.CanQuery = false
+	anchor.CanTouch = false
+	anchor:SetAttribute("Model", kind)
+	anchor:SetAttribute("Cadangan", kind)
+	anchor:SetAttribute("Skala", scale)
+	CollectionService:AddTag(anchor, "ModelDetail")
+	return anchor
+end
 
-	local function layStonePath(startPos: Vector3, endPos: Vector3, count: number)
-		for i = 0, count do
-			local t = i / math.max(1, count)
-			local p = startPos:Lerp(endPos, t)
-			local jitterX = ((i % 2) * 2 - 1) * 0.55
-			makePart({
-				Name = "SteppingStone",
-				Size = Vector3.new(0.32, 2.4 + (i % 3) * 0.4, 2.0),
-				CFrame = CFrame.new(p + Vector3.new(jitterX, 0.14, 0)) * CFrame.Angles(0, math.rad(i * 18), math.rad(90)),
-				Color = Color3.fromRGB(168, 166, 158),
-				Material = Enum.Material.Cobblestone,
-				Shape = Enum.PartType.Cylinder,
-				CanCollide = false,
-				Parent = stones,
-			})
+-- 7. Batu kali dan gelagah di sepanjang tepi kedua sungai; letaknya mengikuti kelokan aliran
+local function buildRiverBanks(parent: Instance)
+	local banks = Instance.new("Folder")
+	banks.Name = "TepiSungai"
+	banks.Parent = parent
+	local rng = Random.new(20261227)
+	local mill = VillageLayout.Mill
+
+	local function place(x: number, z: number, out: Vector3)
+		if TerrainBuilder.RoadDistance(x, z) < 3.5 or (x - mill.X) ^ 2 + (z - mill.Z - 4) ^ 2 < 21 ^ 2 or math.abs(z + 44) < 8 and x > -150 then
+			return
+		end
+		local turn = CFrame.Angles(0, rng:NextNumber(0, 6.28), 0)
+		if rng:NextNumber() < 0.42 then
+			-- Gelagah berakar di air dangkal
+			local at = Vector3.new(x, -1.9, z) - out * rng:NextNumber(0.4, 1.6)
+			placeShared(banks, "RumputAir", CFrame.new(at) * turn, rng:NextNumber(0.75, 1.25), Vector3.new(2, 4, 2), Color3.fromRGB(96, 124, 70))
+		else
+			local at = Vector3.new(x, rng:NextNumber(-1.7, -0.9), z) + out * rng:NextNumber(-0.6, 1.2)
+			placeShared(banks, "BatuKali", CFrame.new(at) * turn, rng:NextNumber(0.55, 1.25), Vector3.new(5, 2, 4), Color3.fromRGB(122, 122, 114))
 		end
 	end
 
-	layStonePath(Vector3.new(24, 0.05, -8), Vector3.new(54, 0.05, -8), 8)
-	layStonePath(Vector3.new(-24, 0.05, -24), Vector3.new(-62, 0.05, -32), 9)
-	layStonePath(Vector3.new(-10, 0.05, -84), Vector3.new(-42, 0.05, -90), 8)
-	layStonePath(Vector3.new(10, 0.05, -84), Vector3.new(44, 0.05, -90), 8)
-end
-
--- 7. Batu-Batu Sungai Organik di Tepian Sungai Barat & Sungai Selatan
-local function buildRiverBoulders(parent: Instance)
-	local rocks = Instance.new("Folder")
-	rocks.Name = "BatuSungaiOrganik"
-	rocks.Parent = parent
-
-	local rockCoords = {
-		{ Vector3.new(-126, -0.4, 26), Vector3.new(4.2, 2.4, 3.6) },
-		{ Vector3.new(-126, -0.4, 0), Vector3.new(3.8, 2.2, 3.2) },
-		{ Vector3.new(-161, -0.3, 18), Vector3.new(4.8, 2.8, 4.0) },
-		{ Vector3.new(-161, -0.3, -34), Vector3.new(4.6, 2.8, 3.8) },
-		{ Vector3.new(-127, -0.3, -72), Vector3.new(4.2, 2.4, 3.4) },
-		{ Vector3.new(-128, -0.3, 86), Vector3.new(5.0, 2.9, 4.2) },
-		{ Vector3.new(-42, -0.3, 369), Vector3.new(4.8, 2.6, 3.8) },
-		{ Vector3.new(46, -0.3, 370), Vector3.new(5.2, 2.8, 4.2) },
-		{ Vector3.new(98, -0.3, 411), Vector3.new(6.0, 3.4, 4.8) },
-		{ Vector3.new(-118, -0.3, 412), Vector3.new(5.4, 3.0, 4.4) },
-	}
-	for i, r in ipairs(rockCoords) do
-		local rockModel = Instance.new("Model")
-		rockModel.Name = "RiverBoulder3D_" .. tostring(i)
-		rockModel:SetAttribute("AssetSlot", "BatuAlam")
-		rockModel:SetAttribute("SlotCFrame", CFrame.new(r[1]))
-		rockModel:SetAttribute("SlotSize", r[2])
-		rockModel.Parent = rocks
-
-		local mainRock = makePart({
-			Name = "RiverRock_" .. tostring(i),
-			Size = r[2],
-			CFrame = CFrame.new(r[1] + Vector3.new(0, r[2].Y * 0.28, 0)) * CFrame.Angles(math.rad(i * 11), math.rad(i * 33), 0),
-			Color = if i % 2 == 0 then Color3.fromRGB(126, 130, 124) else Color3.fromRGB(112, 122, 108),
-			Material = Enum.Material.Rock,
-			Parent = rockModel,
-		})
-		local sm = Instance.new("SpecialMesh")
-		sm.MeshType = Enum.MeshType.Sphere
-		sm.Parent = mainRock
+	for z = -210, 350, 9 do
+		for _, side in ipairs({ -1, 1 }) do
+			if rng:NextNumber() < 0.72 then
+				local at = z + rng:NextNumber(-3.5, 3.5)
+				place(VillageLayout.WestRiverX(at) + side * (VillageLayout.WestRiverHalf(at) + 1.4), at, Vector3.new(side, 0, 0))
+			end
+		end
+	end
+	for x = -250, 210, 11 do
+		for _, side in ipairs({ -1, 1 }) do
+			if rng:NextNumber() < 0.68 then
+				local at = x + rng:NextNumber(-4, 4)
+				if math.abs(at - 46) > 8 then
+					place(at, VillageLayout.SouthRiverZ(at) + side * (VillageLayout.SouthRiverHalf(at) + 1.4), Vector3.new(0, 0, side))
+				end
+			end
+		end
 	end
 end
 
@@ -918,98 +719,34 @@ local function buildVillageFloraTufts(parent: Instance)
 	flora.Name = "RerumputanDanPakisDesa"
 	flora.Parent = parent
 
-	local tuftCoords = {
-		-- Sekitar Alun-alun & Gubuk Petani Tua
-		Vector3.new(30, 0, -20),
-		Vector3.new(34, 0, 4),
-		Vector3.new(56, 0, 12),
-		Vector3.new(82, 0, -22),
-		Vector3.new(86, 0, 8),
-		Vector3.new(-32, 0, 6),
-		Vector3.new(-54, 0, -20),
-		Vector3.new(-52, 0, 8),
-		Vector3.new(-92, 0, -18),
-		Vector3.new(-98, 0, 6),
-		-- Sekitar jalan permukiman utara
-		Vector3.new(-22, 0, -64),
-		Vector3.new(24, 0, -62),
-		Vector3.new(-64, 0, -76),
-		Vector3.new(66, 0, -74),
-		Vector3.new(-24, 0, -118),
-		Vector3.new(26, 0, -120),
-		Vector3.new(-82, 0, -118),
-		Vector3.new(84, 0, -112),
-		-- Tepian kebun & sungai barat
-		Vector3.new(-118, 0, -4),
-		Vector3.new(-118, 0, 34),
-		Vector3.new(-118, 0, 72),
-		Vector3.new(96, 0, 26),
-		Vector3.new(96, 0, 64),
-		Vector3.new(96, 0, 104),
-		Vector3.new(-22, 0, 108),
-		Vector3.new(22, 0, 114),
-		-- Sekitar gerbang desa
-		Vector3.new(-28, 0, 126),
-		Vector3.new(28, 0, 126),
-		Vector3.new(-48, 0, 140),
-		Vector3.new(48, 0, 140),
-	}
+	-- Perdu liar di tepi ladang & gerbang. Pekarangan rumah punya tanamannya sendiri (GhibliMapBuilder);
+	-- alun-alun dan gang dibiarkan bersih.
+	local tuftCoords: { Vector3 } = {}
+	for _, spot in ipairs({
+		{ -118, 72 }, { 96, 20 }, { 98, 74 }, { 96, 110 }, { -24, 110 }, { 26, 113 }, { -28, 126 }, { 36, 134 },
+		{ -48, 140 }, { 48, 142 }, { -108, 54 }, { -98, 22 }, { 90, -8 }, { -70, 164 }, { 60, 122 },
+	}) do
+		table.insert(tuftCoords, TerrainBuilder.ClearSpot(spot[1], spot[2], 2.5))
+	end
 
-	local bladeColors = {
-		Color3.fromRGB(92, 154, 72),
-		Color3.fromRGB(110, 174, 84),
-		Color3.fromRGB(78, 138, 66),
-	}
-	local flowerColors = {
-		Color3.fromRGB(252, 232, 118),
-		Color3.fromRGB(255, 248, 238),
-		Color3.fromRGB(246, 168, 184),
-		Color3.fromRGB(178, 206, 252),
-	}
-
+	-- Perdu, paku, dan bunga liar; bentuknya dipasang ModelController di layar pemain
+	local kinds = { "SemakPakis", "BungaAster", "SemakDaun", "BungaKenikir", "SemakPakis", "BungaTapakDara" }
 	for idx, pos in ipairs(tuftCoords) do
-		local shrubModel = Instance.new("Model")
-		shrubModel.Name = "VillageBush3D_" .. tostring(idx)
-		if idx % 2 == 1 then
-			shrubModel:SetAttribute("AssetSlot", "SemakHutan")
-			shrubModel:SetAttribute("SlotCFrame", CFrame.new(pos))
-			shrubModel:SetAttribute("SlotSize", Vector3.new(2.8, 2.2, 2.8))
-		end
-		shrubModel.Parent = flora
-
-		-- 5 helai rumput/pakis miring berbentuk kipas alami (bukan bola/kotak!)
-		for b = 1, 5 do
-			local yaw = math.rad((b / 5) * 360 + idx * 17)
-			local tilt = math.rad(24 + (b % 3) * 10)
-			local h = 1.35 + ((idx + b) % 3) * 0.45
-			makePart({
-				Name = "GrassBlade",
-				Size = Vector3.new(0.28, h, 0.10),
-				CFrame = CFrame.new(pos + Vector3.new(0, h * 0.42, 0))
-					* CFrame.Angles(0, yaw, 0)
-					* CFrame.Angles(tilt, 0, 0),
-				Color = bladeColors[((idx + b) % #bladeColors) + 1],
-				Material = Enum.Material.Grass,
-				CanCollide = false,
-				Parent = shrubModel,
-			})
-		end
-		-- Tambah kuntum bunga liar kecil di setengah rumpun
-		if idx % 2 == 0 then
-			local fCol = flowerColors[(idx % #flowerColors) + 1]
-			for f = 1, 2 do
-				local ang = math.rad(idx * 41 + f * 150)
-				makePart({
-					Name = "FlowerHead",
-					Size = Vector3.new(0.42, 0.22, 0.42),
-					Position = pos + Vector3.new(math.cos(ang) * 0.75, 1.15, math.sin(ang) * 0.75),
-					Color = fCol,
-					Material = Enum.Material.SmoothPlastic,
-					CanCollide = false,
-					Parent = flora,
-				})
-			end
-		end
+		local kind = kinds[(idx - 1) % #kinds + 1]
+		local anchor = makePart({
+			Name = "Titik" .. kind,
+			Size = Vector3.new(0.2, 0.2, 0.2),
+			CFrame = CFrame.new(pos.X, TerrainBuilder.GetGroundY(pos.X, pos.Z), pos.Z) * CFrame.Angles(0, math.rad(idx * 137 % 360), 0),
+			Transparency = 1,
+			CanCollide = false,
+			Parent = flora,
+		})
+		anchor.CanQuery = false
+		anchor.CanTouch = false
+		anchor:SetAttribute("Model", kind)
+		anchor:SetAttribute("Cadangan", kind)
+		anchor:SetAttribute("Skala", if string.sub(kind, 1, 5) == "Semak" then 0.55 + (idx % 3) * 0.08 else 1 + (idx % 3) * 0.1)
+		CollectionService:AddTag(anchor, "ModelDetail")
 	end
 end
 
@@ -1194,7 +931,7 @@ local function buildLiveVillageLivestock(parent: Instance)
 	local compostBox = makePart({
 		Name = "KotakKomposOrganik",
 		Size = Vector3.new(3.8, 2.2, 3.0),
-		Position = Vector3.new(-80.8, 1.15, 95.5),
+		Position = Vector3.new(-73.6, 1.15, 104.6),
 		Color = Color3.fromRGB(118, 84, 52),
 		Material = Enum.Material.WoodPlanks,
 		Parent = penFolder,
@@ -1498,8 +1235,8 @@ end
 local function buildFishingPiers(parent: Instance)
 	table.clear(fishingPromptsRef)
 	local pierSpecs = {
-		{ Name = "Dermaga Sungai Barat", Pos = Vector3.new(-129, 0, -44), Look = Vector3.new(-144, 0, -44) },
-		{ Name = "Dermaga Sungai Selatan", Pos = Vector3.new(46, 0, 369), Look = Vector3.new(46, 0, 390) },
+		{ Name = "Dermaga Sungai Barat", Pos = Vector3.new(VillageLayout.WestRiverX(-44) + VillageLayout.WestRiverHalf(-44) - 0.4, 0, -44), Look = Vector3.new(VillageLayout.WestRiverX(-44), 0, -44) },
+		{ Name = "Dermaga Sungai Selatan", Pos = Vector3.new(46, 0, VillageLayout.SouthRiverZ(46) - VillageLayout.SouthRiverHalf(46) + 0.4), Look = Vector3.new(46, 0, VillageLayout.SouthRiverZ(46)) },
 	}
 	for idx, spec in ipairs(pierSpecs) do
 		local m = Instance.new("Model")
@@ -1532,10 +1269,11 @@ local function buildFishingPiers(parent: Instance)
 		-- Lentera dermaga di tiang belakang-kiri (agar tidak menyilaukan kamera saat memancing!) & joran bambu bersandar
 		makePart({
 			Name = "PierLantern",
-			Size = Vector3.new(0.65, 0.78, 0.65),
-			CFrame = cf * CFrame.new(-3.0, 2.9, -1.2),
-			Color = Color3.fromRGB(255, 224, 146),
-			Material = Enum.Material.Neon,
+			Size = Vector3.new(0.5, 0.5, 0.5),
+			CFrame = cf * CFrame.new(-3.0, 2.95, -1.2),
+			Color = Color3.fromRGB(206, 172, 112),
+			Material = Enum.Material.SmoothPlastic,
+			Shape = Enum.PartType.Ball,
 			CanCollide = false,
 			Parent = m,
 		})
@@ -1679,108 +1417,50 @@ function VillageDetailBuilder.TriggerAnimalPetReaction(animalId: string, _player
 end
 
 -- 10. TANDA PETUNJUK PAPAN KAYU REALISTIS DI 5 PERSIMPANGAN JALAN DESA & HUTAN!
-local function buildCrossroadsSignpost(
-	parent: Instance,
-	name: string,
-	pos: Vector3,
-	blades: { { Text: string, YawDeg: number } }
-)
+-- Tiang papan arah (mesh TiangPetunjuk + BilahArah). Tiap bilah diputar tepat ke arah tujuannya, dan tiangnya
+-- digeser ke bahu jalan supaya tidak menghalangi pemain maupun sepeda.
+local function buildCrossroadsSignpost(parent: Instance, name: string, near: Vector3, blades: { { Text: string, To: Vector3 } })
+	local spot = TerrainBuilder.ClearSpot(near.X, near.Z, 1.6)
+	local pos = Vector3.new(spot.X, TerrainBuilder.GetGroundY(spot.X, spot.Z), spot.Z)
 	local m = Instance.new("Model")
 	m.Name = name
 	m.Parent = parent
+	placeShared(m, "TiangPetunjuk", CFrame.new(pos) * CFrame.Angles(0, (pos.X * 0.37) % 0.6 - 0.3, 0), 1, Vector3.new(0.6, 9.6, 0.6), Color3.fromRGB(104, 76, 48))
+	makePart({ Name = "TabrakanTiang", Size = Vector3.new(1.1, 9, 1.1), Position = pos + Vector3.new(0, 4.4, 0), Color = Color3.new(1, 1, 1), Transparency = 1, Parent = m })
 
-	-- Pondasi batu kali rapi tertanam ke tanah (0% melayang!)
-	makePart({
-		Name = "StoneBase",
-		Size = Vector3.new(2.3, 1.15, 2.3),
-		Position = pos + Vector3.new(0, 0.35, 0),
-		Color = Color3.fromRGB(134, 136, 132),
-		Material = Enum.Material.Cobblestone,
-		Parent = m,
-	})
-	-- Tiang kayu jati hangat kokoh
-	makePart({
-		Name = "TimberPost",
-		Size = Vector3.new(0.54, 9.2, 0.54),
-		Position = pos + Vector3.new(0, 4.6, 0),
-		Color = Color3.fromRGB(108, 72, 44),
-		Material = Enum.Material.Wood,
-		Parent = m,
-	})
-	-- Tudung besi tempa & lentera petunjuk mini di puncak tiang
-	makePart({
-		Name = "LanternCap",
-		Size = Vector3.new(1.15, 0.24, 1.15),
-		Position = pos + Vector3.new(0, 9.65, 0),
-		Color = Color3.fromRGB(54, 58, 62),
-		Material = Enum.Material.Metal,
-		CanCollide = false,
-		Parent = m,
-	})
-	local glow = makePart({
-		Name = "SignLanternGlow",
-		Size = Vector3.new(0.62, 0.62, 0.62),
-		Position = pos + Vector3.new(0, 9.22, 0),
-		Color = Color3.fromRGB(255, 226, 154),
-		Material = Enum.Material.Neon,
-		CanCollide = false,
-		Parent = m,
-	})
-	local pl = Instance.new("PointLight")
-	pl.Color = Color3.fromRGB(255, 214, 136)
-	pl.Range = 14
-	pl.Brightness = 0.75
-	pl.Shadows = false
-	pl.Parent = glow
-
-	-- Bilah papan kayu penunjuk arah bertingkat (terbaca jelas dari depan & belakang!)
 	for idx, blade in ipairs(blades) do
-		local bladeY = 7.85 - (idx - 1) * 1.18
-		local bladeCF = CFrame.new(pos + Vector3.new(0, bladeY, 0)) * CFrame.Angles(0, math.rad(blade.YawDeg), 0)
-		local plank = makePart({
-			Name = "ArrowBlade_" .. tostring(idx),
-			Size = Vector3.new(5.4, 0.92, 0.26),
+		local bladeAt = pos + Vector3.new(0, 8.0 - (idx - 1) * 1.2, 0)
+		local dx, dz = blade.To.X - pos.X, blade.To.Z - pos.Z
+		local bladeCF = CFrame.new(bladeAt) * CFrame.Angles(0, math.atan2(-dz, dx), 0) * CFrame.new(0.15, 0, -0.42)
+		placeShared(m, "BilahArah", bladeCF, 1, Vector3.new(5.4, 0.92, 0.24), Color3.fromRGB(138, 104, 68))
+		-- Pelat tipis tak terlihat pembawa tulisan di kedua muka bilah
+		local plate = makePart({
+			Name = "TulisanArah_" .. tostring(idx),
+			Size = Vector3.new(4.5, 0.86, 0.27),
 			CFrame = bladeCF * CFrame.new(1.55, 0, 0),
-			Color = Color3.fromRGB(146, 102, 62),
-			Material = Enum.Material.WoodPlanks,
+			Color = Color3.fromRGB(138, 104, 68),
+			Transparency = 1,
 			CanCollide = false,
 			Parent = m,
 		})
-		-- Ujung panah miring (chevron) di sisi ujung bilah
-		makePart({
-			Name = "ArrowTip_" .. tostring(idx),
-			Size = Vector3.new(0.68, 0.68, 0.26),
-			CFrame = bladeCF * CFrame.new(4.24, 0, 0) * CFrame.Angles(0, 0, math.rad(45)),
-			Color = Color3.fromRGB(146, 102, 62),
-			Material = Enum.Material.WoodPlanks,
-			CanCollide = false,
-			Parent = m,
-		})
-
 		for _, face in ipairs({ Enum.NormalId.Front, Enum.NormalId.Back }) do
 			local sg = Instance.new("SurfaceGui")
 			sg.Face = face
-			sg.CanvasSize = Vector2.new(460, 82)
-			sg.LightInfluence = 0.22
-			sg.Parent = plank
-
-			local bg = Instance.new("Frame")
-			bg.Size = UDim2.fromScale(1, 1)
-			bg.BackgroundColor3 = Color3.fromRGB(72, 48, 30)
-			bg.BackgroundTransparency = 0.12
-			bg.BorderSizePixel = 0
-			bg.Parent = sg
-
+			sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+			sg.PixelsPerStud = 60
+			sg.LightInfluence = 0.7
+			sg.Parent = plate
 			local txt = Instance.new("TextLabel")
-			txt.Size = UDim2.new(1, -24, 1, -10)
-			txt.Position = UDim2.fromOffset(12, 5)
+			txt.Size = UDim2.new(1, -20, 1, -14)
+			txt.Position = UDim2.fromOffset(10, 7)
 			txt.BackgroundTransparency = 1
 			txt.Font = Enum.Font.BuilderSansBold
 			txt.TextScaled = true
-			txt.TextColor3 = Color3.fromRGB(252, 242, 214)
-			txt.TextStrokeTransparency = 0.45
+			txt.TextColor3 = Color3.fromRGB(244, 232, 204)
+			txt.TextStrokeColor3 = Color3.fromRGB(46, 32, 20)
+			txt.TextStrokeTransparency = 0.5
 			txt.Text = blade.Text
-			txt.Parent = bg
+			txt.Parent = sg
 		end
 	end
 end
@@ -1789,50 +1469,61 @@ local function buildVillageSignposts(parent: Instance)
 	local signFolder = Instance.new("Folder")
 	signFolder.Name = "PapanPetunjukPersimpangan"
 	signFolder.Parent = parent
-
-	-- Rumus sumbu X jalan hutan selatan (identik TerrainBuilder agar papan selalu di bahu rumput, BUKAN di tengah jalan!)
-	local function southRoadCenterX(z: number): number
-		if z <= 118 or z >= 1005 then
-			return 0
-		end
-		local envStart = math.clamp((z - 118) / 57, 0, 1)
-		local envEnd = math.clamp((1005 - z) / 65, 0, 1)
-		local env = envStart * envEnd
-		return (math.sin((z - 118) * 0.0145) * 66 + math.sin((z - 118) * 0.032 + 0.8) * 24) * env
+	local plaza = Vector3.new(VillageLayout.Plaza.X, 0, VillageLayout.Plaza.Z)
+	local function v(x: number, z: number): Vector3
+		return Vector3.new(x, 0, z)
 	end
 
-	-- 1. Simpang Selatan Alun-alun (bahu rumput tenggara)
-	buildCrossroadsSignpost(signFolder, "PapanArah_SimpangAlunSelatan", Vector3.new(16, 0.35, 24), {
-		{ Text = "Kebun Utama & R. Kaca  →", YawDeg = 180 },
-		{ Text = "Alun-alun & Pasar  →", YawDeg = 90 },
-		{ Text = "Hutan & Gubuk Tua  →", YawDeg = -90 },
+	buildCrossroadsSignpost(signFolder, "PapanArah_AlunSelatan", v(12, 3), {
+		{ Text = "Alun-alun", To = plaza },
+		{ Text = "Kebun Utama", To = v(-8, 60) },
+		{ Text = "Hutan & Gubuk Tua", To = v(4, 120) },
 	})
-
-	-- 2. Simpang Barat Alun-alun (bahu rumput barat laut)
-	buildCrossroadsSignpost(signFolder, "PapanArah_SimpangAlunBarat", Vector3.new(-32, 0.35, -24), {
-		{ Text = "Dermaga Pancing  →", YawDeg = 180 },
-		{ Text = "Kincir & Permukiman  →", YawDeg = 90 },
-		{ Text = "Kebun & Kandang  →", YawDeg = -90 },
+	buildCrossroadsSignpost(signFolder, "PapanArah_AlunBarat", v(-46, -20), {
+		{ Text = "Toko Bibit", To = VillageLayout.FrontOf(VillageLayout.Shops.TokoBibit, 14) },
+		{ Text = "Dermaga & Jembatan", To = v(-122, -11) },
+		{ Text = "Alun-alun", To = plaza },
 	})
-
-	-- 3. Simpang Kebun Utama, Rumah Kaca & Kandang Ternak
-	buildCrossroadsSignpost(signFolder, "PapanArah_SimpangKebunTernak", Vector3.new(-80, 0.35, 16), {
-		{ Text = "Rumah Kaca  →", YawDeg = 205 },
-		{ Text = "Kandang Ternak  →", YawDeg = -100 },
-		{ Text = "Ladang & Pasar  →", YawDeg = 0 },
+	buildCrossroadsSignpost(signFolder, "PapanArah_AlunBaratLaut", v(-38, -82), {
+		{ Text = "Balai Warga", To = v(-48, -104) },
+		{ Text = "Gang Pojok", To = v(-44, -130) },
+		{ Text = "Alun-alun", To = plaza },
 	})
-
-	-- 4. Simpang Gerbang Hutan Selatan (bahu rumput kanan jalan)
-	buildCrossroadsSignpost(signFolder, "PapanArah_GerbangHutan", Vector3.new(southRoadCenterX(136) + 15.5, 0, 136), {
-		{ Text = "Desa Harmoni  →", YawDeg = 90 },
-		{ Text = "Jembatan & Gubuk Tua  →", YawDeg = -90 },
+	buildCrossroadsSignpost(signFolder, "PapanArah_GangUtara", v(14, -112), {
+		{ Text = "Toko Peralatan", To = v(38, -134) },
+		{ Text = "Bukit Kincir Angin", To = v(0, -146) },
+		{ Text = "Alun-alun", To = plaza },
 	})
-
-	-- 5. Simpang Gubuk Tua & Jalan TANIRO di Hutan Belantara
-	buildCrossroadsSignpost(signFolder, "PapanArah_SimpangGubukHutan", Vector3.new(southRoadCenterX(632) + 14.5, 0, 632), {
-		{ Text = "Gubuk Petani Tua  →", YawDeg = -10 },
-		{ Text = "Desa Harmoni  →", YawDeg = 85 },
-		{ Text = "TANIRO & Hutan Kabut  →", YawDeg = -85 },
+	buildCrossroadsSignpost(signFolder, "PapanArah_AlunTimur", v(50, -36), {
+		{ Text = "Pasar Desa", To = VillageLayout.FrontOf(VillageLayout.Shops.PasarDesa, 14) },
+		{ Text = "Toko Obat Tanaman", To = v(120, -30) },
+		{ Text = "Alun-alun", To = plaza },
+	})
+	buildCrossroadsSignpost(signFolder, "PapanArah_SimpangTimur", v(126, -8), {
+		{ Text = "Laboratorium Tua", To = v(170, -8) },
+		{ Text = "Toko Obat Tanaman", To = v(116, 16) },
+		{ Text = "Pasar & Alun-alun", To = v(100, -42) },
+	})
+	buildCrossroadsSignpost(signFolder, "PapanArah_SimpangTenggara", v(116, 42), {
+		{ Text = "Toko Obat Tanaman", To = v(114, 66) },
+		{ Text = "Rimba Timur", To = v(150, 42) },
+		{ Text = "Alun-alun", To = v(114, 4) },
+	})
+	buildCrossroadsSignpost(signFolder, "PapanArah_SimpangKebunTernak", v(-94, 34), {
+		{ Text = "Kincir Air", To = v(-122, 26) },
+		{ Text = "Kandang Ternak", To = v(-88, 90) },
+		{ Text = "Kebun & Alun-alun", To = v(-88, 6) },
+	})
+	-- Gerbang hutan selatan & simpang gubuk tua
+	local gateX, hutX = TerrainBuilder.GetSouthRoadX(136), TerrainBuilder.GetSouthRoadX(632)
+	buildCrossroadsSignpost(signFolder, "PapanArah_GerbangHutan", v(gateX + 13, 136), {
+		{ Text = "Desa Harmoni", To = v(0, 100) },
+		{ Text = "Jembatan & Gubuk Tua", To = v(TerrainBuilder.GetSouthRoadX(172), 172) },
+	})
+	buildCrossroadsSignpost(signFolder, "PapanArah_SimpangGubukHutan", v(hutX + 13, 622), {
+		{ Text = "Gubuk Petani Tua", To = TerrainBuilder.GetForestHutPos() },
+		{ Text = "Desa Harmoni", To = v(TerrainBuilder.GetSouthRoadX(590), 590) },
+		{ Text = "TANIRO & Hutan Kabut", To = v(TerrainBuilder.GetSouthRoadX(676), 676) },
 	})
 end
 
@@ -1841,47 +1532,30 @@ function VillageDetailBuilder.Build(root: Instance)
 	folder.Name = "DetailPedesaanAsli"
 	folder.Parent = root
 
-	-- Kincir air tepat di tepi Sungai Barat (rumah di X = -124.5, roda kincir di X = -137.5 DI DALAM AIR!)
-	buildWaterwheel(folder, Vector3.new(-124.5, 0, 14))
-	buildVillageWell(folder, Vector3.new(46, 0, 10))
-	buildVillageWell(folder, Vector3.new(-86, 0, 54))
-	buildPosRonda(folder, Vector3.new(22, 0, 104))
+	buildVillageWell(folder, Vector3.new(44, 0, 0.5))
+	buildVillageWell(folder, Vector3.new(-100, 0, 44))
+	buildPosRonda(folder, Vector3.new(24, 0, 126))
 	buildScarecrow(folder, Vector3.new(-48, 0, 56), 35)
 	buildScarecrow(folder, Vector3.new(-86, 0, 240), -25)
 	buildScarecrow(folder, Vector3.new(94, 0, 196), 20)
 	buildMarketAndFarmProps(folder)
-	buildSteppingStones(folder)
-	buildRiverBoulders(folder)
+	buildRiverBanks(folder)
 	buildVillageFloraTufts(folder)
 	buildLiveVillageLivestock(folder)
 	buildFishingPiers(folder)
 	buildVillageSignposts(folder)
 
-	-- 10. PAPAN PREDIKSI CUACA & REKOMENDASI TANAM (di tepi timur Kebun Utama, X = -18, Z = 42)
-	local boardPos = Vector3.new(-18, 0, 42)
+	-- 10. PAPAN PREDIKSI CUACA & REKOMENDASI TANAM (di tepi jalan sebelah timur Kebun Utama)
+	local boardPos = Vector3.new(-14.2, TerrainBuilder.GetGroundY(-14.2, 33), 33)
 	local boardModel = Instance.new("Model")
 	boardModel.Name = "PapanPrediksiCuacaDesa"
 	boardModel.Parent = folder
-	local boardCF = CFrame.lookAt(boardPos, Vector3.new(0, 0, 42))
+	local boardCF = CFrame.lookAt(boardPos, Vector3.new(0, boardPos.Y, 33))
 
-	for _, px in ipairs({ -3.1, 3.1 }) do
-		makePart({
-			Name = "ForecastPost",
-			Size = Vector3.new(0.45, 7.6, 0.45),
-			CFrame = boardCF * CFrame.new(px, 3.6, 0),
-			Color = Color3.fromRGB(102, 68, 40),
-			Material = Enum.Material.Wood,
-			Parent = boardModel,
-		})
+	placePenModel(boardModel, "PapanCuaca", boardCF, { { -3.75, 4, 0, 0.5, 8.2, 0.5 }, { 3.75, 4, 0, 0.5, 8.2, 0.5 }, { 0, 8.5, 0, 9.2, 0.4, 3 } })
+	for _, px in ipairs({ -3.75, 3.75 }) do
+		makePart({ Name = "ForecastPost", Size = Vector3.new(0.5, 8.2, 0.5), CFrame = boardCF * CFrame.new(px, 4, 0), Transparency = 1, Color = Color3.new(1, 1, 1), Parent = boardModel })
 	end
-	makePart({
-		Name = "ForecastRoof",
-		Size = Vector3.new(8.2, 0.45, 2.2),
-		CFrame = boardCF * CFrame.new(0, 7.6, 0) * CFrame.Angles(math.rad(-10), 0, 0),
-		Color = Color3.fromRGB(136, 76, 48),
-		Material = Enum.Material.WoodPlanks,
-		Parent = boardModel,
-	})
 	local panel = makePart({
 		Name = "ForecastPanel",
 		Size = Vector3.new(6.8, 4.1, 0.36),

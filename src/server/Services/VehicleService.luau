@@ -7,6 +7,7 @@
 --     + Model:PivotTo) sehingga 0% tenggelam ke dalam tanah/terrain, 0% terbalik, 0% nyangkut,
 --     otomatis mengikuti kontur jembatan, jalan desa, maupun jalanan lika-liku hutan & pegunungan!
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -37,7 +38,7 @@ local playerBikes: { [number]: BikeEntry } = {}
 local vehiclesFolder: Folder? = nil
 local speedRemote: RemoteEvent? = nil
 
-local RIDE_HEIGHT = 1.42 -- Radius roda 1.25 + 0.17 stud -> kedua ban sepeda menapak jelas di atas jalan & papan jembatan!
+local RIDE_HEIGHT = 1.29 -- Radius roda 1.25 + 0.04 stud -> kedua ban sepeda menapak jelas di atas jalan & papan jembatan!
 -- Kecepatan sepeda biasa (+-17 km/jam): sedikit di atas lari pemain, dengan kayuhan yang naik perlahan (0 -> puncak +-2,5 detik)
 local MAX_FORWARD_SPEED = 34
 local MAX_REVERSE_SPEED = 6
@@ -252,6 +253,8 @@ function VehicleService.SpawnBicycle(name: string, xzPos: Vector3, yawRad: numbe
 	chassis.CanCollide = false
 	chassis.Parent = model
 	model.PrimaryPart = chassis
+	-- Bentuk rincinya (mesh) dipasang BikeController di layar pemain; balok di bawah ini menjadi cadangannya
+	model:SetAttribute("WarnaRangka", frameColor)
 
 	local chrome = Color3.fromRGB(214, 218, 224)
 	local leatherBrown = Color3.fromRGB(116, 72, 42)
@@ -293,8 +296,8 @@ function VehicleService.SpawnBicycle(name: string, xzPos: Vector3, yawRad: numbe
 	-- Pipa sadel (Seat Tube)
 	makePart(chassis, model, {
 		Name = "SeatTube",
-		Size = Vector3.new(0.22, 1.95, 0.22),
-		Offset = CFrame.new(0, 0.92, 0.58) * CFrame.Angles(math.rad(14), 0, 0),
+		Size = Vector3.new(0.22, 1.4, 0.22),
+		Offset = CFrame.new(0, 0.66, 0.58) * CFrame.Angles(math.rad(14), 0, 0),
 		Color = frameColor,
 	})
 	-- Garpu belakang (ChainStay & SeatStay kiri-kanan)
@@ -410,11 +413,11 @@ function VehicleService.SpawnBicycle(name: string, xzPos: Vector3, yawRad: numbe
 		Color = Color3.fromRGB(72, 76, 82),
 	})
 
-	-- 5. Sadel Kulit Sepeda (VehicleSeat di Y = +1.72 -> posisi duduk pemain tegak nyaman di atas sadel!)
+	-- 5. Sadel Kulit Sepeda (VehicleSeat di Y = +1.36 -> posisi duduk pemain tegak nyaman di atas sadel!)
 	local seat = Instance.new("VehicleSeat")
 	seat.Name = "DriverSeat"
 	seat.Size = Vector3.new(1.05, 0.34, 1.35)
-	seat.CFrame = chassis.CFrame * CFrame.new(0, 1.78, 0.65)
+	seat.CFrame = chassis.CFrame * CFrame.new(0, 1.36, 0.8)
 	seat.Color = leatherBrown
 	seat.Material = Enum.Material.Leather
 	seat.HeadsUpDisplay = false
@@ -514,6 +517,7 @@ function VehicleService.SpawnBicycle(name: string, xzPos: Vector3, yawRad: numbe
 		end
 	end)
 
+	CollectionService:AddTag(model, "SepedaDesa")
 	table.insert(bikes, entry)
 	return entry
 end
@@ -593,7 +597,7 @@ function VehicleService.Init(remotes: Folder)
 	-- 1. Sepeda Desa di tepi Kebun Utama Pedesaan
 	VehicleService.SpawnBicycle(
 		"Sepeda_Kebun",
-		Vector3.new(-10, 0, 48),
+		Vector3.new(-12, 0, 48),
 		0,
 		Color3.fromRGB(184, 78, 64),
 		"Sepeda Kebun Desa"
@@ -602,7 +606,7 @@ function VehicleService.Init(remotes: Folder)
 	-- 2. Sepeda Klasik di tepi Alun-alun / Pedesaan Desa Harmoni
 	VehicleService.SpawnBicycle(
 		"Sepeda_Desa",
-		Vector3.new(24, 0, -24),
+		Vector3.new(31, 0, -11),
 		math.rad(90),
 		Color3.fromRGB(64, 126, 88),
 		"Sepeda Pedesaan"
