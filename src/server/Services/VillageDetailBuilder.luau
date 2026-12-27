@@ -8,6 +8,7 @@
 
 local CollectionService = game:GetService("CollectionService")
 local Debris = game:GetService("Debris")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local CustomAssetService = require(script.Parent:WaitForChild("CustomAssetService"))
 
@@ -942,7 +943,6 @@ local function buildVillageFloraTufts(parent: Instance)
 		Vector3.new(-118, 0, -4),
 		Vector3.new(-118, 0, 34),
 		Vector3.new(-118, 0, 72),
-		Vector3.new(-120, 0, 106),
 		Vector3.new(96, 0, 26),
 		Vector3.new(96, 0, 64),
 		Vector3.new(96, 0, 104),
@@ -1014,86 +1014,187 @@ local function buildVillageFloraTufts(parent: Instance)
 end
 
 -- 9. Ikan sungai & kupu-kupu kini dibuat dan digerakkan di sisi pemain (lihat AnimalController), bukan di server.
--- 8. KANDANG TERNAK DESA BESAR (36x26, 0% RUMPUT TEMBUS!) + HEWAN 3D REALISTIS (Custom 3D / Sculpt Organik) + KUPU-KUPU!
+-- 8. KANDANG TERNAK: satu kandang untuk tiap jenis hewan (sapi, kambing, domba, ayam)
+local function placePenModel(parent: Instance, modelName: string, cf: CFrame, boxes: { any })
+	-- Bentuk pagar, saung, dan palungnya dibuat ModelController di layar pemain; ini titik penanda + model cadangannya
+	local spareFolder = ReplicatedStorage:FindFirstChild("ModelCadangan")
+	if not spareFolder then
+		spareFolder = Instance.new("Folder")
+		spareFolder.Name = "ModelCadangan"
+		spareFolder.Parent = ReplicatedStorage
+	end
+	local spare = Instance.new("Model")
+	spare.Name = "Cadangan" .. modelName
+	for _, b in ipairs(boxes) do
+		makePart({ Name = "Cadangan", Size = Vector3.new(b[4], b[5], b[6]), CFrame = cf * CFrame.new(b[1], b[2], b[3]), Color = Color3.fromRGB(122, 98, 68), Material = Enum.Material.Wood, CanCollide = false, Parent = spare })
+	end
+	spare.Parent = spareFolder
+	local anchor = makePart({ Name = "TitikModelDetail", Size = Vector3.new(0.4, 0.4, 0.4), CFrame = cf, Color = Color3.new(1, 1, 1), Transparency = 1, CanCollide = false, Parent = parent })
+	anchor.CanQuery = false
+	anchor:SetAttribute("Model", modelName)
+	anchor:SetAttribute("Cadangan", spare.Name)
+	CollectionService:AddTag(anchor, "ModelDetail")
+end
+
+-- Tiap jenis ternak punya kandang sendiri. Letak di dalam kandang dihitung dari titik tengahnya.
+--   Zone = daerah jelajah hewan; Obstacles = palung, tiang, dan titian { x, z, jari-jari }
+--   Solids = tabrakan tak terlihat { x, y, z, lebar, tinggi, dalam, miringZ, miringX }; Roofs = atap (penahan hujan)
+type Zone = { X0: number, X1: number, Z0: number, Z1: number, Floor: number? }
+type Pen = {
+	Model: string, Title: string, Subtitle: string, Center: Vector3, HalfX: number, HalfZ: number, GateSide: number, Gate: number,
+	Zone: Zone, Obstacles: { { number } }, Solids: { { number } }, Roofs: { { number } }, Straw: { number },
+}
+local PEN_FLOOR_Y = 0.6
+local PENS: { [string]: Pen } = {
+	Cow = {
+		Model = "KandangSapi", Title = "KANDANG SAPI", Subtitle = "Kelompok Ternak Harmoni Makmur",
+		Center = Vector3.new(-103.5, 0, 100.5), HalfX = 16.5, HalfZ = 10.5, GateSide = 1, Gate = 7,
+		Zone = { X0 = -13, X1 = 13, Z0 = -3, Z1 = 7.4 },
+		Obstacles = { { -15.6, -2.6, 0.5 }, { -8.6, -2.6, 0.5 }, { -1.6, -2.6, 0.5 }, { 7, -9.1, 1.6 }, { 10, -9.1, 1.6 }, { -13, -8, 1.5 }, { -9, -8, 1.5 }, { -5, -8, 1.5 }, { 14, 8.6, 1.4 } },
+		Solids = {
+			{ -8.6, 0.9, -8.05, 11, 1.8, 1.8 }, { 8.5, 0.9, -9.1, 6.4, 1.8, 1.9 }, { -8.6, 2, -9.35, 14, 4, 0.3 }, { 13.6, 1.4, -8.7, 2.7, 2.9, 1.8 }, { 14, 0.8, 8.6, 1.8, 1.6, 2.7 },
+			{ -15.6, 3.7, -2.6, 0.7, 7.4, 0.7 }, { -8.6, 3.7, -2.6, 0.7, 7.4, 0.7 }, { -1.6, 3.7, -2.6, 0.7, 7.4, 0.7 },
+		},
+		Roofs = { { -8.6, 8.6, -6.2, 16.6, 0.3, 9.6 } },
+		Straw = { -8.6, 0.2, 14, 7 },
+	},
+	Goat = {
+		Model = "KandangKambing", Title = "KANDANG KAMBING", Subtitle = "Kandang panggung, bersih & kering",
+		Center = Vector3.new(-97, 0, 122), HalfX = 10, HalfZ = 8.5, GateSide = 1, Gate = 5,
+		Zone = { X0 = 0.4, X1 = 8, Z0 = -5, Z1 = 6.8 },
+		Obstacles = { { 0.4, 3.4, 1.3 }, { -1.6, 3.4, 1.3 }, { 5.6, -7.2, 1.2 }, { 7.6, -7.2, 1.2 }, { -2.8, -3.2, 1.6 } },
+		Solids = {
+			{ -6.4, 1.3, 0, 5.4, 2.6, 13.2 }, { -9.1, 5, 0, 0.3, 5, 13 }, { -6.4, 4, -6.5, 5.2, 3, 0.3 }, { -6.4, 4, 6.5, 5.2, 3, 0.3 },
+			{ -3.8, 4, -2.15, 0.3, 2.9, 8.7 }, { -3.8, 4, 5.55, 0.3, 2.9, 1.9 }, { -2.85, 0.9, -3.2, 1.6, 1.8, 6.4 }, { 6.6, 0.9, -7.2, 4, 1.8, 1.6 },
+			{ -1.2, 1.3, 3.4, 5.9, 0.2, 2.2, -26.6, 0 },
+		},
+		Roofs = { { -6.3, 9.3, 0, 7.4, 0.3, 15.4 } },
+		Straw = { 3.5, 1, 8, 7 },
+	},
+	Sheep = {
+		Model = "KandangDomba", Title = "KANDANG DOMBA", Subtitle = "Domba ekor tipis & domba garut",
+		Center = Vector3.new(-97, 0, 142), HalfX = 10, HalfZ = 8.5, GateSide = 1, Gate = 5,
+		Zone = { X0 = -8, X1 = 8, Z0 = -1.4, Z1 = 6.6 },
+		Obstacles = { { -8.2, 6.6, 1.7 }, { -9.2, -2.8, 0.5 }, { -4.2, -2.8, 0.5 }, { 0.8, -2.8, 0.5 }, { 6.4, -7.1, 2 } },
+		Solids = {
+			{ -4.2, 0.9, -6.7, 6.6, 1.8, 1.4 }, { -4.2, 2, -7.6, 10, 4.2, 0.3 }, { -9.2, 1.4, -5.4, 0.3, 2.6, 5.2 }, { 0.8, 1.4, -5.4, 0.3, 2.6, 5.2 }, { 6.4, 0.9, -7.1, 4, 1.8, 1.6 }, { -8.2, 0.8, 6.6, 2.7, 1.6, 1.9 },
+		},
+		Roofs = { { -4.2, 6.4, -5.2, 12, 0.3, 7.4 } },
+		Straw = { -4.2, -4.6, 10, 5 },
+	},
+	Chicken = {
+		Model = "KandangAyam", Title = "KANDANG AYAM", Subtitle = "Ayam kampung petelur",
+		Center = Vector3.new(-71, 0, 114), HalfX = 8, HalfZ = 7, GateSide = -1, Gate = 3.8,
+		Zone = { X0 = -7, X1 = 7, Z0 = -6, Z1 = 6 },
+		Obstacles = { { -3.6, -4.4, 1 }, { -4.4, 4.6, 0.9 }, { 0.2, -5.4, 0.35 }, { 6.6, -5.4, 0.35 }, { 0.2, -1, 0.35 }, { 6.6, -1, 0.35 }, { 2.3, 0.9, 0.9 }, { 2.3, 2.3, 0.8 } },
+		Solids = {
+			{ 3.4, 4.2, -5.4, 6.4, 3.9, 0.3 }, { 0.2, 4.2, -3.2, 0.3, 3.9, 4.4 }, { 6.6, 4.2, -3.2, 0.3, 3.9, 4.4 }, { 3.4, 2.3, -3.2, 6.8, 0.3, 4.6 }, { 3.4, 4.2, -1, 6.4, 3.9, 0.3 },
+			{ 0.2, 1.1, -5.4, 0.5, 2.3, 0.5 }, { 6.6, 1.1, -5.4, 0.5, 2.3, 0.5 }, { 0.2, 1.1, -1, 0.5, 2.3, 0.5 }, { 6.6, 1.1, -1, 0.5, 2.3, 0.5 }, { -3.6, 0.7, -4.4, 1.6, 1.5, 1.6 }, { -4.4, 0.5, 4.6, 1.4, 1.1, 1.4 },
+			{ 2.3, 1.1, 1.1, 1.2, 0.2, 4.7, 0, 28.2 },
+		},
+		Roofs = { { 3.4, 7.2, -3.2, 8, 0.3, 6.6 } },
+		Straw = { -1, 1, 9, 7 },
+	},
+}
+
+local function buildPen(parent: Instance, pen: Pen): Folder
+	local folder = Instance.new("Folder")
+	folder.Name = pen.Model
+	folder.Parent = parent
+	local floorCF = CFrame.new(pen.Center + Vector3.new(0, PEN_FLOOR_Y, 0))
+	local hx, hz = pen.HalfX, pen.HalfZ
+
+	-- Lantai tanah padat setinggi Y = 0.6 (di atas rumput) + hamparan jerami
+	local floor = makePart({ Name = "LantaiKandang", Size = Vector3.new(hx * 2 + 1.6, 1.7, hz * 2 + 1.6), CFrame = floorCF * CFrame.new(0, -0.85, 0), Color = Color3.fromRGB(146, 120, 88), Material = Enum.Material.Ground, Parent = folder })
+	CollectionService:AddTag(floor, "LantaiKandang")
+	makePart({ Name = "HamparanJerami", Size = Vector3.new(pen.Straw[3], 0.06, pen.Straw[4]), CFrame = floorCF * CFrame.new(pen.Straw[1], 0.02, pen.Straw[2]), Color = Color3.fromRGB(176, 150, 96), Material = Enum.Material.Ground, CanCollide = false, Parent = folder })
+
+	local spareBoxes: { any } = {}
+	local function solid(x: number, y: number, z: number, sx: number, sy: number, sz: number, name: string)
+		local p = makePart({ Name = name, Size = Vector3.new(sx, sy, sz), CFrame = floorCF * CFrame.new(x, y, z), Color = Color3.new(1, 1, 1), Transparency = 1, Parent = folder })
+		p.CastShadow = false
+		return p
+	end
+	-- Pagar keliling dengan satu gerbang terbuka di sisi jalan setapak
+	local g = pen.GateSide
+	local wing = hz - pen.Gate / 2
+	for _, f in ipairs({
+		{ 0, -hz, hx * 2, 0.4 }, { 0, hz, hx * 2, 0.4 }, { -g * hx, 0, 0.4, hz * 2 },
+		{ g * hx, -(pen.Gate / 2 + wing / 2), 0.4, wing }, { g * hx, pen.Gate / 2 + wing / 2, 0.4, wing },
+	}) do
+		solid(f[1], 1.8, f[2], f[3], 3.6, f[4], "TabrakanPagar")
+		for _, y in ipairs({ 1.2, 2.6 }) do
+			table.insert(spareBoxes, { f[1], y, f[2], math.max(f[3], 0.3), 0.3, math.max(f[4], 0.3) })
+		end
+	end
+	for _, b in ipairs(pen.Solids) do
+		local p = solid(b[1], b[2], b[3], b[4], b[5], b[6], "TabrakanKandang")
+		if b[7] then
+			p.CFrame = p.CFrame * CFrame.Angles(math.rad(b[8]), 0, math.rad(b[7]))
+		else
+			table.insert(spareBoxes, b)
+		end
+	end
+	for _, b in ipairs(pen.Roofs) do
+		solid(b[1], b[2], b[3], b[4], b[5], b[6], "AtapKandang")
+		table.insert(spareBoxes, b)
+	end
+	placePenModel(folder, pen.Model, floorCF, spareBoxes)
+
+	-- Papan nama kandang di sebelah gerbang, menghadap jalan setapak
+	local boardCF = CFrame.lookAt(
+		(floorCF * CFrame.new(g * (hx + 0.55), 0, -(pen.Gate / 2 + 2.9))).Position,
+		(floorCF * CFrame.new(g * (hx + 9), 0, -(pen.Gate / 2 + 2.9))).Position
+	)
+	for _, px in ipairs({ -2, 2 }) do
+		makePart({ Name = "TiangPapan", Size = Vector3.new(0.3, 5.4, 0.3), CFrame = boardCF * CFrame.new(px, 2, 0.12), Color = Color3.fromRGB(88, 66, 46), Material = Enum.Material.Wood, Parent = folder })
+	end
+	local board = makePart({ Name = "PapanNamaKandang", Size = Vector3.new(5, 1.5, 0.2), CFrame = boardCF * CFrame.new(0, 3.9, -0.12), Color = Color3.fromRGB(38, 78, 56), Material = Enum.Material.WoodPlanks, Parent = folder })
+	local sg = Instance.new("SurfaceGui")
+	sg.Name = "TulisanPapan"
+	sg.Face = Enum.NormalId.Front
+	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	sg.PixelsPerStud = 80
+	sg.LightInfluence = 0.75
+	sg.MaxDistance = 140
+	sg.Parent = board
+	for _, line in ipairs({ { pen.Title, 0.1, 0.48, Enum.Font.BuilderSansBold }, { pen.Subtitle, 0.62, 0.26, Enum.Font.BuilderSansMedium } }) do
+		local row: any = line
+		local lbl = Instance.new("TextLabel")
+		lbl.BackgroundTransparency = 1
+		lbl.Position = UDim2.fromScale(0.04, row[2])
+		lbl.Size = UDim2.fromScale(0.92, row[3])
+		lbl.Font = row[4]
+		lbl.Text = row[1]
+		lbl.TextColor3 = Color3.fromRGB(232, 230, 216)
+		lbl.TextScaled = true
+		lbl.Parent = sg
+	end
+	return folder
+end
 
 local function buildLiveVillageLivestock(parent: Instance)
-	local penCenter = Vector3.new(-102, 0, 102)
 	local penFolder = Instance.new("Folder")
 	penFolder.Name = "KandangTernakDesa"
 	penFolder.Parent = parent
-
-	-- Lantai tanah padat & taburan pasir/jerami bersih setinggi Y = 0.6 (menjamin 0% rumput menembus kandang!)
-	local halfW, halfD = 18, 13
-	local penFloor = makePart({
-		Name = "PenFloorBase",
-		Size = Vector3.new(halfW * 2 + 2.5, 1.7, halfD * 2 + 2.5),
-		Position = penCenter + Vector3.new(0, -0.25, 0), -- permukaan di Y = 0.6, di atas tanah & rumput
-		Color = Color3.fromRGB(168, 138, 98),
-		Material = Enum.Material.Ground,
-		Parent = penFolder,
-	})
-	CollectionService:AddTag(penFloor, "LantaiKandang")
-	local strawBed = makePart({
-		Name = "PenStrawBedding",
-		Size = Vector3.new(11, 0.14, 9),
-		Position = penCenter + Vector3.new(-10.5, 0.58, -6.5),
-		Color = Color3.fromRGB(222, 194, 106),
-		Material = Enum.Material.Grass,
-		CanCollide = false,
-		Parent = penFolder,
-	})
-
-	CollectionService:AddTag(strawBed, "LantaiKandang")
-
-	-- Saung Teduh Kayu beratap miring di sudut barat-utara kandang untuk berteduh sapi & domba!
-	local shedCenter = penCenter + Vector3.new(-11, 0.25, -7.2)
-	for _, sx in ipairs({ -5.2, 5.2 }) do
-		for _, sz in ipairs({ -4.0, 4.0 }) do
-			makePart({ Name = "ShedPost", Size = Vector3.new(0.6, 6.2, 0.6), Position = shedCenter + Vector3.new(sx, 3.1, sz), Color = Color3.fromRGB(106, 72, 44), Material = Enum.Material.Wood, Parent = penFolder })
-		end
+	for _, kind in ipairs({ "Cow", "Goat", "Sheep", "Chicken" }) do
+		buildPen(penFolder, PENS[kind])
 	end
-	makePart({
-		Name = "ShedRoof",
-		Size = Vector3.new(12.6, 0.55, 10.4),
-		CFrame = CFrame.new(shedCenter + Vector3.new(0, 6.4, 0)) * CFrame.Angles(math.rad(10), 0, 0),
-		Color = Color3.fromRGB(142, 74, 48),
-		Material = Enum.Material.WoodPlanks,
-		Parent = penFolder,
-	})
+	-- Panggung kandang kambing ikut menjadi pijakan hewan
+	local deckZone: Zone = { X0 = -7.9, X1 = -5.2, Z0 = -4.6, Z1 = 1.4, Floor = PEN_FLOOR_Y + 2.7 }
+	local deck = makePart({ Name = "LantaiPanggung", Size = Vector3.new(5.4, 0.2, 13), Position = PENS.Goat.Center + Vector3.new(-6.4, PEN_FLOOR_Y + 2.6, 0), Color = Color3.fromRGB(150, 126, 80), Material = Enum.Material.Wood, Transparency = 1, Parent = penFolder })
+	CollectionService:AddTag(deck, "LantaiKandang")
 
-	-- Pagar kayu kandang besar kokoh (36 x 26 stud) dengan gerbang lebar menghadap timur
-	local fenceCol = Color3.fromRGB(138, 98, 60)
-	local postCol = Color3.fromRGB(104, 70, 42)
-	for _, sideZ in ipairs({ -halfD, halfD }) do
-		makePart({ Name = "PenRailTop", Size = Vector3.new(halfW * 2, 0.36, 0.34), Position = penCenter + Vector3.new(0, 2.85, sideZ), Color = fenceCol, Material = Enum.Material.Wood, Parent = penFolder })
-		makePart({ Name = "PenRailMid", Size = Vector3.new(halfW * 2, 0.34, 0.30), Position = penCenter + Vector3.new(0, 1.55, sideZ), Color = fenceCol, Material = Enum.Material.Wood, Parent = penFolder })
+	-- Jalan setapak tanah yang menghubungkan keempat gerbang
+	for _, p in ipairs({ { -83, 125, 6, 50 }, { -81.2, 114, 4, 5 } }) do
+		makePart({ Name = "JalanKandang", Size = Vector3.new(p[3], 0.5, p[4]), Position = Vector3.new(p[1], -0.09, p[2]), Color = Color3.fromRGB(140, 114, 82), Material = Enum.Material.Ground, Parent = penFolder })
 	end
-	makePart({ Name = "PenRailWestTop", Size = Vector3.new(0.34, 0.36, halfD * 2), Position = penCenter + Vector3.new(-halfW, 2.85, 0), Color = fenceCol, Material = Enum.Material.Wood, Parent = penFolder })
-	makePart({ Name = "PenRailWestMid", Size = Vector3.new(0.30, 0.34, halfD * 2), Position = penCenter + Vector3.new(-halfW, 1.55, 0), Color = fenceCol, Material = Enum.Material.Wood, Parent = penFolder })
-	for _, zSeg in ipairs({ -8.2, 8.2 }) do
-		makePart({ Name = "PenRailEastTop", Size = Vector3.new(0.34, 0.36, 9.6), Position = penCenter + Vector3.new(halfW, 2.85, zSeg), Color = fenceCol, Material = Enum.Material.Wood, Parent = penFolder })
-		makePart({ Name = "PenRailEastMid", Size = Vector3.new(0.30, 0.34, 9.6), Position = penCenter + Vector3.new(halfW, 1.55, zSeg), Color = fenceCol, Material = Enum.Material.Wood, Parent = penFolder })
-	end
-	for px = -halfW, halfW, 6 do
-		for _, pz in ipairs({ -halfD, halfD }) do
-			makePart({ Name = "PenPost", Size = Vector3.new(0.58, 3.6, 0.58), Position = penCenter + Vector3.new(px, 1.8, pz), Color = postCol, Material = Enum.Material.Wood, Parent = penFolder })
-		end
-	end
-	for pz = -halfD + 6, halfD - 6, 6 do
-		makePart({ Name = "PenPostW", Size = Vector3.new(0.58, 3.6, 0.58), Position = penCenter + Vector3.new(-halfW, 1.8, pz), Color = postCol, Material = Enum.Material.Wood, Parent = penFolder })
-	end
-
-	-- Palung pakan jerami + bak air minum biru jernih di dalam kandang
-	makePart({ Name = "HayTrough", Size = Vector3.new(5.6, 1.2, 2.2), Position = penCenter + Vector3.new(4, 0.8, -9.8), Color = Color3.fromRGB(118, 82, 48), Material = Enum.Material.WoodPlanks, Parent = penFolder })
-	makePart({ Name = "HayPile", Size = Vector3.new(5.0, 0.85, 1.7), Position = penCenter + Vector3.new(4, 1.55, -9.8), Color = Color3.fromRGB(228, 196, 94), Material = Enum.Material.Grass, CanCollide = false, Parent = penFolder })
-	makePart({ Name = "WaterTrough", Size = Vector3.new(4.8, 1.15, 2.0), Position = penCenter + Vector3.new(11, 0.78, -9.8), Color = Color3.fromRGB(122, 122, 118), Material = Enum.Material.Cobblestone, Parent = penFolder })
-	makePart({ Name = "WaterFill", Size = Vector3.new(4.2, 0.25, 1.5), Position = penCenter + Vector3.new(11, 1.32, -9.8), Color = Color3.fromRGB(84, 186, 224), Material = Enum.Material.Glass, Transparency = 0.25, CanCollide = false, Parent = penFolder })
 
 	-- Kotak Kompos Pupuk Organik Gratis di sisi timur kandang
 	local compostBox = makePart({
 		Name = "KotakKomposOrganik",
 		Size = Vector3.new(3.8, 2.2, 3.0),
-		Position = penCenter + Vector3.new(halfW + 3.2, 1.15, -6.5),
+		Position = Vector3.new(-80.8, 1.15, 95.5),
 		Color = Color3.fromRGB(118, 84, 52),
 		Material = Enum.Material.WoodPlanks,
 		Parent = penFolder,
@@ -1146,19 +1247,15 @@ local function buildLiveVillageLivestock(parent: Instance)
 		State: string, -- "Walk" | "Graze" | "Idle"
 		StateTimer: number,
 		Pace: number, -- 1 = jalan santai, di atas itu berlari kecil
+		Pen: Pen, -- kandang jenisnya sendiri
+		Zone: Zone,
 	}
 	local KINDS: { [string]: any } = {
-		Cow = { Slot = "TernakSapi", Height = 4.8, CenterY = 2.4, Anchor = Vector3.new(2, 3.4, 5.4), WalkSpeed = 2.1, TurnRate = 0.75, Radius = 2.9, RangeX = 12.8, RangeZ = 8.6, GrazeTime = 7 },
-		Sheep = { Slot = "TernakDomba", Height = 3.3, CenterY = 1.5, Anchor = Vector3.new(1.4, 2, 3), WalkSpeed = 2.2, TurnRate = 1.3, Radius = 1.75, RangeX = 14.6, RangeZ = 10.4, GrazeTime = 6 },
-		Chicken = { Slot = "TernakAyam", Height = 2.0, CenterY = 0.85, Anchor = Vector3.new(0.8, 1.4, 1.2), WalkSpeed = 2.3, TurnRate = 3.6, Radius = 0.7, RangeX = 15.8, RangeZ = 11.4, GrazeTime = 6 },
+		Cow = { Slot = "TernakSapi", Height = 4.8, CenterY = 2.4, Anchor = Vector3.new(2, 3.4, 5.4), WalkSpeed = 2.1, TurnRate = 0.75, Radius = 2.6, GrazeTime = 7 },
+		Goat = { Slot = "TernakKambing", Height = 3.4, CenterY = 1.6, Anchor = Vector3.new(1.2, 2.2, 3), WalkSpeed = 2.4, TurnRate = 1.6, Radius = 1.5, GrazeTime = 5 },
+		Sheep = { Slot = "TernakDomba", Height = 3.3, CenterY = 1.5, Anchor = Vector3.new(1.4, 2, 3), WalkSpeed = 2.2, TurnRate = 1.3, Radius = 1.65, GrazeTime = 6 },
+		Chicken = { Slot = "TernakAyam", Height = 2.0, CenterY = 0.85, Anchor = Vector3.new(0.8, 1.4, 1.2), WalkSpeed = 2.3, TurnRate = 3.6, Radius = 0.7, GrazeTime = 6 },
 	}
-	-- Rintangan di dalam kandang (posisi relatif terhadap tengah kandang, jari-jari)
-	local OBSTACLES = {
-		{ X = 2.6, Z = -9.8, R = 1.7 }, { X = 5.4, Z = -9.8, R = 1.7 }, -- palung pakan
-		{ X = 9.8, Z = -9.8, R = 1.6 }, { X = 12.2, Z = -9.8, R = 1.6 }, -- bak air
-		{ X = -16.2, Z = -11.2, R = 0.5 }, { X = -5.8, Z = -11.2, R = 0.5 }, { X = -16.2, Z = -3.2, R = 0.5 }, { X = -5.8, Z = -3.2, R = 0.5 }, -- tiang saung
-	}
-	local PEN_FLOOR_Y = 0.6
 	local animals: { AnimalEntry } = {}
 
 	table.clear(animalPromptsRef)
@@ -1185,26 +1282,28 @@ local function buildLiveVillageLivestock(parent: Instance)
 		})
 	end
 
-	local function pickTarget(kind: string): Vector3
+	local function pickTarget(kind: string, pen: Pen, zone: Zone): Vector3
 		local k = KINDS[kind]
 		for _ = 1, 12 do
-			local x, z = (math.random() * 2 - 1) * k.RangeX, (math.random() * 2 - 1) * k.RangeZ
+			local x, z = zone.X0 + math.random() * (zone.X1 - zone.X0), zone.Z0 + math.random() * (zone.Z1 - zone.Z0)
 			local free = true
-			for _, o in ipairs(OBSTACLES) do
-				if math.sqrt((x - o.X) ^ 2 + (z - o.Z) ^ 2) < o.R + k.Radius then
-					free = false
-					break
+			if not zone.Floor then
+				for _, o in ipairs(pen.Obstacles) do
+					if math.sqrt((x - o[1]) ^ 2 + (z - o[2]) ^ 2) < o[3] + k.Radius then
+						free = false
+						break
+					end
 				end
 			end
 			if free then
-				return Vector3.new(penCenter.X + x, 0, penCenter.Z + z)
+				return pen.Center + Vector3.new(x, 0, z)
 			end
 		end
-		return Vector3.new(penCenter.X, 0, penCenter.Z)
+		return pen.Center + Vector3.new((zone.X0 + zone.X1) / 2, 0, (zone.Z0 + zone.Z1) / 2)
 	end
 
 	local function placeAnimal(a: AnimalEntry)
-		local cf = CFrame.new(a.Pos.X, PEN_FLOOR_Y + a.CenterY, a.Pos.Z) * CFrame.Angles(0, a.Yaw, 0)
+		local cf = CFrame.new(a.Pos.X, (a.Zone.Floor or PEN_FLOOR_Y) + a.CenterY, a.Pos.Z) * CFrame.Angles(0, a.Yaw, 0)
 		if a.Custom then
 			a.Model:PivotTo(cf)
 		elseif a.Model.PrimaryPart then
@@ -1212,23 +1311,28 @@ local function buildLiveVillageLivestock(parent: Instance)
 		end
 	end
 
-	local function buildAnimal(kind: string, idx: number, variant: number, start: Vector3): AnimalEntry
+	local function buildAnimal(kind: string, idx: number, variant: number, x: number, z: number, scale: number?, zone: Zone?): AnimalEntry
 		local k = KINDS[kind]
+		local pen = PENS[kind]
+		local size = scale or 1
 		local model = CustomAssetService.CloneSlot(k.Slot, k.Height, true)
 		local custom = model ~= nil
-		local centerY = k.CenterY
+		local centerY = k.CenterY * size
 		local m: Model
 		if model then
 			m = model
-			local _, size = m:GetBoundingBox()
-			centerY = size.Y * 0.5
+			if size ~= 1 then
+				m:ScaleTo(m:GetScale() * size)
+			end
+			local _, bounds = m:GetBoundingBox()
+			centerY = bounds.Y * 0.5
 		else
 			m = Instance.new("Model")
 			-- Jangkar tak terlihat: tempat tombol sapa & balon emote; mesh aslinya ditempel oleh client
 			m.PrimaryPart = makePart({
 				Name = "Anchor",
-				Size = k.Anchor,
-				Position = penCenter + start + Vector3.new(0, k.CenterY, 0),
+				Size = k.Anchor * size,
+				Position = pen.Center + Vector3.new(x, centerY, z),
 				Color = Color3.new(1, 1, 1),
 				Transparency = 1,
 				CanCollide = false,
@@ -1236,16 +1340,18 @@ local function buildLiveVillageLivestock(parent: Instance)
 			})
 			m:SetAttribute("Species", kind)
 			m:SetAttribute("Variant", variant)
-			m:SetAttribute("Seed", idx + (if kind == "Cow" then 20 elseif kind == "Sheep" then 10 else 0))
-			m:SetAttribute("GroundOffset", k.CenterY)
+			m:SetAttribute("Seed", idx + (if kind == "Cow" then 20 elseif kind == "Sheep" then 10 elseif kind == "Goat" then 30 else 0))
+			m:SetAttribute("BodyScale", size)
+			m:SetAttribute("GroundOffset", centerY)
 			m:SetAttribute("Mode", "Walk")
 			m:SetAttribute("PetCount", 0)
 		end
 		m.Name = kind .. "_" .. tostring(idx)
 		local entry: AnimalEntry = {
 			Model = m, Kind = kind, Custom = custom, CenterY = centerY,
-			Pos = Vector3.new(penCenter.X + start.X, 0, penCenter.Z + start.Z), Target = pickTarget(kind),
+			Pos = pen.Center + Vector3.new(x, 0, z), Target = pickTarget(kind, pen, zone or pen.Zone),
 			Yaw = idx * 1.7, Speed = 0, State = "Walk", StateTimer = 6 + idx, Pace = 1,
+			Pen = pen, Zone = zone or pen.Zone,
 		}
 		placeAnimal(entry)
 		m.Parent = penFolder
@@ -1257,8 +1363,8 @@ local function buildLiveVillageLivestock(parent: Instance)
 		return entry
 	end
 
-	for i = 1, 5 do
-		local entry = buildAnimal("Chicken", i, i, Vector3.new(-7 + i * 3.0, 0, 6.4 - (i % 2) * 3.2))
+	for i, spot in ipairs({ { -5, 0 }, { -2, 3 }, { 0, -3 }, { 5, 3 }, { -5, -1.8 }, { 4, 5 } }) do
+		local entry = buildAnimal("Chicken", i, i, spot[1], spot[2], if i > 4 then 0.86 else 1)
 		if i <= 3 then
 			attachAnimalPrompt(
 				entry.Model,
@@ -1269,8 +1375,18 @@ local function buildLiveVillageLivestock(parent: Instance)
 			)
 		end
 	end
-	for i = 1, 3 do
-		local entry = buildAnimal("Sheep", i, 1, Vector3.new(-14 + i * 6.4, 0, 9.4))
+	for i, spot in ipairs({ { 5, -2 }, { 4, 4 }, { 7, 1 }, { -6.4, -2 } }) do
+		local entry = buildAnimal("Goat", i, i, spot[1], spot[2], if i == 3 then 0.74 else 1, if i == 4 then deckZone else nil)
+		attachAnimalPrompt(
+			entry.Model,
+			"Goat_" .. tostring(i),
+			if i == 3 then "Anak Kambing" else "Kambing Kacang #" .. tostring(i),
+			"Goat",
+			"Kotoran kambing berbutir keras. Hancurkan dan fermentasikan dulu supaya haranya mudah diserap tanaman!"
+		)
+	end
+	for i, spot in ipairs({ { -5, 2 }, { 1, 5 }, { 5, 1 } }) do
+		local entry = buildAnimal("Sheep", i, i, spot[1], spot[2])
 		attachAnimalPrompt(
 			entry.Model,
 			"Sheep_" .. tostring(i),
@@ -1279,12 +1395,12 @@ local function buildLiveVillageLivestock(parent: Instance)
 			"Pupuk kandang domba mengandung Kalium (K) tinggi yang membuat buah tomat, cabai, dan stroberi lebih manis!"
 		)
 	end
-	for i = 1, 3 do
-		local entry = buildAnimal("Cow", i, i, Vector3.new(-14 + i * 6.6, 0, -1.6))
+	for i, spot in ipairs({ { -8, 4 }, { 8, 3 }, { 1, 5 } }) do
+		local entry = buildAnimal("Cow", i, if i == 1 then 1 else 2, spot[1], spot[2], if i == 3 then 0.62 else 1)
 		attachAnimalPrompt(
 			entry.Model,
 			"Cow_" .. tostring(i),
-			"Sapi Perah #" .. tostring(i),
+			if i == 1 then "Sapi Perah" elseif i == 2 then "Sapi Bali" else "Anak Sapi Bali",
 			"Cow",
 			"Sistem integrasi ternak-tanaman memanfaatkan kompos sapi untuk memperbaiki struktur tanah & mengurangi pupuk kimia!"
 		)
@@ -1325,12 +1441,14 @@ local function buildLiveVillageLivestock(parent: Instance)
 					end
 				end
 				for _, other in ipairs(animals) do
-					if other ~= a then
+					if other ~= a and other.Pen == a.Pen and other.Zone == a.Zone then
 						avoid(other.Pos.X, other.Pos.Z, k.Radius + KINDS[other.Kind].Radius)
 					end
 				end
-				for _, o in ipairs(OBSTACLES) do
-					avoid(penCenter.X + o.X, penCenter.Z + o.Z, o.R + k.Radius)
+				if not a.Zone.Floor then
+					for _, o in ipairs(a.Pen.Obstacles) do
+						avoid(a.Pen.Center.X + o[1], a.Pen.Center.Z + o[2], o[3] + k.Radius)
+					end
 				end
 				local diff = (math.atan2(-sx, -sz) - a.Yaw + math.pi) % (math.pi * 2) - math.pi
 				a.Yaw += math.clamp(diff * 2.2, -k.TurnRate, k.TurnRate) * dt
@@ -1338,7 +1456,7 @@ local function buildLiveVillageLivestock(parent: Instance)
 				wanted = k.WalkSpeed * a.Pace * math.clamp(math.cos(diff), 0.3, 1) * math.clamp(dist / 1.8, 0.45, 1)
 			end
 		elseif a.StateTimer <= 0 then
-			a.Target = pickTarget(a.Kind)
+			a.Target = pickTarget(a.Kind, a.Pen, a.Zone)
 			a.Pace = if math.random() < 0.28 then 1.55 + math.random() * 0.3 else 0.9 + math.random() * 0.25
 			setState(a, "Walk", 9 + math.random() * 5)
 		end
@@ -1354,9 +1472,9 @@ local function buildLiveVillageLivestock(parent: Instance)
 		local x = a.Pos.X - math.sin(a.Yaw) * a.Speed * dt
 		local z = a.Pos.Z - math.cos(a.Yaw) * a.Speed * dt
 		a.Pos = Vector3.new(
-			math.clamp(x, penCenter.X - k.RangeX - 0.6, penCenter.X + k.RangeX + 0.6),
+			math.clamp(x, a.Pen.Center.X + a.Zone.X0 - 0.4, a.Pen.Center.X + a.Zone.X1 + 0.4),
 			0,
-			math.clamp(z, penCenter.Z - k.RangeZ - 0.6, penCenter.Z + k.RangeZ + 0.6)
+			math.clamp(z, a.Pen.Center.Z + a.Zone.Z0 - 0.4, a.Pen.Center.Z + a.Zone.Z1 + 0.4)
 		)
 		placeAnimal(a)
 	end
@@ -1486,6 +1604,7 @@ function VillageDetailBuilder.TriggerAnimalPetReaction(animalId: string, _player
 
 	local phrasesByKind: { [string]: { string } } = {
 		Cow = { "Mooo~", "Mooo~ Segar sekali!", "Mooo~ Terima kasih!" },
+		Goat = { "Mbeeek~", "Mbeeek~ Daunnya enak!", "Mbeeek~ Lagi, dong!" },
 		Sheep = { "Mbeee~", "Mbeee~ Wol hangat!", "Mbeee~ Senang disapa!" },
 		Chicken = { "Petok-petok~", "Kukuruyuk~", "Petok~ Kenyang!" },
 	}
@@ -1500,7 +1619,7 @@ function VillageDetailBuilder.TriggerAnimalPetReaction(animalId: string, _player
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "AnimalEmoteBubble"
 	bb.Size = UDim2.fromOffset(172, 40)
-	bb.StudsOffset = Vector3.new(0, if a.Kind == "Cow" then 3.8 elseif a.Kind == "Sheep" then 3.0 else 2.2, 0)
+	bb.StudsOffset = Vector3.new(0, if a.Kind == "Cow" then 3.8 elseif a.Kind == "Sheep" or a.Kind == "Goat" then 3.0 else 2.2, 0)
 	bb.AlwaysOnTop = false
 	bb.MaxDistance = 48
 	bb.Parent = anchorPart

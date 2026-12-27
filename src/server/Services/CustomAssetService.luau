@@ -141,8 +141,11 @@ local function classifyWorkspaceModel(name: string): string?
 	if string.find(low, "cow", 1, true) or string.find(low, "sapi", 1, true) or string.find(low, "bull", 1, true) or string.find(low, "cattle", 1, true) then
 		return "TernakSapi"
 	end
-	if string.find(low, "sheep", 1, true) or string.find(low, "goat", 1, true) or string.find(low, "domba", 1, true) or string.find(low, "kambing", 1, true) then
+	if string.find(low, "sheep", 1, true) or string.find(low, "domba", 1, true) then
 		return "TernakDomba"
+	end
+	if string.find(low, "goat", 1, true) or string.find(low, "kambing", 1, true) then
+		return "TernakKambing"
 	end
 	if string.find(low, "hen", 1, true) or string.find(low, "chick", 1, true) or string.find(low, "ayamkampung", 1, true) then
 		return "TernakAyam"

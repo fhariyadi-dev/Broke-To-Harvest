@@ -4,14 +4,17 @@
 -- (tanaman, pohon buah, laboratorium, rumah kaca, meja catatan, alat uji pH, & spesimen daun).
 --   * Server hanya menaruh titik penanda (tag "ModelDetail") + tabrakan + tempat duduk; bentuknya dibuat di sini.
 --   * Data bentuk ada di <Nama>Mesh*.luau. Depan model = -Z, telapak kaki di Y = 0.
---   * Tanaman & pohon punya dua versi: versi ringan untuk jarak jauh, <Nama>Sedang (pohon), dan <Nama>Dekat yang rinci.
---   * Atribut titik penanda: Model, Cadangan, Skala (angka, opsional), Warna (Color3, opsional).
+--   * Tanaman & pohon punya beberapa versi: <Nama>Dekat (rinci), <Nama> (ringan), dan <Nama>Jauh (sangat jauh, pohon saja).
+--   * Atribut titik penanda: Model, Cadangan, Skala (angka, opsional), Warna (Color3 untuk daun, opsional),
+--     WarnaSemua (Color3 untuk seluruh model, opsional, boleh diubah kapan saja).
 --   * Di game yang SUDAH DIPUBLIKASIKAN, aktifkan Experience Settings -> Security -> Allow Mesh / Image APIs.
 --     Bila belum aktif, otomatis dipakai model cadangan dari ReplicatedStorage/ModelCadangan.
 
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local MeshBaker = require(script.Parent:WaitForChild("MeshBaker"))
@@ -24,13 +27,24 @@ local ANIMATE_DISTANCE = 170
 local LOW_GRAPHICS = 0.5 -- Mode Grafis Ringan: jarak tampil dipotong setengah & versi rinci tidak dipakai
 local UNLOAD_DISTANCE = 900 -- model kebun riset dilepas dari memori setelah pemain pulang ke desa
 
--- Far = jarak tampil, Mid / Near = jarak pergantian ke versi <Nama>Sedang / <Nama>Dekat, Always = dimuat sejak awal & tidak pernah dilepas
-type Rule = { Far: number, Mid: number?, Near: number?, Always: boolean?, Shared: boolean? }
+-- Far = jarak tampil, Near = jarak pergantian ke versi <Nama>Dekat, Mid = jarak pergantian ke versi <Nama>Jauh, Always = dimuat sejak awal & tidak pernah dilepas
+type Rule = { Far: number, Near: number?, Mid: number?, Always: boolean?, Shared: boolean?, Tree: boolean? }
 local RULES: { [string]: Rule } = {
 	Taniro = { Far = 330, Always = true },
 	Bangku = { Far = 330, Always = true },
 	LabRinci = { Far = 330 },
 	RumahKacaRinci = { Far = 330 },
+	PosCatatan = { Far = 330 },
+	GubukTua = { Far = 330 },
+	GubukLumut = { Far = 220 },
+	GapuraDesa = { Far = 480 },
+	KandangSapi = { Far = 300 },
+	KandangKambing = { Far = 300 },
+	KandangDomba = { Far = 300 },
+	KandangAyam = { Far = 300 },
+	SemakPakis = { Far = 85, Shared = true },
+	SemakDaun = { Far = 95, Shared = true },
+	SemakTalas = { Far = 85, Shared = true },
 	MejaRiset = { Far = 170 },
 	AlatPH = { Far = 170 },
 	SpesimenDaun = { Far = 170 },
@@ -41,14 +55,16 @@ local RULES: { [string]: Rule } = {
 for _, crop in ipairs({ "Jagung", "Kubis", "Cabai", "Padi", "Stroberi", "Tomat" }) do
 	RULES["Baris" .. crop] = { Far = 165, Near = 27, Shared = true }
 end
--- Pohon: siluet ringan dari jauh, versi sedang di bawah 210 stud, versi rinci di bawah 60 stud
+-- Pohon: versi yang lebih jauh memakai batang, dahan, dan daun yang sama persis dengan versi dekat (jumlah daunnya
+-- dikurangi, masing-masing lebih lebar), jadi bentuk & warnanya tidak berubah saat kamera menjauh atau mendekat.
 for _, tree in ipairs({ "Mangga", "Jambu", "Trembesi", "Randu", "Mahoni", "Beringin", "Pinus", "Cemara" }) do
-	RULES["Pohon" .. tree] = { Far = 1100, Mid = 210, Near = 60, Shared = true }
+	RULES["Pohon" .. tree] = { Far = 1400, Near = 65, Mid = 165, Shared = true, Tree = true }
 end
 for _, tree in ipairs({ "Pisang", "Kelapa", "Pepaya" }) do
-	RULES["Pohon" .. tree] = { Far = 700, Near = 60, Shared = true }
+	RULES["Pohon" .. tree] = { Far = 1400, Mid = 130, Shared = true, Tree = true }
 end
 
+local localPlayer = Players.LocalPlayer
 local folder: Folder
 local templates: { [string]: any } = {} -- nama model -> { Parts, Bones } atau false (pakai cadangan)
 local shown: { [Instance]: any } = {} -- titik penanda -> model yang terpasang di sana
@@ -59,6 +75,17 @@ local started = false
 local B64 = table.create(256, 0)
 for i = 1, 64 do
 	B64[string.byte("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", i) + 1] = i - 1
+end
+
+-- Beri giliran ke game bila sudah bekerja cukup lama. Selama layar muat tampil, porsinya dibesarkan supaya cepat selesai.
+local hurry = true
+local sliceStart = os.clock()
+local function breathe()
+	local budget = if hurry then 0.045 else 0.006
+	if os.clock() - sliceStart > budget then
+		task.wait()
+		sliceStart = os.clock()
+	end
 end
 
 local function decode(chunks: { string }): buffer
@@ -77,8 +104,8 @@ local function decode(chunks: { string }): buffer
 			buffer.writeu8(out, at + 2, v % 256)
 			at += 3
 		end
-		if index % 20 == 0 then
-			task.wait() -- cicil supaya game tidak tersendat saat memuat
+		if index % 4 == 0 then
+			breathe()
 		end
 	end
 	return out
@@ -119,8 +146,8 @@ local function buildMesh(info: any, raw: buffer, base: number, bones: { string }
 				em:SetVertexBones(id, ids)
 				em:SetVertexBoneWeights(id, weights)
 			end
-			if i % 900 == 899 then
-				task.wait()
+			if i % 200 == 199 then
+				breathe()
 			end
 		end
 		for i = 0, info.TriangleCount - 1 do
@@ -129,8 +156,8 @@ local function buildMesh(info: any, raw: buffer, base: number, bones: { string }
 			local face = em:AddTriangle(vertexIds[a], vertexIds[b], vertexIds[c])
 			em:SetFaceNormals(face, { normalIds[a], normalIds[b], normalIds[c] })
 			em:SetFaceColors(face, { colorIds[a], colorIds[b], colorIds[c] })
-			if i % 1500 == 1499 then
-				task.wait()
+			if i % 300 == 299 then
+				breathe()
 			end
 		end
 	end, #bones > 0)
@@ -228,7 +255,7 @@ end
 -- Salin satu model ke titiknya (dengan skala & warna bila diminta)
 local function clonePieces(name: string, entry: any): Model
 	local model = Instance.new("Model")
-	model.Name = name
+	model.Name = if name == entry.Name then entry.Key else name
 	entry.Pieces = {}
 	for _, source in ipairs(templates[name]) do
 		local part = source.Part:Clone()
@@ -237,6 +264,9 @@ local function clonePieces(name: string, entry: any): Model
 		end
 		if entry.Tint and source.Leaf then
 			part.Color = entry.Tint
+		end
+		if entry.TintAll then
+			part.Color = entry.TintAll
 		end
 		part.CFrame = entry.Root * CFrame.new(source.Center * entry.Scale)
 		local bones = {}
@@ -249,22 +279,46 @@ local function clonePieces(name: string, entry: any): Model
 	return model
 end
 
+-- HP memakai satu versi pohon saja (ringan) di semua jarak
+local IS_PHONE = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+local function usesDetail(rule: Rule, low: boolean): boolean
+	return not low and not (rule.Tree and IS_PHONE)
+end
+
 -- Pilih versi yang tampil: rinci (dekat), ringan (jauh), atau tidak sama sekali
 local function refresh(entry: any, eye: Vector3, low: boolean)
+	if entry.Gone then
+		return
+	end
 	local rule: Rule = entry.Rule
 	local distance = (entry.Root.Position - eye).Magnitude
 	local want: Model? = nil
 	local far = if low and not rule.Always then rule.Far * LOW_GRAPHICS else rule.Far
 	if distance < far then
-		want = entry.Model
-		local reach = math.max(1, entry.Scale)
-		for _, level in ipairs({ "Dekat", "Sedang" }) do
-			local limit = if level == "Dekat" then rule.Near else rule.Mid
-			local allowed = not low or level == "Sedang"
-			if limit and allowed and distance < limit * reach and templates[entry.Name .. level] then
-				entry.Detail[level] = entry.Detail[level] or clonePieces(entry.Name .. level, entry)
-				want = entry.Detail[level]
-				break
+		local farName = entry.Name .. "Jauh"
+		local mid = rule.Mid
+		if mid and low then
+			mid *= LOW_GRAPHICS
+		elseif mid and rule.Tree and IS_PHONE then
+			mid *= 0.55
+		end
+		local hold = if entry.Current and entry.Current == entry.Distant then 0.92 else 1
+		if mid and templates[farName] and distance > mid * math.max(1, entry.Scale) * hold then
+			entry.Distant = entry.Distant or clonePieces(farName, entry)
+			want = entry.Distant
+		else
+			-- Salinan dibuat saat pertama kali dibutuhkan, jadi ribuan pohon tidak memberatkan saat memuat
+			entry.Model = entry.Model or clonePieces(entry.Name, entry)
+			want = entry.Model
+		end
+		local nearName = entry.Name .. "Dekat"
+		local limit = rule.Near
+		if limit and usesDetail(rule, low) and templates[nearName] then
+			-- Sedikit kelonggaran saat menjauh supaya tidak bolak-balik berganti di batasnya
+			local slack = if entry.Detail and entry.Current == entry.Detail then 1.1 else 1
+			if distance < limit * math.max(1, entry.Scale) * slack then
+				entry.Detail = entry.Detail or clonePieces(nearName, entry)
+				want = entry.Detail
 			end
 		end
 	end
@@ -295,16 +349,18 @@ local function show(anchor: Instance)
 		Anchor = anchor,
 		Name = name,
 		Rule = rule,
-		Detail = {}, -- versi Sedang & Dekat, disalin saat pertama kali dibutuhkan
+		Detail = nil, -- versi Dekat, disalin saat pertama kali dibutuhkan
 		Root = root,
 		Scale = tonumber(anchor:GetAttribute("Skala")) or 1,
 		Tint = anchor:GetAttribute("Warna"),
+		TintAll = anchor:GetAttribute("WarnaSemua"),
+		Key = key,
+		Distant = nil, -- versi Jauh
 	}
 
 	if templates[name] then
-		entry.Model = clonePieces(name, entry)
-		entry.Model.Name = key
 		if name == "Taniro" then
+			entry.Model = clonePieces(name, entry)
 			local lantern = Instance.new("Part")
 			lantern.Name = "Lentera"
 			lantern.Shape = Enum.PartType.Cylinder
@@ -348,6 +404,18 @@ local function show(anchor: Instance)
 
 	shown[anchor] = entry
 	table.insert(placed, entry)
+	if entry.TintAll then
+		entry.TintLink = anchor:GetAttributeChangedSignal("WarnaSemua"):Connect(function()
+			entry.TintAll = anchor:GetAttribute("WarnaSemua")
+			if entry.Model and not entry.Fallback then
+				for _, part in ipairs(entry.Model:GetChildren()) do
+					if part:IsA("BasePart") then
+						part.Color = entry.TintAll
+					end
+				end
+			end
+		end)
+	end
 	if name == "Taniro" then
 		stepTaniro(entry, os.clock())
 		table.insert(taniros, entry)
@@ -368,9 +436,14 @@ local function hide(anchor: Instance)
 	if index then
 		table.remove(placed, index)
 	end
-	entry.Model:Destroy()
-	for _, detail in pairs(entry.Detail) do
-		detail:Destroy()
+	entry.Gone = true
+	if entry.TintLink then
+		entry.TintLink:Disconnect()
+	end
+	for _, model in ipairs({ entry.Model or false, entry.Detail or false, entry.Distant or false }) do
+		if model then
+			model:Destroy()
+		end
 	end
 end
 
@@ -395,11 +468,8 @@ local function nextToLoad(nearest: { [string]: number }, low: boolean): string?
 			if templates[name] == nil and (rule.Always or distance < rule.Far + 150) and distance < best then
 				pick, best = name, distance
 			end
-			-- Urutan: semua versi dasar dulu, lalu versi sedang, lalu versi rinci
-			if rule.Mid and templates[name] and templates[name .. "Sedang"] == nil and distance < rule.Mid + 80 and distance + 2000 < best then
-				pick, best = name .. "Sedang", distance + 2000
-			end
-			if rule.Near and not low and templates[name] and templates[name .. "Dekat"] == nil and distance < rule.Near + 60 and distance + 4000 < best then
+			-- Urutan: semua versi dasar dulu, lalu versi rinci
+			if rule.Near and usesDetail(rule, low) and templates[name] and templates[name .. "Dekat"] == nil and distance < rule.Near + 60 and distance + 4000 < best then
 				pick, best = name .. "Dekat", distance + 4000
 			end
 		end
@@ -407,8 +477,25 @@ local function nextToLoad(nearest: { [string]: number }, low: boolean): string?
 	return pick
 end
 
+-- Seberapa banyak model di sekitar pemain yang sudah siap (0..1), untuk garis kemajuan layar muat
+local function measureProgress(nearest: { [string]: number }, low: boolean): number
+	local total, done = 0, 0
+	for name, rule in pairs(RULES) do
+		local distance = nearest[name]
+		if distance and (rule.Always or distance < rule.Far + 150) then
+			total += 1
+			done += if templates[name] ~= nil then 1 else 0
+			if rule.Near and usesDetail(rule, low) and distance < rule.Near + 60 then
+				total += 2 -- versi rinci lebih lama disusun
+				done += if templates[name .. "Dekat"] ~= nil then 2 else 0
+			end
+		end
+	end
+	return if total > 0 then done / total else 0
+end
+
 local function unload(name: string)
-	for _, variant in ipairs({ name, name .. "Sedang", name .. "Dekat" }) do
+	for _, variant in ipairs({ name, name .. "Dekat", name .. "Jauh" }) do
 		for _, piece in ipairs(templates[variant] or {}) do
 			piece.Part:Destroy()
 		end
@@ -438,16 +525,32 @@ function ModelController.Init()
 			local camera = Workspace.CurrentCamera
 			local eye = if camera then camera.CFrame.Position else Vector3.zero
 			local nearest = nearestAnchors(eye)
-			local name = nextToLoad(nearest, WeatherVFXController.IsLowGraphics())
+			local low = WeatherVFXController.IsLowGraphics()
+			local name = nextToLoad(nearest, low)
 			if name then
+				localPlayer:SetAttribute("ModelReady", false)
+				localPlayer:SetAttribute("ModelProgress", measureProgress(nearest, low))
 				loadModel(name)
-				for _, anchor in ipairs(CollectionService:GetTagged(TAG)) do
-					if anchor:GetAttribute("Model") == name then
-						task.spawn(show, anchor)
+				if RULES[name] and RULES[name].Mid and templates[name] then
+					loadModel(name .. "Jauh") -- dimuat sekaligus, supaya pohon di kejauhan langsung memakai versi ini
+				end
+				if RULES[name] then
+					for _, anchor in ipairs(CollectionService:GetTagged(TAG)) do
+						if anchor:GetAttribute("Model") == name then
+							task.spawn(show, anchor)
+							breathe()
+						end
 					end
 				end
 			else
-				if not reported then
+				-- Titik penanda baru lengkap setelah server selesai membangun peta
+				local mapReady = ReplicatedStorage:GetAttribute("MapReady") == true and next(nearest) ~= nil
+				if mapReady then
+					hurry = false
+					localPlayer:SetAttribute("ModelProgress", 1)
+					localPlayer:SetAttribute("ModelReady", true)
+				end
+				if mapReady and not reported then
 					-- Satu baris ringkasan di Output supaya mudah dicek: "gagal 0" berarti semua model tampil asli
 					reported = true
 					local stats = MeshBaker.GetStats()
@@ -458,7 +561,7 @@ function ModelController.Init()
 						unload(other)
 					end
 				end
-				task.wait(1)
+				task.wait(if mapReady then 1 else 0.1)
 			end
 		end
 	end)
@@ -470,8 +573,15 @@ function ModelController.Init()
 			if camera then
 				local eye = camera.CFrame.Position
 				local low = WeatherVFXController.IsLowGraphics()
+				-- Ribuan pohon & semak: kerjakan bergiliran supaya tidak ada satu frame yang berat
+				local turnStart = os.clock()
 				for _, entry in ipairs(table.clone(placed)) do
 					refresh(entry, eye, low)
+					if os.clock() - turnStart > 0.003 then
+						task.wait()
+						turnStart = os.clock()
+						eye = camera.CFrame.Position
+					end
 				end
 			end
 			task.wait(0.3)

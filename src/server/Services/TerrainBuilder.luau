@@ -127,8 +127,8 @@ function TerrainBuilder.Build()
 	end)
 
 	safe("Water", function()
-		terrain.WaterColor = Color3.fromRGB(72, 168, 198)
-		terrain.WaterTransparency = 0.36
+		terrain.WaterColor = Color3.fromRGB(86, 140, 138)
+		terrain.WaterTransparency = 0.5
 		terrain.WaterReflectance = 0.35
 		terrain.WaterWaveSize = 0.14
 		terrain.WaterWaveSpeed = 8
@@ -346,7 +346,7 @@ function TerrainBuilder.Build()
 	paintGroundNoGrass(-116, -88, 20, 88, Enum.Material.Concrete)
 	-- Pelataran Kandang Ternak Besar (-126..-78, 82..122) memakai tanah/pasir rata BEBAS RUMPUT TEMBUS!
 	paintGroundNoGrass(-128, -76, 78, 128, Enum.Material.Ground)
-	paintGroundNoGrass(-119, -85, 89, 115, Enum.Material.Sand)
+	paintGroundNoGrass(-110, -61, 103, 153, Enum.Material.Ground) -- kandang kambing, domba, ayam, & jalan setapaknya
 	paintGroundNoGrass(-80, -18, 18, 92, Enum.Material.Ground)
 	paintGroundNoGrass(18, 82, 18, 54, Enum.Material.Ground)
 	paintGroundNoGrass(18, 82, 64, 108, Enum.Material.Ground)

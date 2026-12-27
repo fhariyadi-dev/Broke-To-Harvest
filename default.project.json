@@ -4,9 +4,7 @@
     "$className": "DataModel",
     "ReplicatedFirst": {
       "$className": "ReplicatedFirst",
-      "LoadingScreen": {
-        "$path": "src/first/LoadingScreen.client.luau"
-      }
+      "$path": "src/first"
     },
     "ReplicatedStorage": {
       "$className": "ReplicatedStorage",

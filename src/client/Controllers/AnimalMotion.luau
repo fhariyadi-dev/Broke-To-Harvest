@@ -24,6 +24,10 @@ local QUADRUPED = {
 		Speed = 2.1, Stride = 1.62, Duty = 0.64, Lift = 0.42, Bob = 0.075, Roll = 0.055, Sway = 0.10, Nod = 0.15, Crouch = 0.12,
 		NeckDown = -1.5, HeadDown = 0.82, NeckDrop = V3(0, -0.44, -0.12), Stretch = 1.42, TailAmp = 0.42, TailSpeed = 1.9,
 	},
+	Goat = {
+		Speed = 2.4, Stride = 1.06, Duty = 0.6, Lift = 0.3, Bob = 0.06, Roll = 0.045, Sway = 0.05, Nod = 0.14, Crouch = 0.08,
+		NeckDown = -1.7, HeadDown = 0.8, NeckDrop = V3(0, -0.4, -0.06), Stretch = 1.14, TailAmp = 0.35, TailSpeed = 8,
+	},
 	Sheep = {
 		Speed = 2.3, Stride = 0.94, Duty = 0.6, Lift = 0.26, Bob = 0.06, Roll = 0.05, Sway = 0.05, Nod = 0.13, Crouch = 0.07,
 		NeckDown = -1.6, HeadDown = 0.9, NeckDrop = V3(0, -0.36, -0.06), Stretch = 1.45, TailAmp = 0.3, TailSpeed = 7,

@@ -38,11 +38,12 @@ local vehiclesFolder: Folder? = nil
 local speedRemote: RemoteEvent? = nil
 
 local RIDE_HEIGHT = 1.42 -- Radius roda 1.25 + 0.17 stud -> kedua ban sepeda menapak jelas di atas jalan & papan jembatan!
-local MAX_FORWARD_SPEED = 48
-local MAX_REVERSE_SPEED = 14
-local ACCEL_RATE = 46
-local DECEL_RATE = 64
-local TURN_SPEED = 2.45
+-- Kecepatan sepeda biasa (+-17 km/jam): sedikit di atas lari pemain, dengan kayuhan yang naik perlahan (0 -> puncak +-2,5 detik)
+local MAX_FORWARD_SPEED = 34
+local MAX_REVERSE_SPEED = 6
+local ACCEL_RATE = 14
+local DECEL_RATE = 24
+local TURN_SPEED = 1.9
 
 local function weldParts(a: BasePart, b: BasePart)
 	local w = Instance.new("WeldConstraint")
@@ -774,7 +775,7 @@ function VehicleService.Init(remotes: Folder)
 			if sendTelemetry and v.DriverPlayer and speedRemote then
 				speedRemote:FireClient(v.DriverPlayer, {
 					Riding = true,
-					SpeedKmh = math.floor(math.abs(v.CurrentSpeed) * 0.9),
+					SpeedKmh = math.floor(math.abs(v.CurrentSpeed) * 0.5 + 0.5),
 				})
 			end
 		end

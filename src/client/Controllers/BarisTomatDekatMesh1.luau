@@ -3,7 +3,7 @@
 return {
 	FileCount = 4,
 	Meshes = {
-		{ VertexCount = 16315, TriangleCount = 18810, Bytes = 308640, Scale = 7.101217, Center = Vector3.new(0.10335, 3.31184, -0.01879), Size = Vector3.new(14.2024, 6.0837, 4.9398), Material = Enum.Material.SmoothPlastic, Leaf = true },
+		{ VertexCount = 16315, TriangleCount = 18810, Bytes = 308640, Scale = 7.101217, Center = Vector3.new(0.10335, 3.31184, -0.01879), Size = Vector3.new(14.2024, 6.0837, 4.9398), Material = Enum.Material.Plaster, Leaf = true },
 		{ VertexCount = 5600, TriangleCount = 8000, Bytes = 115200, Scale = 5.415246, Center = Vector3.new(-0.10925, 2.75088, 0.02471), Size = Vector3.new(10.8305, 3.9466, 1.6161), Material = Enum.Material.SmoothPlastic },
 	},
 	Bones = {  },

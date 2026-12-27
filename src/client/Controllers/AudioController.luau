@@ -23,6 +23,8 @@ local currentWeatherId = "Cerah"
 local bgmSounds: { [string]: Sound } = {}
 local spatialSounds: { Sound } = {}
 local rainSound: Sound? = nil
+local isSheltered = false
+local lastBell = 0
 
 local function createLoopSound(name: string, soundId: string, baseVol: number): Sound?
 	if not soundId or soundId == "" then
@@ -70,6 +72,21 @@ local function detectPlayerZoneTrack(): string
 	return "Village" -- Lembah Hutan & Desa Harmoni (Akustik Hangat Ghibli)
 end
 
+-- Bel sepeda. Rekaman aslinya dimuat sejak awal; bila tidak bisa diputar, dipakai bunyi bawaan Roblox.
+local bellSound: Sound? = nil
+local function getBell(): Sound
+	if bellSound and bellSound.Parent then
+		return bellSound
+	end
+	local s = Instance.new("Sound")
+	s.Name = "BelSepeda"
+	s.SoundId = AudioConfig.BicycleBellSFX
+	s.Volume = 0.7
+	s.Parent = SoundService
+	bellSound = s
+	return s
+end
+
 function AudioController.Init()
 	local citySnd = createLoopSound("CityBGM", AudioConfig.CityBGM, 0.28)
 	if citySnd then
@@ -84,6 +101,8 @@ function AudioController.Init()
 		bgmSounds.Festival = festSnd
 	end
 	rainSound = createLoopSound("RainAmbience", AudioConfig.RainAmbience, 0.30)
+
+	getBell()
 
 	-- === AUDIO ALAM 3D SPASIAL (Gemericik Sungai, Kincir Air, Air Mancur, & Semilir Hutan!) ===
 	local oldSpatial = Workspace:FindFirstChild("DesaHarmoniSpatialAudio")
@@ -161,6 +180,34 @@ function AudioController.Init()
 	end)
 end
 
+-- Di dalam ruangan suara hujan terdengar lebih pelan dan teredam
+local function rainVolume(baseVol: number): number
+	return if isSheltered then baseVol * 0.45 else baseVol
+end
+
+function AudioController.SetSheltered(sheltered: boolean)
+	if sheltered == isSheltered then
+		return
+	end
+	isSheltered = sheltered
+	if not rainSound then
+		return
+	end
+	local eq = rainSound:FindFirstChildOfClass("EqualizerSoundEffect")
+	if not eq then
+		eq = Instance.new("EqualizerSoundEffect")
+		eq.LowGain = 0
+		eq.MidGain = 0
+		eq.HighGain = 0
+		eq.Parent = rainSound
+	end
+	TweenService:Create(eq :: EqualizerSoundEffect, TweenInfo.new(0.6), { HighGain = if sheltered then -14 else 0 }):Play()
+	if currentWeatherId == "Hujan" and not isMusicMuted then
+		local baseVol = (rainSound:GetAttribute("BaseVolume") :: number?) or 0.30
+		TweenService:Create(rainSound, TweenInfo.new(0.6), { Volume = rainVolume(baseVol) }):Play()
+	end
+end
+
 function AudioController.SetWeather(weatherId: string)
 	currentWeatherId = weatherId
 	if not rainSound then
@@ -173,7 +220,7 @@ function AudioController.SetWeather(weatherId: string)
 				rainSound:Play()
 			end)
 		end
-		TweenService:Create(rainSound, TweenInfo.new(1.5), { Volume = baseVol }):Play()
+		TweenService:Create(rainSound, TweenInfo.new(1.5), { Volume = rainVolume(baseVol) }):Play()
 	else
 		TweenService:Create(rainSound, TweenInfo.new(1.5), { Volume = 0 }):Play()
 	end
@@ -181,6 +228,33 @@ end
 
 function AudioController.PlayFestivalMusic()
 	crossfadeTo("Festival")
+end
+
+function AudioController.PlayBell()
+	if isSfxMuted or os.clock() - lastBell < 0.35 then
+		return
+	end
+	lastBell = os.clock()
+	local bell = getBell()
+	if bell.IsLoaded then
+		bell.TimePosition = 0
+		bell:Play()
+		return
+	end
+	-- Cadangan: dua denting pendek bernada tinggi
+	for i = 0, 1 do
+		task.delay(i * 0.16, function()
+			local ping = Instance.new("Sound")
+			ping.SoundId = "rbxasset://sounds/electronicpingshort.wav"
+			ping.Volume = 0.6
+			ping.PlaybackSpeed = 1.9 + i * 0.12
+			ping.Parent = SoundService
+			ping:Play()
+			task.delay(1.5, function()
+				ping:Destroy()
+			end)
+		end)
+	end
 end
 
 function AudioController.PlaySFX(kind: string)

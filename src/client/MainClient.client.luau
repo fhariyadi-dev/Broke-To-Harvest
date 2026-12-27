@@ -205,6 +205,16 @@ local realmRemote = remotes:WaitForChild("PlayRealmTransition") :: RemoteEvent
 realmRemote.OnClientEvent:Connect(function(payload)
 	if type(payload) == "table" then UIController.PlayRealmTransition(payload) end
 end)
+-- Gambar hutannya disiapkan setelah layar muat awal selesai, supaya perpindahan dunia muncul tanpa jeda
+task.spawn(function()
+	while localPlayer:GetAttribute("ModelReady") ~= true or pgInit:FindFirstChild("BrokeToHarvestLoadingScreen") do
+		task.wait(1)
+	end
+	local root = if localPlayer.Character then localPlayer.Character:FindFirstChild("HumanoidRootPart") else nil
+	if root and root:IsA("BasePart") and root.Position.Z > 1500 then
+		(require(game:GetService("ReplicatedFirst"):WaitForChild("SceneScreen") :: any) :: any).Preload("Hutan")
+	end
+end)
 
 -- Minta sinkronisasi awal ke server setelah seluruh listener siap
 local requestSyncRemote = remotes:WaitForChild("RequestInitialSync") :: RemoteEvent

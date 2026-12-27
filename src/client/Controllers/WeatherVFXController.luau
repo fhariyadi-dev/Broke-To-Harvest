@@ -13,13 +13,13 @@ local Workspace = game:GetService("Workspace")
 
 local WeatherConfig = require(ReplicatedStorage.Configs.WeatherConfig)
 
+local AudioController = require(script.Parent:WaitForChild("AudioController"))
+local RainField = require(script.Parent:WaitForChild("RainField"))
+
 local WeatherVFXController = {}
 
 local localPlayer = Players.LocalPlayer
-local rainPart: Part? = nil
-local rainEmitter: ParticleEmitter? = nil
-local splashPart: Part? = nil
-local splashEmitter: ParticleEmitter? = nil
+local shelterTimer = 0
 local starPart: Part? = nil
 local starEmitter: ParticleEmitter? = nil
 local mistBlurEffect: BlurEffect? = nil
@@ -32,12 +32,7 @@ local lowGraphicsMode = false
 
 local function applyVFXState()
 	local rainOn = (currentWeather == "Hujan") and (not lowGraphicsMode)
-	if rainEmitter then
-		rainEmitter.Enabled = rainOn
-	end
-	if splashEmitter then
-		splashEmitter.Enabled = rainOn
-	end
+	RainField.SetEnabled(rainOn)
 	if starEmitter then
 		starEmitter.Enabled = (currentPhase == "Malam") and (not lowGraphicsMode)
 	end
@@ -60,71 +55,11 @@ local function applyVFXState()
 end
 
 local function ensureVFXAnchors()
-	if rainPart and rainPart.Parent then
+	if starPart and starPart.Parent then
 		return
 	end
 
-	-- 1. Lapisan Curah Air Hujan Nyata (VelocityParallel -> garis air hujan vertikal jatuh jelas di depan kamera!)
-	local p = Instance.new("Part")
-	p.Name = "ClientRainAnchor"
-	p.Size = Vector3.new(54, 1, 54)
-	p.Anchored = true
-	p.CanCollide = false
-	p.CastShadow = false
-	p.Transparency = 1
-	p.Parent = Workspace
-
-	local emitter = Instance.new("ParticleEmitter")
-	emitter.Name = "RainDrops"
-	emitter.Orientation = Enum.ParticleOrientation.VelocityParallel
-	emitter.Color = ColorSequence.new(Color3.fromRGB(224, 240, 255))
-	emitter.LightEmission = 0.30
-	emitter.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.25),
-		NumberSequenceKeypoint.new(0.5, 0.14),
-		NumberSequenceKeypoint.new(1, 0.72),
-	})
-	emitter.Size = NumberSequence.new(0.24, 0.22)
-	emitter.Squash = NumberSequence.new(-2.4)
-	emitter.Lifetime = NumberRange.new(0.55, 0.85)
-	emitter.Rate = 420
-	emitter.Speed = NumberRange.new(52, 66)
-	emitter.EmissionDirection = Enum.NormalId.Bottom
-	emitter.SpreadAngle = Vector2.new(4, 4)
-	emitter.Enabled = false
-	emitter.Parent = p
-
-	-- 2. Cipratan & Kabut Tipis Air Hujan di Permukaan Tanah dekat Pemain
-	local sp = Instance.new("Part")
-	sp.Name = "ClientRainSplashAnchor"
-	sp.Size = Vector3.new(44, 0.5, 44)
-	sp.Anchored = true
-	sp.CanCollide = false
-	sp.CastShadow = false
-	sp.Transparency = 1
-	sp.Parent = Workspace
-
-	local spEmit = Instance.new("ParticleEmitter")
-	spEmit.Name = "RainSplash"
-	spEmit.Color = ColorSequence.new(Color3.fromRGB(214, 234, 250))
-	spEmit.LightEmission = 0.2
-	spEmit.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.45),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	spEmit.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.12),
-		NumberSequenceKeypoint.new(1, 0.45),
-	})
-	spEmit.Lifetime = NumberRange.new(0.18, 0.34)
-	spEmit.Rate = 120
-	spEmit.Speed = NumberRange.new(2.5, 5.5)
-	spEmit.EmissionDirection = Enum.NormalId.Top
-	spEmit.SpreadAngle = Vector2.new(45, 45)
-	spEmit.Acceleration = Vector3.new(0, -18, 0)
-	spEmit.Enabled = false
-	spEmit.Parent = sp
-
+	-- Curah hujan & cipratannya diurus RainField (berhenti di atap). Di sini tinggal bintang malam.
 	-- 3. Hamparan Bintang Berkelip di Langit Malam (memperkaya bintang langit malam!)
 	local st = Instance.new("Part")
 	st.Name = "ClientNightStarsAnchor"
@@ -160,10 +95,6 @@ local function ensureVFXAnchors()
 	stEmit.Enabled = false
 	stEmit.Parent = st
 
-	rainPart = p
-	rainEmitter = emitter
-	splashPart = sp
-	splashEmitter = spEmit
 	starPart = st
 	starEmitter = stEmit
 
@@ -399,12 +330,13 @@ local function ensureVFXAnchors()
 			end
 		end
 
-		if rainEmitter and rainEmitter.Enabled and rainPart then
-			rainPart.CFrame = CFrame.new(pos.X, pos.Y + 24, pos.Z)
-			if splashPart then
-				local baseY = if hrp and hrp:IsA("BasePart") then (hrp.Position.Y - 2.6) else math.max(0.2, pos.Y - 8)
-				splashPart.CFrame = CFrame.new(pos.X, baseY, pos.Z)
-			end
+		local rootPos = if hrp and hrp:IsA("BasePart") then hrp.Position else pos
+		RainField.Update(pos, rootPos.Y - 2.6, stepDt)
+		-- Suara hujan teredam saat pemain berada di bawah atap
+		shelterTimer += stepDt
+		if shelterTimer > 0.4 then
+			shelterTimer = 0
+			AudioController.SetSheltered(currentWeather == "Hujan" and RainField.IsSheltered(rootPos))
 		end
 		if starEmitter and starEmitter.Enabled and starPart then
 			starPart.CFrame = CFrame.new(pos.X, pos.Y + 165, pos.Z)

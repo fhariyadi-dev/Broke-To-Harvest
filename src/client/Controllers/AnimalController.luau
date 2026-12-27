@@ -1,6 +1,6 @@
 --!nonstrict
 -- StarterPlayerScripts/Controllers/AnimalController.luau
--- MENAMPILKAN & MENGGERAKKAN SELURUH HEWAN di layar pemain (60 FPS): sapi, domba, ayam, ikan sungai, & kupu-kupu.
+-- MENAMPILKAN & MENGGERAKKAN SELURUH HEWAN di layar pemain (60 FPS): sapi, kambing, domba, ayam, ikan sungai, & kupu-kupu.
 --   * Server hanya mengirim posisi & perilaku ternak; bentuk 3D dan animasinya dibuat di sini.
 --   * Tubuh = ruas-ruas mesh bersendi bulat (data di AnimalMesh*.luau), dibuat lewat EditableMesh lalu
 --     digerakkan satu per satu, sehingga kaki, leher, dan ekor pasti ikut bergerak di semua perangkat.
@@ -21,7 +21,13 @@ local AnimalController = {}
 local LIVESTOCK_TAG = "HewanTernak"
 local VIEW_DISTANCE = 190 -- lebih jauh dari ini hewan tidak digerakkan (hemat CPU)
 local VIEW_DISTANCE_LOW = 80 -- Mode Grafis Ringan
-local MATERIALS = { Sheep = Enum.Material.Fabric }
+-- Bulu memakai Plaster (tidak mengilap) supaya warna tiap helainya terlihat apa adanya
+local MATERIALS = {
+	Cow = Enum.Material.Plaster,
+	Goat = Enum.Material.Plaster,
+	Sheep = Enum.Material.Plaster,
+	Chicken = Enum.Material.Plaster,
+}
 
 local folder: Folder
 local species: { [string]: any } = {}
@@ -87,7 +93,13 @@ local function loadSpecies(kind: string)
 	local info = { Data = data, Templates = {}, Ready = false }
 	species[kind] = info
 	local ok, err = pcall(function()
-		local raw = decode(data.Data)
+		local chunks = data.Data
+		for k = 2, data.FileCount or 1 do
+			local more = require(script.Parent:WaitForChild("AnimalMesh" .. kind .. tostring(k)))
+			table.move(more.Data, 1, #more.Data, #chunks + 1, chunks)
+			more.Data = nil
+		end
+		local raw = decode(chunks)
 		for v = 1, data.VariantCount do
 			local parts, base = {}, 0
 			for i, seg in ipairs(data.Segments) do
@@ -97,6 +109,9 @@ local function loadSpecies(kind: string)
 				part.Name = data.Bones[seg.Bone].Name
 				part.Color = Color3.new(1, 1, 1)
 				part.Material = MATERIALS[kind] or Enum.Material.SmoothPlastic
+				pcall(function()
+					(part :: any).DoubleSided = true -- helai bulu & sayap terlihat dari dua sisi
+				end)
 				part.CastShadow = kind ~= "Fish" and kind ~= "Butterfly"
 				parts[i] = part
 				if i % 3 == 0 then
@@ -407,7 +422,12 @@ function AnimalController.Init()
 		folder = Instance.new("Folder")
 		folder.Name = "HewanKlien"
 		folder.Parent = Workspace
-		for _, kind in ipairs({ "Cow", "Sheep", "Chicken", "Butterfly", "Fish" }) do
+		-- Dahulukan model di sekitar pemain (lihat ModelController); hewan menyusul
+		local waited = os.clock()
+		while Players.LocalPlayer:GetAttribute("ModelReady") ~= true and os.clock() - waited < 25 do
+			task.wait(0.25)
+		end
+		for _, kind in ipairs({ "Cow", "Goat", "Sheep", "Chicken", "Butterfly", "Fish" }) do
 			loadSpecies(kind)
 		end
 		for _, model in ipairs(CollectionService:GetTagged(LIVESTOCK_TAG)) do

@@ -21,6 +21,7 @@ local AudioConfig = {
 	-- SFX Interaksi Singkat
 	ClickSFX = "rbxassetid://9119713951",         -- Roblox Official SFX: Switch 2 (Klik tombol & interaksi halus)
 	SuccessSFX = "rbxassetid://4612375233",       -- Chime Sukses (Panen, Naik Level, Mancing, Selesai Misi)
+	BicycleBellSFX = "rbxassetid://9125390319",   -- ProSoundEffects: Bicycle Bell Ringing Single Double (bel sepeda)
 	AlertSFX = "rbxassetid://9125402735",         -- Roblox Official SFX: Alert Cue (Tanda sambaran ikan & peringatan hama)
 }
 

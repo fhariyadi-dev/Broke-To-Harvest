@@ -4,9 +4,9 @@
 -- Kartu Cuaca & Hari, Hotbar 1-5, Toko + Prosedur Edukasi, Buku Edukasi, Inventaris, & Toast Notifikasi).
 
 local Debris = game:GetService("Debris")
-local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
+local ReplicatedFirst = game:GetService("ReplicatedFirst")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
@@ -3449,289 +3449,38 @@ function UIController.PlaySleepTransition(payload: any)
 	end)
 end
 
--- Loading Screen Transisi Alam Lain — Gaya Sinematik Widescreen Bab Cerita (Letterbox + Camera Blur + Minimalist Bottom Progress!)
+-- Layar perpindahan dunia (Kebun Riset -> hutan). Bergambar, dan baru dibuka setelah hutan di sekitar pemain selesai dimuat.
+local REALM_TELEPORT_SECONDS = 1.35 -- server memindahkan karakter sekian detik setelah layar muncul
 function UIController.PlayRealmTransition(payload: any)
 	task.spawn(function()
-		local existing = playerGui:FindFirstChild("RealmTransitionGui")
-		if existing then
-			existing:Destroy()
+		if playerGui:FindFirstChild("RealmTransitionGui") then
+			return
 		end
-		local oldBlur = Lighting:FindFirstChild("RealmTransitionBlur")
-		if oldBlur then
-			oldBlur:Destroy()
-		end
-
-		local blur = Instance.new("BlurEffect")
-		blur.Name = "RealmTransitionBlur"
-		blur.Size = 0
-		blur.Parent = Lighting
-
-		local gui = Instance.new("ScreenGui")
-		gui.Name = "RealmTransitionGui"
-		gui.IgnoreGuiInset = true
-		gui.ResetOnSpawn = false
-		gui.DisplayOrder = 95
-		gui.Parent = playerGui
-
-		-- Latar sinematik hangat-gelap penuh (tanpa kotak kartu atau lingkaran besar di tengah!)
-		local backdrop = Instance.new("Frame")
-		backdrop.Size = UDim2.fromScale(1, 1)
-		backdrop.BackgroundColor3 = Color3.fromRGB(15, 16, 14)
-		backdrop.BackgroundTransparency = 1
-		backdrop.BorderSizePixel = 0
-		backdrop.ZIndex = 1
-		backdrop.Parent = gui
-
-		local bgGrad = Instance.new("UIGradient")
-		bgGrad.Rotation = 90
-		bgGrad.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0.0, Color3.fromRGB(12, 14, 15)),
-			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(22, 26, 23)),
-			ColorSequenceKeypoint.new(1.0, Color3.fromRGB(14, 16, 14)),
+		local SceneScreen = require(ReplicatedFirst:WaitForChild("SceneScreen") :: any) :: any
+		local screen = SceneScreen.Open({
+			Name = "RealmTransitionGui",
+			Scene = "Hutan",
+			Title = tostring(payload.Title or "Hujan & Kabut Sore"),
+			Subtitle = tostring(payload.Subtitle or "Langkah pulang terasa semakin berat di tengah kabut."),
+			Note = "Sapa TANIRO di tepi jalan, lalu cari gubuk tua di dalam hutan.",
+			Order = 95,
+			FadeIn = 0.7,
 		})
-		bgGrad.Parent = backdrop
-
-		-- Bar sinematik atas & bawah (Widescreen Cinema Letterbox) yang meluncur halus
-		local topBar = Instance.new("Frame")
-		topBar.Size = UDim2.new(1, 0, 0, 62)
-		topBar.Position = UDim2.fromOffset(0, -64)
-		topBar.BackgroundColor3 = Color3.fromRGB(7, 8, 7)
-		topBar.BorderSizePixel = 0
-		topBar.ZIndex = 6
-		topBar.Parent = gui
-
-		local bottomBar = Instance.new("Frame")
-		bottomBar.Size = UDim2.new(1, 0, 0, 62)
-		bottomBar.Position = UDim2.new(0, 0, 1, 2)
-		bottomBar.BackgroundColor3 = Color3.fromRGB(7, 8, 7)
-		bottomBar.BorderSizePixel = 0
-		bottomBar.ZIndex = 6
-		bottomBar.Parent = gui
-
-		-- Emblem bintang kompas minimalis berputar lembut di atas judul bab
-		local emblemHolder = Instance.new("Frame")
-		emblemHolder.Size = UDim2.fromOffset(36, 36)
-		emblemHolder.Position = UDim2.new(0.5, 0, 0.36, 0)
-		emblemHolder.AnchorPoint = Vector2.new(0.5, 0.5)
-		emblemHolder.BackgroundTransparency = 1
-		emblemHolder.ZIndex = 4
-		emblemHolder.Parent = gui
-
-		local needleV = Instance.new("Frame")
-		needleV.Size = UDim2.fromOffset(1, 30)
-		needleV.Position = UDim2.fromScale(0.5, 0.5)
-		needleV.AnchorPoint = Vector2.new(0.5, 0.5)
-		needleV.BackgroundColor3 = Color3.fromRGB(218, 192, 134)
-		needleV.BackgroundTransparency = 1
-		needleV.BorderSizePixel = 0
-		needleV.ZIndex = 4
-		needleV.Parent = emblemHolder
-
-		local needleH = Instance.new("Frame")
-		needleH.Size = UDim2.fromOffset(30, 1)
-		needleH.Position = UDim2.fromScale(0.5, 0.5)
-		needleH.AnchorPoint = Vector2.new(0.5, 0.5)
-		needleH.BackgroundColor3 = Color3.fromRGB(218, 192, 134)
-		needleH.BackgroundTransparency = 1
-		needleH.BorderSizePixel = 0
-		needleH.ZIndex = 4
-		needleH.Parent = emblemHolder
-
-		local emblemCore = Instance.new("Frame")
-		emblemCore.Size = UDim2.fromOffset(7, 7)
-		emblemCore.Position = UDim2.fromScale(0.5, 0.5)
-		emblemCore.AnchorPoint = Vector2.new(0.5, 0.5)
-		emblemCore.Rotation = 45
-		emblemCore.BackgroundColor3 = Color3.fromRGB(244, 222, 162)
-		emblemCore.BackgroundTransparency = 1
-		emblemCore.BorderSizePixel = 0
-		emblemCore.ZIndex = 5
-		emblemCore.Parent = emblemHolder
-
-		-- Tipografi Editorial Bab Cerita (tanpa kotak latar di tengah)
-		local chapterLbl = Instance.new("TextLabel")
-		chapterLbl.Size = UDim2.new(0.8, 0, 0, 22)
-		chapterLbl.Position = UDim2.new(0.5, 0, 0.42, 0)
-		chapterLbl.AnchorPoint = Vector2.new(0.5, 0.5)
-		chapterLbl.BackgroundTransparency = 1
-		chapterLbl.Font = Enum.Font.BuilderSansBold
-		chapterLbl.TextSize = 14
-		chapterLbl.TextColor3 = Color3.fromRGB(196, 176, 128)
-		chapterLbl.TextTransparency = 1
-		chapterLbl.Text = "BAB I  ,   PERJALANAN KE SEBERANG KABUT"
-		chapterLbl.ZIndex = 4
-		chapterLbl.Parent = gui
-
-		local titleLbl = Instance.new("TextLabel")
-		titleLbl.Size = UDim2.new(0.84, 0, 0, 52)
-		titleLbl.Position = UDim2.new(0.5, 0, 0.48, 0)
-		titleLbl.AnchorPoint = Vector2.new(0.5, 0.5)
-		titleLbl.BackgroundTransparency = 1
-		titleLbl.Font = Enum.Font.BuilderSansBold
-		titleLbl.TextSize = 40
-		titleLbl.TextColor3 = Color3.fromRGB(250, 244, 228)
-		titleLbl.TextTransparency = 1
-		titleLbl.Text = tostring(payload.Title or "Hujan & Kabut Sore")
-		titleLbl.ZIndex = 4
-		titleLbl.Parent = gui
-
-		local hairline = Instance.new("Frame")
-		hairline.Size = UDim2.fromOffset(180, 1)
-		hairline.Position = UDim2.new(0.5, 0, 0.535, 0)
-		hairline.AnchorPoint = Vector2.new(0.5, 0.5)
-		hairline.BackgroundColor3 = Color3.fromRGB(184, 162, 114)
-		hairline.BackgroundTransparency = 1
-		hairline.BorderSizePixel = 0
-		hairline.ZIndex = 4
-		hairline.Parent = gui
-
-		local quoteLbl = Instance.new("TextLabel")
-		quoteLbl.Size = UDim2.new(1, -40, 0, 54)
-		local quoteLimit = Instance.new("UISizeConstraint")
-		quoteLimit.MaxSize = Vector2.new(640, 54)
-		quoteLimit.Parent = quoteLbl
-		quoteLbl.Position = UDim2.new(0.5, 0, 0.59, 0)
-		quoteLbl.AnchorPoint = Vector2.new(0.5, 0.5)
-		quoteLbl.BackgroundTransparency = 1
-		quoteLbl.Font = Enum.Font.BuilderSansBold
-		quoteLbl.TextSize = 17
-		quoteLbl.TextWrapped = true
-		quoteLbl.TextColor3 = Color3.fromRGB(214, 212, 202)
-		quoteLbl.TextTransparency = 1
-		quoteLbl.Text = tostring(payload.Subtitle or "Langkah pulang terasa semakin berat di tengah kabut... kelopak matamu berkedip sejenak.")
-		quoteLbl.ZIndex = 4
-		quoteLbl.Parent = gui
-
-		-- Area Loading Minimalis di Tepi Bawah Layar (gaya RPG modern: teks tujuan di kiri, persentase di kanan, garis tipis 3px!)
-		local destLbl = Instance.new("TextLabel")
-		destLbl.Size = UDim2.new(0.65, 0, 0, 22)
-		destLbl.Position = UDim2.new(0.07, 0, 1, -112)
-		destLbl.BackgroundTransparency = 1
-		destLbl.Font = Enum.Font.BuilderSansBold
-		destLbl.TextSize = 15
-		destLbl.TextXAlignment = Enum.TextXAlignment.Left
-		destLbl.TextColor3 = Color3.fromRGB(236, 226, 202)
-		destLbl.TextTransparency = 1
-		destLbl.Text = "Menuju  •  Jalanan Hutan & Gubuk Petani Tua"
-		destLbl.ZIndex = 7
-		destLbl.Parent = gui
-
-		local hintLbl = Instance.new("TextLabel")
-		hintLbl.Size = UDim2.new(0.68, 0, 0, 18)
-		hintLbl.Position = UDim2.new(0.07, 0, 1, -90)
-		hintLbl.BackgroundTransparency = 1
-		hintLbl.Font = Enum.Font.BuilderSans
-		hintLbl.TextSize = 15
-		hintLbl.TextXAlignment = Enum.TextXAlignment.Left
-		hintLbl.TextColor3 = Color3.fromRGB(164, 168, 158)
-		hintLbl.TextTransparency = 1
-		hintLbl.Text = "Sapa TANIRO di tepi jalan hutan, lalu bersihkan Gubuk Tua untuk mengambil sarung tangan."
-		hintLbl.ZIndex = 7
-		hintLbl.Parent = gui
-
-		local pctLbl = Instance.new("TextLabel")
-		pctLbl.Size = UDim2.fromOffset(90, 28)
-		pctLbl.Position = UDim2.new(0.93, -90, 1, -108)
-		pctLbl.BackgroundTransparency = 1
-		pctLbl.Font = Enum.Font.BuilderSansBold
-		pctLbl.TextSize = 22
-		pctLbl.TextXAlignment = Enum.TextXAlignment.Right
-		pctLbl.TextColor3 = Color3.fromRGB(236, 208, 140)
-		pctLbl.TextTransparency = 1
-		pctLbl.Text = "0%"
-		pctLbl.ZIndex = 7
-		pctLbl.Parent = gui
-
-		local lineTrack = Instance.new("Frame")
-		lineTrack.Size = UDim2.new(0.86, 0, 0, 3)
-		lineTrack.Position = UDim2.new(0.07, 0, 1, -68)
-		lineTrack.BackgroundColor3 = Color3.fromRGB(48, 52, 46)
-		lineTrack.BackgroundTransparency = 1
-		lineTrack.BorderSizePixel = 0
-		lineTrack.ZIndex = 7
-		lineTrack.Parent = gui
-		addCorner(lineTrack, 2)
-
-		local lineFill = Instance.new("Frame")
-		lineFill.Size = UDim2.fromScale(0.02, 1)
-		lineFill.BackgroundColor3 = Color3.fromRGB(234, 204, 134)
-		lineFill.BackgroundTransparency = 1
-		lineFill.BorderSizePixel = 0
-		lineFill.ZIndex = 8
-		lineFill.Parent = lineTrack
-		addCorner(lineFill, 2)
-
-		-- Update angka persentase secara halus mengikuti lebar garis
-		local running = true
-		task.spawn(function()
-			while running and lineFill.Parent do
-				local pct = math.clamp(math.floor(lineFill.Size.X.Scale * 100 + 0.5), 0, 100)
-				pctLbl.Text = tostring(pct) .. "%"
-				emblemHolder.Rotation = (emblemHolder.Rotation + 0.8) % 360
-				task.wait(0.03)
+		screen.SetProgress(0.12, "Menembus kabut")
+		task.wait(REALM_TELEPORT_SECONDS + 1.6)
+		screen.SetProgress(0.45, "Memasuki hutan")
+		local started = os.clock()
+		while os.clock() - started < 20 do
+			local ready = localPlayer:GetAttribute("ModelReady") == true
+			if ready and os.clock() - started > 1.4 then
+				break
 			end
-		end)
-
-		-- 1. Blur kamera naik + letterbox masuk + layar bab cerita muncul lembut
-		TweenService:Create(blur, TweenInfo.new(0.55, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), { Size = 22 }):Play()
-		TweenService:Create(topBar, TweenInfo.new(0.5, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(0, 0) }):Play()
-		TweenService:Create(bottomBar, TweenInfo.new(0.5, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { Position = UDim2.new(0, 0, 1, -62) }):Play()
-		TweenService:Create(backdrop, TweenInfo.new(0.6), { BackgroundTransparency = 0 }):Play()
-		task.wait(0.45)
-
-		TweenService:Create(needleV, TweenInfo.new(0.45), { BackgroundTransparency = 0.25 }):Play()
-		TweenService:Create(needleH, TweenInfo.new(0.45), { BackgroundTransparency = 0.25 }):Play()
-		TweenService:Create(emblemCore, TweenInfo.new(0.45), { BackgroundTransparency = 0.05 }):Play()
-		TweenService:Create(chapterLbl, TweenInfo.new(0.45), { TextTransparency = 0 }):Play()
-		TweenService:Create(titleLbl, TweenInfo.new(0.5), { TextTransparency = 0 }):Play()
-		TweenService:Create(hairline, TweenInfo.new(0.5), { BackgroundTransparency = 0.35 }):Play()
-		TweenService:Create(quoteLbl, TweenInfo.new(0.55), { TextTransparency = 0 }):Play()
-		TweenService:Create(destLbl, TweenInfo.new(0.45), { TextTransparency = 0 }):Play()
-		TweenService:Create(hintLbl, TweenInfo.new(0.5), { TextTransparency = 0 }):Play()
-		TweenService:Create(pctLbl, TweenInfo.new(0.45), { TextTransparency = 0 }):Play()
-		TweenService:Create(lineTrack, TweenInfo.new(0.45), { BackgroundTransparency = 0.2 }):Play()
-		TweenService:Create(lineFill, TweenInfo.new(0.45), { BackgroundTransparency = 0 }):Play()
-
-		-- 2. Kemajuan loading 0% -> 60% -> pergantian judul tempat baru -> 100%
-		TweenService:Create(lineFill, TweenInfo.new(1.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = UDim2.fromScale(0.60, 1) }):Play()
-		task.wait(1.15)
-
-		TweenService:Create(titleLbl, TweenInfo.new(0.22), { TextTransparency = 1 }):Play()
-		TweenService:Create(quoteLbl, TweenInfo.new(0.22), { TextTransparency = 1 }):Play()
-		task.wait(0.22)
-		titleLbl.Text = "Rimba Selatan Desa Harmoni"
-		quoteLbl.Text = "Suara hujan menghilang, berganti semilir angin hutan dan cahaya hangat di sela pepohonan."
-		TweenService:Create(titleLbl, TweenInfo.new(0.32), { TextTransparency = 0 }):Play()
-		TweenService:Create(quoteLbl, TweenInfo.new(0.32), { TextTransparency = 0 }):Play()
-
-		TweenService:Create(lineFill, TweenInfo.new(1.1, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), { Size = UDim2.fromScale(1.0, 1) }):Play()
-		task.wait(1.15)
-		pctLbl.Text = "100%"
-		task.wait(0.35)
-
-		-- 3. Buka tirai sinematik: teks menghilang -> latar & blur pudar -> letterbox bergeser keluar layar!
-		running = false
-		TweenService:Create(needleV, TweenInfo.new(0.35), { BackgroundTransparency = 1 }):Play()
-		TweenService:Create(needleH, TweenInfo.new(0.35), { BackgroundTransparency = 1 }):Play()
-		TweenService:Create(emblemCore, TweenInfo.new(0.35), { BackgroundTransparency = 1 }):Play()
-		TweenService:Create(chapterLbl, TweenInfo.new(0.35), { TextTransparency = 1 }):Play()
-		TweenService:Create(titleLbl, TweenInfo.new(0.4), { TextTransparency = 1 }):Play()
-		TweenService:Create(hairline, TweenInfo.new(0.35), { BackgroundTransparency = 1 }):Play()
-		TweenService:Create(quoteLbl, TweenInfo.new(0.4), { TextTransparency = 1 }):Play()
-		TweenService:Create(destLbl, TweenInfo.new(0.35), { TextTransparency = 1 }):Play()
-		TweenService:Create(hintLbl, TweenInfo.new(0.35), { TextTransparency = 1 }):Play()
-		TweenService:Create(pctLbl, TweenInfo.new(0.35), { TextTransparency = 1 }):Play()
-		TweenService:Create(lineTrack, TweenInfo.new(0.35), { BackgroundTransparency = 1 }):Play()
-		TweenService:Create(lineFill, TweenInfo.new(0.35), { BackgroundTransparency = 1 }):Play()
-		task.wait(0.25)
-
-		TweenService:Create(backdrop, TweenInfo.new(0.75, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
-		TweenService:Create(blur, TweenInfo.new(0.85, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), { Size = 0 }):Play()
-		TweenService:Create(topBar, TweenInfo.new(0.7, Enum.EasingStyle.Quart, Enum.EasingDirection.In), { Position = UDim2.fromOffset(0, -64) }):Play()
-		TweenService:Create(bottomBar, TweenInfo.new(0.7, Enum.EasingStyle.Quart, Enum.EasingDirection.In), { Position = UDim2.new(0, 0, 1, 2) }):Play()
-		task.wait(0.9)
-		blur:Destroy()
-		gui:Destroy()
+			screen.SetProgress(0.45 + 0.45 * math.min(1, (os.clock() - started) / 5), nil)
+			task.wait(0.15)
+		end
+		screen.SetProgress(1, "Tiba di tepi hutan")
+		task.wait(0.6)
+		screen.Close(1.2)
 	end)
 end
 
@@ -3741,11 +3490,7 @@ local function honkVespa()
 	if not isRidingVespa then
 		return
 	end
-	UIController.ShowToast({
-		Title = "Kring, kring!",
-		Message = "Bel kuningan Sepeda Desa berdering, santai bersepeda melintasi hutan & pegunungan!",
-		Kind = "Info",
-	})
+	AudioController.PlayBell()
 end
 
 function UIController.UpdateVespaHUD(riding: boolean, speedKmh: number)
@@ -3754,6 +3499,10 @@ function UIController.UpdateVespaHUD(riding: boolean, speedKmh: number)
 		return
 	end
 	vespaCard.Visible = riding and (playerGui:GetAttribute("HideAllHUD") ~= true)
+	-- Notifikasi turun ke bawah kartu sepeda supaya tidak saling menutupi
+	if toastContainer then
+		toastContainer.Position = UDim2.new(0.5, 0, 0, if riding then 110 else 54)
+	end
 	if riding and vespaSpeedLbl then
 		vespaSpeedLbl.Text = tostring(speedKmh) .. " km/jam"
 	end

@@ -283,7 +283,12 @@ end
 
 -- === POHON 3D REALISTIS MULTI-SPESIES (OAK BERCABANG & CEMARA GUNUNG — ANTI TUMPUK, ANTI ACAK-ACAKAN, & ANTI MELAYANG!) ===
 local treeSeedCounter = 0
-local placedTreeCoords: { { number } } = {}
+-- Letak pohon yang sudah ditanam, dikelompokkan per kotak 12 stud supaya pemeriksaan jarak tetap cepat untuk ribuan pohon
+local TREE_CELL = 12
+local placedTreeCoords: { [number]: { { number } } } = {}
+local function treeCell(x: number, z: number): number
+	return (math.floor(x / TREE_CELL) + 500) * 10000 + math.floor(z / TREE_CELL) + 500
+end
 
 -- Daftar zona terlarang pohon (rumah warga, toko, gubuk, kebun, greenhouse, lumbung, alun-alun, pos penelitian)
 local TREE_BLOCKED_POINTS = {
@@ -307,13 +312,30 @@ local TREE_BLOCKED_POINTS = {
 	{ 0, -10, 32 }, -- Alun-alun
 	{ -102, 36, 30 }, -- Greenhouse
 	{ -102, 74, 26 }, -- Lumbung
-	{ -102, 104, 30 }, -- Kandang Ternak Besar (bebas pohon!)
+	{ -103, 101, 22 }, -- Kandang sapi
+	{ -118, 101, 14 },
+	{ -97, 122, 17 }, -- Kandang kambing
+	{ -97, 142, 17 }, -- Kandang domba
+	{ -71, 114, 15 }, -- Kandang ayam
+	{ -83, 128, 11 }, -- Jalan setapak antar kandang
+	{ -83, 146, 11 },
 	{ -124, 14, 22 }, -- Kincir Air
 	{ -60, -295, 24 }, -- Kincir Angin
 	{ 50, 2136, 36 }, -- Greenhouse Penelitian
-	{ 0, 2134, 20 }, -- Gazebo Penelitian
+	{ 0, 2134, 22 }, -- Gazebo Penelitian
 	{ -72, 2141, 28 }, -- Laboratorium Lapangan
+	{ 98, 190, 13 }, -- Saung sawah timur
+	{ -88, 230, 13 }, -- Saung sawah barat
 }
+
+-- Papan jalan & gapura di tepi jalan selatan: { letak Z, geser dari tengah jalan, jari-jari bebas pohon }
+for _, spot in ipairs({
+	{ 230, -20, 13 }, { 470, 20, 13 }, { 662, -20, 13 }, { 902, -20, 13 }, -- papan jalan
+	{ 136, 15.5, 11 }, { 632, 14.5, 11 }, -- papan persimpangan
+	{ 525, 0, 24 }, { 525, 17, 9 }, { 525, -17, 9 }, -- gapura
+}) do
+	table.insert(TREE_BLOCKED_POINTS, { TerrainBuilder.GetSouthRoadX(spot[1]) + spot[2], spot[1], spot[3] })
+end
 
 local function isClearForTree(x: number, z: number): boolean
 	-- Jangan pernah menaruh pohon di dalam area 3 lahan pertanian utama & jalan paping kelilingnya!
@@ -346,6 +368,11 @@ local function isClearForTree(x: number, z: number): boolean
 	end
 	-- Jangan di atas koridor Jalan Tanah Lika-Liku Selatan (diperpanjang hingga Z = 1005), Timur, Barat, & Utara!
 	if z >= 110 and z <= 1005 then
+		for _, o in ipairs({ -9, 9 }) do
+			if math.abs(x - TerrainBuilder.GetSouthRoadX(z + o)) < 10 then
+				return false
+			end
+		end
 		local roadX = TerrainBuilder.GetSouthRoadX(z)
 		if math.abs(x - roadX) < 15.5 then
 			return false
@@ -355,10 +382,20 @@ local function isClearForTree(x: number, z: number): boolean
 		if math.abs(z - TerrainBuilder.GetEastTrailZ(x)) < 13.0 then
 			return false
 		end
+		for _, o in ipairs({ -8, 8 }) do -- tikungan tajam: periksa juga ruas jalan di sebelahnya
+			if math.abs(z - TerrainBuilder.GetEastTrailZ(x + o)) < 9 then
+				return false
+			end
+		end
 	end
 	if x <= -166 and x >= -790 then
 		if math.abs(z - TerrainBuilder.GetWestTrailZ(x)) < 13.0 then
 			return false
+		end
+		for _, o in ipairs({ -8, 8 }) do -- tikungan tajam: periksa juga ruas jalan di sebelahnya
+			if math.abs(z - TerrainBuilder.GetWestTrailZ(x + o)) < 9 then
+				return false
+			end
 		end
 	end
 	if z <= -134 and z >= -750 then
@@ -396,12 +433,46 @@ local function isClearForTree(x: number, z: number): boolean
 			return false
 		end
 	end
-	-- Cek jarak minimal antar pohon (10.5 stud) agar pepohonan rapi alami, tidak tumpang-tindih acak-acakan!
-	for _, pt in ipairs(placedTreeCoords) do
-		local dx = x - pt[1]
-		local dz = z - pt[2]
-		if (dx * dx + dz * dz) < (10.5 * 10.5) then
+	-- Cek jarak minimal antar pohon (10.5 stud) supaya batangnya tidak saling menembus
+	for ox = -1, 1 do
+		for oz = -1, 1 do
+			for _, pt in ipairs(placedTreeCoords[treeCell(x + ox * TREE_CELL, z + oz * TREE_CELL)] or {}) do
+				local dx = x - pt[1]
+				local dz = z - pt[2]
+				if (dx * dx + dz * dz) < (10.5 * 10.5) then
+					return false
+				end
+			end
+		end
+	end
+	return true
+end
+
+-- Semak lebih pendek dari pohon: boleh di sela batang, asal tidak di jalan, sungai, halaman, atau bangunan
+local function isClearForBush(x: number, z: number): boolean
+	if z >= 352 and z <= 428 then
+		return false
+	end
+	if math.abs(x - TerrainBuilder.GetSouthRoadX(z)) < 11.5 or (x <= 96 and x >= -96 and z <= 124) or (x >= -172 and x <= -118) then
+		return false
+	end
+	for _, spot in ipairs({ TerrainBuilder.GetForestHutPos(), TerrainBuilder.GetForestTaniroPos(), TerrainBuilder.GetForestWakePos(), TerrainBuilder.GetForestMistPos() }) do
+		if (x - spot.X) ^ 2 + (z - spot.Z) ^ 2 < 17 * 17 then
 			return false
+		end
+	end
+	for _, bp in ipairs(TREE_BLOCKED_POINTS) do
+		if (x - bp[1]) ^ 2 + (z - bp[2]) ^ 2 < bp[3] * bp[3] then
+			return false
+		end
+	end
+	for ox = -1, 1 do
+		for oz = -1, 1 do
+			for _, pt in ipairs(placedTreeCoords[treeCell(x + ox * TREE_CELL, z + oz * TREE_CELL)] or {}) do
+				if (x - pt[1]) ^ 2 + (z - pt[2]) ^ 2 < 3.2 * 3.2 then
+					return false
+				end
+			end
 		end
 	end
 	return true
@@ -483,11 +554,13 @@ local function buildRealisticTree(parent: Instance, pos: Vector3, scale: number,
 		minGY = math.min(gy0, gy1, gy2, gy3, gy4)
 		maxGY = math.max(gy0, gy1, gy2, gy3, gy4)
 	end
-	if (maxGY - minGY) > 4.2 or minGY < -0.8 then
+	if (maxGY - minGY) > 6.4 or minGY < -0.8 then
 		return
 	end
 
-	table.insert(placedTreeCoords, { pos.X, pos.Z })
+	local cell = treeCell(pos.X, pos.Z)
+	placedTreeCoords[cell] = placedTreeCoords[cell] or {}
+	table.insert(placedTreeCoords[cell], { pos.X, pos.Z })
 	treeSeedCounter += 1
 	local seed = treeSeedCounter
 	local basePos = Vector3.new(pos.X, minGY, pos.Z)
@@ -658,6 +731,27 @@ placeLocalTree = function(parent: Instance, kind: string, basePos: Vector3, scal
 		})
 		trunk.CastShadow = false
 	end
+end
+
+-- Semak lantai hutan (hanya tampilan; pemain bisa berjalan menembusnya)
+local BUSH_COLORS: { [string]: Color3 } = {
+	SemakPakis = Color3.fromRGB(78, 122, 50),
+	SemakDaun = Color3.fromRGB(70, 112, 48),
+	SemakTalas = Color3.fromRGB(82, 130, 58),
+}
+local function placeBush(parent: Instance, kind: string, x: number, z: number, seed: number)
+	local spareFolder = getSpareFolder()
+	if not spareFolder:FindFirstChild(kind) then
+		local spare = Instance.new("Model")
+		spare.Name = kind
+		addSpareBall(spare, Vector3.new(3.8, 2.6, 3.8), Vector3.new(0, 1.2, 0), BUSH_COLORS[kind])
+		spare.WorldPivot = CFrame.identity
+		spare.Parent = spareFolder
+	end
+	local cf = CFrame.new(x, TerrainBuilder.GetGroundY(x, z) - 0.1, z) * CFrame.Angles(0, math.rad(seed * 137 % 360), 0)
+	local anchor = placeSharedAnchor(parent, kind, cf, 0.75 + (seed * 37 % 60) / 100)
+	local shade = 0.84 + (seed * 53 % 17) / 100
+	anchor:SetAttribute("Warna", Color3.new(math.min(1, shade + 0.05), shade, shade - 0.05))
 end
 
 -- Bangunan dari BuildingShellConfig: dinding, lantai, kaca, atap, dan tabrakan perabotnya
@@ -1210,6 +1304,35 @@ local function makeOrganicMesh(parent: Instance, name: string, size: Vector3, cf
 	sm.Parent = p
 	p.Parent = parent
 	return p
+end
+
+-- Papan nama desa: huruf cat polos di atas papan, beberapa baris rata tengah
+local function addVillageBoard(board: BasePart, face: Enum.NormalId, lines: { { Text: string, Height: number, Bold: boolean? } }, ink: Color3?)
+	local sg = Instance.new("SurfaceGui")
+	sg.Name = "TulisanPapan_" .. face.Name
+	sg.Face = face
+	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	sg.PixelsPerStud = if board.Size.X > 6 then 40 else 110
+	sg.LightInfluence = 0.75
+	sg.MaxDistance = 260
+	sg.Parent = board
+	local total = 0
+	for _, line in ipairs(lines) do
+		total += line.Height
+	end
+	local top = (1 - total) / 2
+	for _, line in ipairs(lines) do
+		local label = Instance.new("TextLabel")
+		label.BackgroundTransparency = 1
+		label.Position = UDim2.fromScale(0.04, top)
+		label.Size = UDim2.fromScale(0.92, line.Height)
+		label.Font = if line.Bold then Enum.Font.BuilderSansBold else Enum.Font.BuilderSansMedium
+		label.Text = line.Text
+		label.TextColor3 = ink or Color3.fromRGB(232, 230, 216)
+		label.TextScaled = true
+		label.Parent = sg
+		top += line.Height
+	end
 end
 
 local function buildResearchRealisticCrop(parent: Instance, pos: Vector3, kind: string)
@@ -4040,29 +4163,42 @@ local function buildWindingForestAndMountainRoads(parent: Instance)
 		16.5
 	)
 
-	-- Gerbang Batu Pegunungan Sebelum Masuk ke Desa Harmoni (di Z = 525, di utara Gubuk Tua!)
+	-- Gapura desa: tiang bata, papan nama, dan atap genteng seperti gerbang masuk desa pada umumnya (di Z = 525)
 	local gateX = TerrainBuilder.GetSouthRoadX(525)
 	local gateNextX = TerrainBuilder.GetSouthRoadX(511)
 	local gateCF = CFrame.lookAt(Vector3.new(gateX, 0, 525), Vector3.new(gateNextX, 0, 511))
-	for _, gx in ipairs({ -10.5, 10.5 }) do
-		makePart({
-			Name = "MountainPassPillar",
-			Size = Vector3.new(3.6, 18, 3.6),
-			CFrame = gateCF * CFrame.new(gx, 7.5, 0),
-			Color = Color3.fromRGB(118, 124, 120),
-			Material = Enum.Material.Cobblestone,
-			Parent = folder,
+	local gate = buildShell(folder, "GapuraDesa", gateCF)
+	placeDetailModel(gate, "GapuraDesa", "CadanganGapuraDesa", gateCF)
+	local gateBoard = gate:FindFirstChild("PapanGapura")
+	if gateBoard and gateBoard:IsA("BasePart") then
+		-- Sisi belakang dibaca pemain yang datang dari hutan, sisi depan dibaca saat meninggalkan desa
+		addVillageBoard(gateBoard, Enum.NormalId.Back, {
+			{ Text = "SELAMAT DATANG DI", Height = 0.2 },
+			{ Text = "DESA HARMONI", Height = 0.44, Bold = true },
+			{ Text = "Kecamatan Wanasari  •  Kabupaten Tirtamulya", Height = 0.18 },
+		})
+		addVillageBoard(gateBoard, Enum.NormalId.Front, {
+			{ Text = "TERIMA KASIH ATAS KUNJUNGAN ANDA", Height = 0.24 },
+			{ Text = "SELAMAT JALAN", Height = 0.38, Bold = true },
+			{ Text = "Hati-hati di jalan, semoga selamat sampai tujuan", Height = 0.18 },
 		})
 	end
-	local passArch = makePart({
-		Name = "MountainPassArch",
-		Size = Vector3.new(25, 3.6, 3.8),
-		CFrame = gateCF * CFrame.new(0, 16.5, 0),
-		Color = Color3.fromRGB(104, 110, 106),
-		Material = Enum.Material.Cobblestone,
-		Parent = folder,
-	})
-	addCarvedSign(passArch, "Celah Pegunungan", "Menuju Sungai & Desa Harmoni")
+	-- Papan imbauan kecil di kedua tiang
+	for _, notice in ipairs({
+		{ X = -10.5, Lines = { { Text = "TAMU WAJIB LAPOR", Height = 0.4, Bold = true }, { Text = "1 x 24 jam ke Ketua RT setempat", Height = 0.3 } } },
+		{ X = 10.5, Lines = { { Text = "PELAN-PELAN", Height = 0.4, Bold = true }, { Text = "Banyak anak-anak bermain", Height = 0.3 } } },
+	}) do
+		local plate = makePart({
+			Name = "PapanImbauan",
+			Size = Vector3.new(2.7, 1.15, 0.12),
+			CFrame = gateCF * CFrame.new(notice.X, 3.7, 1.72),
+			Color = Color3.fromRGB(186, 182, 168),
+			Material = Enum.Material.SmoothPlastic,
+			CanCollide = false,
+			Parent = gate,
+		})
+		addVillageBoard(plate, Enum.NormalId.Back, notice.Lines, Color3.fromRGB(44, 48, 46))
+	end
 
 	-- Kabut Tepi Hutan Natural (lapisan embun tipis luas menyapu tanah — dipadukan dengan kabut 3D Atmosphere di client!)
 	local forestMistPos = TerrainBuilder.GetForestMistPos()
@@ -4388,18 +4524,33 @@ local function buildResearchPrologueZone(parent: Instance)
 	do
 		local gy = TerrainBuilder.GetGroundY(-68, 2190)
 		local cx, cz, hx, hz = -68, 2188, 46, 19
-		makePart({ Name = "LumpurSawah", Size = Vector3.new(hx * 2, 0.5, hz * 2), Position = Vector3.new(cx, gy - 0.12, cz), Color = Color3.fromRGB(86, 70, 52), Material = Enum.Material.Mud, Parent = zone })
-		makePart({ Name = "AirSawah", Size = Vector3.new(hx * 2, 0.1, hz * 2), Position = Vector3.new(cx, gy + 0.42, cz), Color = Color3.fromRGB(116, 142, 138), Material = Enum.Material.Glass, Transparency = 0.42, CanCollide = false, Parent = zone })
+		-- Airnya air Terrain sungguhan (beriak & memantulkan langit). Tanah di bawahnya diganti air sedalam satu lapis,
+		-- lalu dasar lumpur dipasang tepat di bawah permukaan yang TERUKUR supaya selalu dangkal.
+		local waterY = gy + 0.3
+		Workspace.Terrain:FillBlock(CFrame.new(cx, gy + 2, cz), Vector3.new(hx * 2 + 2, 4, hz * 2 + 2), Enum.Material.Air)
+		Workspace.Terrain:FillBlock(CFrame.new(cx, waterY - 2.5, cz), Vector3.new(hx * 2 + 2, 5, hz * 2 + 2), Enum.Material.Water)
+		local wet = RaycastParams.new()
+		wet.FilterType = Enum.RaycastFilterType.Include
+		wet.FilterDescendantsInstances = { Workspace.Terrain }
+		wet.IgnoreWater = false
+		local surface = Workspace:Raycast(Vector3.new(cx, gy + 8, cz), Vector3.new(0, -16, 0), wet)
+		if surface and math.abs(surface.Position.Y - gy) < 3 then
+			waterY = surface.Position.Y
+		end
+		local mudY = waterY - 0.8
+		makePart({ Name = "LumpurSawah", Size = Vector3.new(hx * 2 + 2, 5, hz * 2 + 2), Position = Vector3.new(cx, mudY - 2.5, cz), Color = Color3.fromRGB(92, 74, 54), Material = Enum.Material.Mud, Parent = zone })
+		local dikeTop = math.max(waterY + 0.55, gy + 0.7)
+		local dikeH = dikeTop - (gy - 1.5)
 		for _, side in ipairs({ -1, 1 }) do
-			makePart({ Name = "Pematang", Size = Vector3.new(hx * 2 + 5, 1.7, 2.4), Position = Vector3.new(cx, gy + 0.05, cz + side * (hz + 1.1)), Color = Color3.fromRGB(104, 82, 56), Material = Enum.Material.Ground, Parent = zone })
-			makePart({ Name = "Pematang", Size = Vector3.new(2.4, 1.7, hz * 2 + 4), Position = Vector3.new(cx + side * (hx + 1.1), gy + 0.05, cz), Color = Color3.fromRGB(104, 82, 56), Material = Enum.Material.Ground, Parent = zone })
+			makePart({ Name = "Pematang", Size = Vector3.new(hx * 2 + 8.4, dikeH, 4.2), Position = Vector3.new(cx, dikeTop - dikeH / 2, cz + side * (hz + 1.9)), Color = Color3.fromRGB(116, 92, 64), Material = Enum.Material.Ground, Parent = zone })
+			makePart({ Name = "Pematang", Size = Vector3.new(4.2, dikeH - 0.05, hz * 2 + 4), Position = Vector3.new(cx + side * (hx + 1.9), dikeTop - dikeH / 2, cz), Color = Color3.fromRGB(116, 92, 64), Material = Enum.Material.Ground, Parent = zone })
 		end
 		for row = 0, 5 do
 			for i = 0, 6 do
-				placeCropStrip(zone, "BarisPadi", CFrame.new(-104 + i * 12, gy - 0.2, 2174 + row * 5.6))
+				placeCropStrip(zone, "BarisPadi", CFrame.new(-104 + i * 12, mudY - 0.42, 2174 + row * 5.6))
 			end
 		end
-		plotSign(Vector3.new(-26, 0, 2165), Vector3.new(-26, 0, 2150), "Petak Uji C1", "Padi Sawah", "C1")
+		plotSign(Vector3.new(-26, 0, 2162.6), Vector3.new(-26, 0, 2150), "Petak Uji C1", "Padi Sawah", "C1")
 	end
 
 	-- Laboratorium lapangan, stasiun cuaca, menara air, & kotak kompos
@@ -4422,9 +4573,9 @@ local function buildResearchPrologueZone(parent: Instance)
 		for _, lamp in ipairs(lab:GetChildren()) do
 			if lamp.Name == "LampuLab" then
 				local light = Instance.new("PointLight")
-				light.Color = Color3.fromRGB(255, 248, 232)
-				light.Brightness = 1.1
-				light.Range = 20
+				light.Color = Color3.fromRGB(255, 240, 214)
+				light.Brightness = 0.3
+				light.Range = 16
 				light.Shadows = false
 				light.Parent = lamp
 			end
@@ -4492,34 +4643,23 @@ local function buildResearchPrologueZone(parent: Instance)
 
 	local deskGY = TerrainBuilder.GetGroundY(0, 2134)
 	local deskPos = Vector3.new(0, deskGY, 2134)
-	makePart({
-		Name = "ResearchShelterFloor",
-		Size = Vector3.new(14, 1.2, 12),
-		Position = deskPos + Vector3.new(0, 0.35, 0),
-		Color = Color3.fromRGB(154, 118, 82),
-		Material = Enum.Material.WoodPlanks,
-		Parent = zone,
-	})
-	for _, px in ipairs({ -6.2, 6.2 }) do
-		for _, pz in ipairs({ -5.2, 5.2 }) do
-			makePart({
-				Name = "ShelterPost",
-				Size = Vector3.new(0.55, 7.6, 0.55),
-				Position = deskPos + Vector3.new(px, 4.45, pz),
-				Color = Color3.fromRGB(112, 78, 52),
-				Material = Enum.Material.Wood,
-				Parent = zone,
-			})
-		end
+	-- Pendopo kayu beratap genteng: lantai, tiang, & tabrakannya dari BuildingShellConfig, rinciannya mesh PosCatatan
+	do
+		local cf = CFrame.new(deskPos)
+		local pavilion = buildShell(zone, "PosCatatan", cf)
+		fillSpare(placeDetailModel(pavilion, "PosCatatan", "CadanganPosCatatan", cf), cf, {
+			{ 0, 9.6, 0, 19, 0.7, 16.4, Color3.fromRGB(142, 78, 54) :: any },
+			{ 0, 10.6, 0, 13, 1.4, 10, Color3.fromRGB(142, 78, 54) :: any },
+			{ 0, 12, 0, 8, 1.4, 4, Color3.fromRGB(142, 78, 54) :: any },
+		})
+		local lamp = makePart({ Name = "LampuPos", Size = Vector3.new(0.4, 0.4, 0.4), CFrame = cf * CFrame.new(0, 6.4, 0), Transparency = 1, CanCollide = false, Parent = pavilion })
+		local light = Instance.new("PointLight")
+		light.Color = Color3.fromRGB(255, 214, 158)
+		light.Brightness = 0.7
+		light.Range = 18
+		light.Shadows = false
+		light.Parent = lamp
 	end
-	makePart({
-		Name = "ShelterRoof",
-		Size = Vector3.new(16, 0.8, 14),
-		Position = deskPos + Vector3.new(0, 8.45, 0),
-		Color = Color3.fromRGB(74, 108, 84),
-		Material = Enum.Material.WoodPlanks,
-		Parent = zone,
-	})
 	local deskTop = makePart({
 		Name = "ResearchDesk", -- tabrakan & prompt saja; bentuk mejanya dari model MejaRiset
 		Size = Vector3.new(6.6, 2.62, 3.1),
@@ -4536,7 +4676,7 @@ local function buildResearchPrologueZone(parent: Instance)
 		{ -0.6, 2.66, -0.3, 1, 0.08, 1.3, Color3.fromRGB(246, 243, 232) :: any },
 	})
 
-	addBillboard(deskTop, "Meja Catatan Lapangan", "Pos Pengamatan Kebun Riset", 4.6, nil, 110)
+	addBillboard(deskTop, "Meja Catatan Lapangan", "Pos Pengamatan Kebun Riset", 4.2, nil, 42)
 
 	local deskPrompt = Instance.new("ProximityPrompt")
 	deskPrompt.ActionText = "Selesaikan Catatan Penelitian"
@@ -4561,7 +4701,7 @@ local function buildResearchPrologueZone(parent: Instance)
 		{ 0, 1.25, 0, 4, 2.5, 2.3, Color3.fromRGB(150, 108, 68) :: any },
 		{ 0.9, 2.8, 0, 1.5, 0.6, 1.1, Color3.fromRGB(228, 231, 230) :: any },
 	})
-	addBillboard(soilStation, "Alat Uji pH Tanah", "Sampel Humus Kebun Riset", 3.6, nil, 85)
+	addBillboard(soilStation, "Alat Uji pH Tanah", "Sampel Humus Kebun Riset", 3.6, nil, 40)
 	local soilPrompt = Instance.new("ProximityPrompt")
 	soilPrompt.ActionText = "Periksa pH & Kelembapan Tanah"
 	soilPrompt.ObjectText = "Sampel Tanah Uji"
@@ -4590,7 +4730,7 @@ local function buildResearchPrologueZone(parent: Instance)
 		{ -0.4, 2.52, 0, 3, 0.1, 1.7, Color3.fromRGB(246, 243, 232) :: any },
 		{ -0.4, 2.6, 0, 2.2, 0.06, 0.8, Color3.fromRGB(120, 140, 70) :: any },
 	})
-	addBillboard(specimenBox, "Spesimen Daun Layu", "Pengamatan Penyakit Tanaman", 3.6, nil, 85)
+	addBillboard(specimenBox, "Spesimen Daun Layu", "Pengamatan Penyakit Tanaman", 3.6, nil, 40)
 	local specPrompt = Instance.new("ProximityPrompt")
 	specPrompt.ActionText = "Amati Gejala Penyakit Daun"
 	specPrompt.ObjectText = "Spesimen Uji Layu"
@@ -4656,10 +4796,10 @@ local function buildResearchPrologueZone(parent: Instance)
 		}
 	end
 
-	local hendraGY = TerrainBuilder.GetGroundY(9.5, 2130)
+	local hendraGY = TerrainBuilder.GetGroundY(11.2, 2128)
 	addDialogNPC(
 		zone,
-		Vector3.new(9.5, hendraGY + 0.1, 2130),
+		Vector3.new(11.2, hendraGY + 0.1, 2128),
 		Vector3.new(0, hendraGY + 0.1, 2120),
 		Color3.fromRGB(232, 236, 242),
 		Color3.fromRGB(52, 58, 68),
@@ -4742,6 +4882,7 @@ end
 -- === GUBUK PETANI TUA KOTOR & TERBENGKALAI -> BISA DIMASUKI & DIBERSIHKAN (5 TITIK KOTORAN LUAR-DALAM!) ===
 local hutGrimeFolderRef: Folder? = nil
 local hutRestorableVisuals: { { Part: BasePart, CleanColor: Color3, CleanTransparency: number? } } = {}
+local hutDetailAnchor: Instance? = nil -- titik model gubuk; warnanya kusam sampai gubuk dibersihkan
 local hutRestorableLights: { { Light: PointLight, CleanBrightness: number } } = {}
 
 local hutSpawnCFrame: CFrame? = nil
@@ -4759,20 +4900,10 @@ local function buildWalkableForestHut(parent: Instance, pos: Vector3, lookAtPos:
 	table.clear(hutRestorableVisuals)
 	table.clear(hutRestorableLights)
 
-	-- Palet awal KOTOR/LAPUK BERLUMUT vs Palet BERSIH setelah pemain menyelesaikan Task Bersihkan Gubuk!
-	local dirtyWallCol = Color3.fromRGB(92, 80, 64)
-	local dirtyDarkCol = Color3.fromRGB(66, 54, 42)
-	local dirtyFloorCol = Color3.fromRGB(80, 68, 52)
-	local dirtyRoofCol = Color3.fromRGB(78, 66, 50)
-	local dirtyGableCol = Color3.fromRGB(98, 84, 66)
-	local dirtyGlassCol = Color3.fromRGB(136, 134, 116)
-
-	local cleanWallCol = Color3.fromRGB(152, 112, 74)
-	local cleanDarkCol = Color3.fromRGB(102, 70, 44)
-	local cleanFloorCol = Color3.fromRGB(128, 92, 58)
-	local cleanRoofCol = Color3.fromRGB(132, 86, 52)
-	local cleanGableCol = Color3.fromRGB(172, 132, 88)
-	local cleanGlassCol = Color3.fromRGB(244, 238, 206)
+	-- Warna bersih bagian yang dibuat dari balok (dipakai setelah tugas Bersihkan Gubuk selesai)
+	local cleanWallCol = Color3.fromRGB(138, 114, 82)
+	local cleanFloorCol = Color3.fromRGB(130, 98, 66)
+	local cleanRoofCol = Color3.fromRGB(132, 108, 70)
 
 	local function trackCleanable(p: BasePart, targetCol: Color3, targetTrans: number?)
 		table.insert(hutRestorableVisuals, {
@@ -4783,135 +4914,39 @@ local function buildWalkableForestHut(parent: Instance, pos: Vector3, lookAtPos:
 		return p
 	end
 
-	-- 1. Lantai & Teras Kayu (awalnya kusam berdebu)
-	trackCleanable(makePart({
-		Name = "HutFloor",
-		Size = Vector3.new(20.4, 2.2, 20.0),
-		CFrame = cf * CFrame.new(0, -0.4, -1.5),
-		Color = dirtyFloorCol,
-		Material = Enum.Material.WoodPlanks,
-		Parent = hut,
-	}), cleanFloorCol, nil)
-	trackCleanable(makePart({
-		Name = "PorchStep",
-		Size = Vector3.new(6.8, 0.55, 2.4),
-		CFrame = cf * CFrame.new(0, 0.3, -12.4),
-		Color = dirtyWallCol,
-		Material = Enum.Material.WoodPlanks,
-		Parent = hut,
-	}), cleanWallCol, nil)
-
-	-- 2. Empat Dinding Berongga (Interior 18.8 x 8.6 x 14.8 stud — Pintu Terbuka Lebar 5.2 x 7.0!)
-	trackCleanable(makePart({
-		Name = "BackWall",
-		Size = Vector3.new(19.6, 8.8, 0.8),
-		CFrame = cf * CFrame.new(0, 5.1, 7.8),
-		Color = dirtyWallCol,
-		Material = Enum.Material.WoodPlanks,
-		Parent = hut,
-	}), cleanWallCol, nil)
-
-	for _, sideX in ipairs({ -9.6, 9.6 }) do
-		trackCleanable(makePart({
-			Name = "SideWallLower",
-			Size = Vector3.new(0.8, 3.4, 15.2),
-			CFrame = cf * CFrame.new(sideX, 2.4, 0.6),
-			Color = dirtyWallCol,
-			Material = Enum.Material.WoodPlanks,
-			Parent = hut,
-		}), cleanWallCol, nil)
-		trackCleanable(makePart({
-			Name = "SideWallUpper",
-			Size = Vector3.new(0.8, 2.4, 15.2),
-			CFrame = cf * CFrame.new(sideX, 8.3, 0.6),
-			Color = dirtyWallCol,
-			Material = Enum.Material.WoodPlanks,
-			Parent = hut,
-		}), cleanWallCol, nil)
-		trackCleanable(makePart({
-			Name = "SideWallFrontCol",
-			Size = Vector3.new(0.8, 3.2, 4.6),
-			CFrame = cf * CFrame.new(sideX, 5.6, -4.7),
-			Color = dirtyWallCol,
-			Material = Enum.Material.WoodPlanks,
-			Parent = hut,
-		}), cleanWallCol, nil)
-		trackCleanable(makePart({
-			Name = "SideWallBackCol",
-			Size = Vector3.new(0.8, 3.2, 4.6),
-			CFrame = cf * CFrame.new(sideX, 5.6, 5.9),
-			Color = dirtyWallCol,
-			Material = Enum.Material.WoodPlanks,
-			Parent = hut,
-		}), cleanWallCol, nil)
-		trackCleanable(makePart({
-			Name = "SideWindowGlass",
-			Size = Vector3.new(0.25, 3.0, 6.0),
-			CFrame = cf * CFrame.new(sideX, 5.6, 0.6),
-			Color = dirtyGlassCol,
-			Material = Enum.Material.Glass,
-			Transparency = 0.16,
-			Parent = hut,
-		}), cleanGlassCol, 0.52)
+	-- 1. Cangkang gubuk: lantai, dinding, gewel, atap, tiang teras (tabrakan & penahan hujan).
+	--    Anyaman bambu, papan, rumbia, jendela, dan perabotnya ada di mesh GubukTua (ModelController).
+	local shell = buildShell(hut, "GubukTua", cf)
+	for _, part in ipairs(shell:GetChildren()) do
+		if part:IsA("BasePart") and part.Transparency == 0 then
+			local clean = if part.Name == "HutFloor" or part.Name == "PorchStep"
+				then cleanFloorCol
+				elseif part.Name == "HutRoof" then cleanRoofCol
+				else cleanWallCol
+			part.Color = Color3.new(clean.R * 0.66, clean.G * 0.66, clean.B * 0.6)
+			trackCleanable(part, clean, nil)
+		end
 	end
-
-	trackCleanable(makePart({
-		Name = "FrontWallL",
-		Size = Vector3.new(7.2, 8.8, 0.8),
-		CFrame = cf * CFrame.new(-6.2, 5.1, -6.6),
-		Color = dirtyWallCol,
-		Material = Enum.Material.WoodPlanks,
-		Parent = hut,
-	}), cleanWallCol, nil)
-	trackCleanable(makePart({
-		Name = "FrontWallR",
-		Size = Vector3.new(7.2, 8.8, 0.8),
-		CFrame = cf * CFrame.new(6.2, 5.1, -6.6),
-		Color = dirtyWallCol,
-		Material = Enum.Material.WoodPlanks,
-		Parent = hut,
-	}), cleanWallCol, nil)
-	trackCleanable(makePart({
-		Name = "FrontDoorHeader",
-		Size = Vector3.new(5.6, 1.8, 0.8),
-		CFrame = cf * CFrame.new(0, 8.6, -6.6),
-		Color = dirtyWallCol,
-		Material = Enum.Material.WoodPlanks,
-		Parent = hut,
-	}), cleanWallCol, nil)
-	trackCleanable(makePart({
-		Name = "OpenDoorLeaf",
-		Size = Vector3.new(0.35, 6.8, 4.2),
-		CFrame = cf * CFrame.new(-2.8, 4.1, -4.4) * CFrame.Angles(0, math.rad(16), 0),
-		Color = dirtyDarkCol,
-		Material = Enum.Material.Wood,
-		Parent = hut,
-	}), cleanDarkCol, nil)
-
-	for _, wx in ipairs({ -6.2, 6.2 }) do
-		trackCleanable(makePart({
-			Name = "FrontWindow",
-			Size = Vector3.new(3.2, 2.8, 0.92),
-			CFrame = cf * CFrame.new(wx, 5.4, -6.6),
-			Color = dirtyGlassCol,
-			Material = Enum.Material.Glass,
-			Transparency = 0.14,
-			Parent = hut,
-		}), cleanGlassCol, 0.45)
+	local wood = Color3.fromRGB(102, 74, 48)
+	fillSpare(placeDetailModel(hut, "GubukTua", "CadanganGubukTua", cf), cf, {
+		{ 6.0, 1.35, 3.2, 5.2, 1.3, 7.6, wood },
+		{ 6.0, 2.25, 3.2, 4.6, 0.6, 7.0, Color3.fromRGB(176, 164, 138) },
+		{ -6.2, 3.0, -1.8, 4.9, 0.2, 3.2, wood },
+		{ -6.2, 1.8, -1.8, 4.0, 2.2, 0.3, wood },
+		{ -3.2, 1.45, -1.8, 1.7, 1.5, 1.7, wood },
+		{ -6.45, 2.1, -10.9, 5.2, 2.6, 0.25, wood },
+		{ 6.45, 2.1, -10.9, 5.2, 2.6, 0.25, wood },
+	})
+	local detail = hut:FindFirstChild("TitikModelDetail")
+	if detail then
+		detail:SetAttribute("WarnaSemua", Color3.new(0.7, 0.69, 0.6))
+		hutDetailAnchor = detail
 	end
 
 	for _, px in ipairs({ -9.2, 9.2 }) do
-		trackCleanable(makePart({
-			Name = "PorchPillar",
-			Size = Vector3.new(0.75, 8.6, 0.75),
-			CFrame = cf * CFrame.new(px, 5.0, -10.8),
-			Color = dirtyDarkCol,
-			Material = Enum.Material.Wood,
-			Parent = hut,
-		}), cleanDarkCol, nil)
 		local lantern = makePart({
 			Name = "PorchLantern",
-			Size = Vector3.new(0.78, 1.05, 0.78),
+			Size = Vector3.new(0.5, 0.8, 0.5),
 			CFrame = cf * CFrame.new(px * 0.85, 7.6, -10.4),
 			Color = Color3.fromRGB(204, 178, 114),
 			Material = Enum.Material.Neon,
@@ -4927,145 +4962,34 @@ local function buildWalkableForestHut(parent: Instance, pos: Vector3, lookAtPos:
 		pl.Parent = lantern
 		table.insert(hutRestorableLights, { Light = pl, CleanBrightness = 1.35 })
 	end
-	trackCleanable(makePart({
-		Name = "PorchCanopy",
-		Size = Vector3.new(21.2, 0.55, 5.4),
-		CFrame = cf * CFrame.new(0, 9.6, -9.0) * CFrame.Angles(math.rad(-14), 0, 0),
-		Color = dirtyRoofCol,
-		Material = Enum.Material.WoodPlanks,
-		Parent = hut,
-	}), cleanRoofCol, nil)
 	local hutPlaque = makePart({
 		Name = "HutNamePlaque",
-		Size = Vector3.new(6.4, 1.6, 0.35),
-		CFrame = cf * CFrame.new(0, 8.4, -7.15),
-		Color = Color3.fromRGB(68, 52, 36),
+		Size = Vector3.new(4.6, 1.15, 0.2),
+		CFrame = cf * CFrame.new(0, 8.65, -7.1),
+		Color = Color3.fromRGB(84, 62, 42),
 		Material = Enum.Material.WoodPlanks,
+		CanCollide = false,
 		Parent = hut,
 	})
 	addCarvedSign(hutPlaque, "Gubuk Tua", nil)
 
-	-- 3. Atap Pelana & Cerobong Asap
-	trackCleanable(makeWedge({
-		Name = "RoofGableFront",
-		Size = Vector3.new(19.4, 4.6, 7.6),
-		CFrame = cf * CFrame.new(0, 11.8, -3.2),
-		Color = dirtyGableCol,
-		Material = Enum.Material.WoodPlanks,
-		Parent = hut,
-	}), cleanGableCol, nil)
-	trackCleanable(makeWedge({
-		Name = "RoofGableBack",
-		Size = Vector3.new(19.4, 4.6, 7.6),
-		CFrame = cf * CFrame.new(0, 11.8, 4.4) * CFrame.Angles(0, math.rad(180), 0),
-		Color = dirtyGableCol,
-		Material = Enum.Material.WoodPlanks,
-		Parent = hut,
-	}), cleanGableCol, nil)
-	trackCleanable(makePart({
-		Name = "RoofFront",
-		Size = Vector3.new(22.4, 0.85, 11.2),
-		CFrame = cf * CFrame.new(0, 12.1, -3.4) * CFrame.Angles(math.rad(-32), 0, 0),
-		Color = dirtyRoofCol,
-		Material = Enum.Material.WoodPlanks,
-		Parent = hut,
-	}), cleanRoofCol, nil)
-	trackCleanable(makePart({
-		Name = "RoofBack",
-		Size = Vector3.new(22.4, 0.85, 11.2),
-		CFrame = cf * CFrame.new(0, 12.1, 4.6) * CFrame.Angles(math.rad(32), 0, 0),
-		Color = dirtyRoofCol,
-		Material = Enum.Material.WoodPlanks,
-		Parent = hut,
-	}), cleanRoofCol, nil)
-	local chimney = makePart({
-		Name = "Chimney",
-		Size = Vector3.new(2.4, 6.2, 2.4),
-		CFrame = cf * CFrame.new(6.2, 14.0, 3.6),
-		Color = Color3.fromRGB(116, 102, 92),
-		Material = Enum.Material.Brick,
-		Parent = hut,
-	})
-	local smoke = Instance.new("ParticleEmitter")
-	smoke.Color = ColorSequence.new(Color3.fromRGB(240, 244, 240))
-	smoke.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 1) })
-	smoke.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.2), NumberSequenceKeypoint.new(1, 4.5) })
-	smoke.Lifetime = NumberRange.new(3.5, 5.5)
-	smoke.Rate = 4
-	smoke.Speed = NumberRange.new(2, 3.5)
-	smoke.Parent = chimney
-
-	-- === LAPISAN VISUAL KOTORAN, LUMUT ATAP, LUMPUR DINDING & SARANG LABA-LABA (OTOMATIS BERSIH SAAT TASK 5/5 SELESAI!) ===
+	-- 2. Lumut atap, sulur liar, sarang laba-laba, dan tanah di lantai. Seluruhnya hilang saat tugas 5/5 selesai.
 	local grimeFolder = Instance.new("Folder")
 	grimeFolder.Name = "HutGrimeOverlays"
 	grimeFolder.Parent = hut
 	hutGrimeFolderRef = grimeFolder
+	local moss = Color3.fromRGB(82, 104, 50)
+	fillSpare(placeDetailModel(grimeFolder, "GubukLumut", "CadanganGubukLumut", cf), cf, {
+		{ -5.2, 0.82, -8.8, 3.0, 0.08, 2.4, Color3.fromRGB(92, 74, 52) },
+		{ -2.4, 0.82, 1.8, 3.2, 0.08, 2.8, Color3.fromRGB(92, 74, 52) },
+		{ -9.95, 4, -6.0, 0.15, 6, 1.2, moss },
+		{ 9.95, 4, -6.0, 0.15, 6, 1.2, moss },
+	})
 
-	local roofMossOffsets = {
-		{ CFrame.new(-5.2, 12.65, -4.1) * CFrame.Angles(math.rad(-32), math.rad(14), 0), Vector3.new(6.2, 0.22, 3.8) },
-		{ CFrame.new(4.4, 11.55, -5.2) * CFrame.Angles(math.rad(-32), math.rad(-18), 0), Vector3.new(5.6, 0.22, 3.4) },
-		{ CFrame.new(-1.5, 13.45, 3.6) * CFrame.Angles(math.rad(32), math.rad(22), 0), Vector3.new(6.8, 0.22, 4.0) },
-		{ CFrame.new(-4.8, 9.88, -9.2) * CFrame.Angles(math.rad(-14), math.rad(10), 0), Vector3.new(5.8, 0.18, 2.8) },
-		{ CFrame.new(5.4, 9.75, -9.4) * CFrame.Angles(math.rad(-14), math.rad(-12), 0), Vector3.new(4.8, 0.18, 2.4) },
-	}
-	for idx, rm in ipairs(roofMossOffsets) do
-		makeOrganicMesh(
-			grimeFolder,
-			"RoofMossGrime_" .. tostring(idx),
-			rm[2],
-			cf * rm[1],
-			if idx % 2 == 0 then Color3.fromRGB(68, 94, 48) else Color3.fromRGB(82, 92, 54),
-			Enum.Material.LeafyGrass,
-			Enum.MeshType.Sphere
-		)
-	end
-
-	-- Bercak lumpur & noda lembap di dinding depan, samping, lantai teras & dalam gubuk
-	local mudSplatterSpecs = {
-		{ CFrame.new(-6.4, 1.55, -7.03), Vector3.new(4.8, 1.6, 0.14), Color3.fromRGB(64, 52, 38) },
-		{ CFrame.new(6.1, 1.75, -7.03), Vector3.new(5.2, 1.9, 0.14), Color3.fromRGB(58, 68, 42) },
-		{ CFrame.new(-5.2, 0.74, -8.8), Vector3.new(4.4, 0.10, 3.2), Color3.fromRGB(74, 60, 44) },
-		{ CFrame.new(4.2, 0.74, -9.6), Vector3.new(3.8, 0.10, 2.8), Color3.fromRGB(68, 78, 46) },
-		{ CFrame.new(0.8, 0.74, -4.6), Vector3.new(3.6, 0.10, 3.4), Color3.fromRGB(78, 64, 48) },
-		{ CFrame.new(-2.6, 0.74, 1.6), Vector3.new(4.8, 0.10, 3.8), Color3.fromRGB(72, 58, 44) },
-	}
-	for idx, ms in ipairs(mudSplatterSpecs) do
-		makeOrganicMesh(
-			grimeFolder,
-			"HutMudStain_" .. tostring(idx),
-			ms[2],
-			cf * ms[1],
-			ms[3],
-			Enum.Material.Mud,
-			Enum.MeshType.Sphere
-		)
-	end
-
-	-- Jaring Sarang Laba-laba menggantung di sudut teras, ambang pintu, & langit-langit gubuk
-	local cobwebSpecs = {
-		cf * CFrame.new(-8.2, 8.2, -10.5) * CFrame.Angles(0, 0, math.rad(32)),
-		cf * CFrame.new(8.2, 8.2, -10.5) * CFrame.Angles(0, 0, math.rad(-32)),
-		cf * CFrame.new(-2.1, 7.1, -6.55) * CFrame.Angles(0, 0, math.rad(28)),
-		cf * CFrame.new(-8.6, 7.8, -5.4) * CFrame.Angles(math.rad(18), math.rad(35), math.rad(24)),
-		cf * CFrame.new(8.5, 7.8, 6.4) * CFrame.Angles(math.rad(-18), math.rad(-35), math.rad(-24)),
-	}
-	for idx, wcf in ipairs(cobwebSpecs) do
-		makePart({
-			Name = "CobwebSheet_" .. tostring(idx),
-			Size = Vector3.new(2.5, 2.2, 0.06),
-			CFrame = wcf,
-			Color = Color3.fromRGB(224, 226, 218),
-			Material = Enum.Material.Fabric,
-			Transparency = 0.46,
-			CanCollide = false,
-			Parent = grimeFolder,
-		})
-	end
-
-	-- 4. INTERIOR GUBUK: Lentera, Tempat Tidur, Meja, Sapu, 5 TITIK KOTORAN INTERAKTIF, & Peti Sarung Tangan!
+	-- 3. INTERIOR GUBUK: Lentera, Tempat Tidur, Meja, Sapu, 5 TITIK KOTORAN INTERAKTIF, & Peti Sarung Tangan!
 	local innerLamp = makePart({
 		Name = "InteriorLantern",
-		Size = Vector3.new(1.0, 1.2, 1.0),
+		Size = Vector3.new(0.6, 0.8, 0.6),
 		CFrame = cf * CFrame.new(0, 8.2, 0.8),
 		Color = Color3.fromRGB(212, 186, 126),
 		Material = Enum.Material.Neon,
@@ -5081,39 +5005,16 @@ local function buildWalkableForestHut(parent: Instance, pos: Vector3, lookAtPos:
 	iLight.Parent = innerLamp
 	table.insert(hutRestorableLights, { Light = iLight, CleanBrightness = 1.85 })
 
+	-- Tabrakan perabot (tak terlihat; bentuk dipan, meja, dan bangkunya ada di mesh GubukTua)
 	local bedFrame = makePart({
 		Name = "HutBedFrame",
-		Size = Vector3.new(5.2, 1.3, 7.6),
-		CFrame = cf * CFrame.new(6.0, 1.35, 3.2),
-		Color = dirtyDarkCol,
-		Material = Enum.Material.Wood,
+		Size = Vector3.new(5.2, 1.9, 7.6),
+		CFrame = cf * CFrame.new(6.0, 1.65, 3.2),
+		Transparency = 1,
 		Parent = hut,
 	})
-	trackCleanable(bedFrame, cleanDarkCol, nil)
-	trackCleanable(makePart({
-		Name = "HutMattress",
-		Size = Vector3.new(4.6, 0.8, 7.0),
-		CFrame = cf * CFrame.new(6.0, 2.25, 3.2),
-		Color = Color3.fromRGB(168, 158, 138),
-		Material = Enum.Material.Fabric,
-		Parent = hut,
-	}), Color3.fromRGB(228, 218, 196), nil)
-	trackCleanable(makePart({
-		Name = "HutBlanket",
-		Size = Vector3.new(4.7, 0.45, 4.4),
-		CFrame = cf * CFrame.new(6.0, 2.6, 1.9),
-		Color = Color3.fromRGB(98, 74, 58),
-		Material = Enum.Material.Fabric,
-		Parent = hut,
-	}), Color3.fromRGB(138, 96, 70), nil)
-	trackCleanable(makePart({
-		Name = "HutPillow",
-		Size = Vector3.new(3.2, 0.55, 1.5),
-		CFrame = cf * CFrame.new(6.0, 2.75, 5.6),
-		Color = Color3.fromRGB(184, 176, 160),
-		Material = Enum.Material.Fabric,
-		Parent = hut,
-	}), Color3.fromRGB(246, 240, 228), nil)
+	makePart({ Name = "HutTable", Size = Vector3.new(4.8, 2.4, 3.2), CFrame = cf * CFrame.new(-6.2, 1.9, -1.8), Transparency = 1, Parent = hut })
+	makePart({ Name = "HutStool", Size = Vector3.new(1.8, 1.5, 1.8), CFrame = cf * CFrame.new(-3.2, 1.45, -1.8), Transparency = 1, Parent = hut })
 	local bedPrompt = Instance.new("ProximityPrompt")
 	bedPrompt.ActionText = "Istirahat hingga Esok Pagi"
 	bedPrompt.ObjectText = "Tempat Tidur"
@@ -5122,23 +5023,6 @@ local function buildWalkableForestHut(parent: Instance, pos: Vector3, lookAtPos:
 	bedPrompt.RequiresLineOfSight = false
 	bedPrompt.Parent = bedFrame
 	interactivePrompts.Bed = bedPrompt
-
-	trackCleanable(makePart({
-		Name = "HutTable",
-		Size = Vector3.new(4.8, 2.4, 3.2),
-		CFrame = cf * CFrame.new(-6.2, 1.9, -1.8),
-		Color = dirtyDarkCol,
-		Material = Enum.Material.Wood,
-		Parent = hut,
-	}), cleanDarkCol, nil)
-	trackCleanable(makePart({
-		Name = "HutStool",
-		Size = Vector3.new(1.8, 1.5, 1.8),
-		CFrame = cf * CFrame.new(-3.2, 1.45, -1.8),
-		Color = dirtyWallCol,
-		Material = Enum.Material.Wood,
-		Parent = hut,
-	}), cleanWallCol, nil)
 
 	makePart({
 		Name = "BroomHandle",
@@ -6154,7 +6038,7 @@ function GhibliMapBuilder.Build()
 		"Mang Ujang",
 		"Penggembala",
 		{
-			"Sapi, domba, dan ayam di sini kukeluarkan tiap pagi. Kalau rumputnya bagus, mereka lahap sekali!",
+			"Sapi, kambing, domba, dan ayam kutempatkan di kandang masing-masing. Jadi pakannya tidak berebut dan mudah dirawat.",
 			"Kotoran ternak jangan dibuang. Dicampur jerami dan didiamkan, jadinya kompos yang menyuburkan tanah.",
 		}
 	)
@@ -6434,40 +6318,50 @@ function GhibliMapBuilder.Build()
 		end
 	end
 
-	-- 2. Hutan Belantara Rimbun & Ringan (FPS Tinggi!) Menyelimuti Koridor Lembah Selatan (Z = 430..1030)
+	-- 2. Hutan rapat dari titik bangun sampai pinggir desa. Pohon ditanam tiap +-17 stud dengan letak acak, tanpa
+	--    petak kosong; isClearForTree tetap menjaga jalan, sungai, bangunan, dan jarak antar batang.
 	local fSeed = 0
-	for gz = 432, 1028, 36 do
-		for gx = -245, 265, 38 do
-			fSeed += 1
-			local jx = gx + math.sin(fSeed * 1.91) * 9.5
-			local jz = gz + math.cos(fSeed * 2.37) * 9.5
-			if isClearForTree(jx, jz) then
-				local gy = TerrainBuilder.GetGroundY(jx, jz)
-				if gy <= 78 then
-					local style = if (fSeed % 3 == 0) then "Oak" else "Pine"
-					local sc = 1.48 + (fSeed % 5) * 0.11
-					buildRealisticTree(woodlandFolder, Vector3.new(jx, 0, jz), sc, style)
+	local function plantForest(xMin: number, xMax: number, zMin: number, zMax: number, step: number, maxHeight: number)
+		local row = 0
+		for gz = zMin, zMax, step do
+			row += 1
+			for gx = xMin + (row % 2) * step / 2, xMax, step do
+				fSeed += 1
+				local jx = gx + math.sin(fSeed * 1.91) * step * 0.28
+				local jz = gz + math.cos(fSeed * 2.37) * step * 0.28
+				if isClearForTree(jx, jz) and TerrainBuilder.GetGroundY(jx, jz) <= maxHeight then
+					-- Pohon tinggi, sedang, dan muda bercampur seperti hutan alami
+					local size = 1.02 + (fSeed * 7 % 11) * 0.075
+					buildRealisticTree(woodlandFolder, Vector3.new(jx, 0, jz), size, if fSeed % 5 < 2 then "Pine" else "Oak")
 				end
 			end
+			task.wait()
 		end
 	end
+	plantForest(-250, 262, 428, 1046, 17, 90) -- lembah selatan: titik bangun, gubuk, gapura
+	plantForest(-250, 270, 126, 354, 17.5, 70) -- antara sungai dan desa
+	plantForest(-430, -262, 126, 1040, 27, 95) -- lereng barat
+	plantForest(274, 440, 126, 1040, 27, 95) -- lereng timur
+	plantForest(-430, -182, -190, 110, 28, 80) -- sisi barat desa
+	plantForest(150, 430, -190, 110, 28, 80) -- sisi timur desa
 
-	-- 3. Hutan Rimbun Lembah Utara Sungai (Z = 140..348) & Sabuk Hutan Cakrawala (Dioptimalkan agar 60 FPS tanpa lag!)
-	for gz = 142, 346, 42 do
-		for gx = -250, 270, 44 do
-			fSeed += 1
-			local jx = gx + math.cos(fSeed * 1.73) * 9.0
-			local jz = gz + math.sin(fSeed * 2.19) * 9.0
-			if isClearForTree(jx, jz) then
-				local gy = TerrainBuilder.GetGroundY(jx, jz)
-				if gy <= 56 then
-					local style = if (fSeed % 3 == 0) then "Pine" else "Oak"
-					local sc = 1.42 + (fSeed % 5) * 0.11
-					buildRealisticTree(woodlandFolder, Vector3.new(jx, 0, jz), sc, style)
+	-- 3. Semak, pakis, dan talas liar mengisi lantai hutan di kiri-kanan jalan
+	local BUSHES = { "SemakPakis", "SemakDaun", "SemakPakis", "SemakTalas", "SemakDaun" }
+	local bSeed = 0
+	for gz = 128, 1030, 11 do
+		local roadX = TerrainBuilder.GetSouthRoadX(gz)
+		for _, side in ipairs({ -1, 1 }) do
+			for lane = 0, 5 do
+				bSeed += 1
+				local bx = roadX + side * (14.5 + lane * 11 + math.sin(bSeed * 2.3) * 3.4)
+				local bz = gz + math.cos(bSeed * 1.7) * 4
+				if (bSeed * 13 % 10) < 8 and isClearForBush(bx, bz) then
+					placeBush(woodlandFolder, BUSHES[bSeed * 7 % #BUSHES + 1], bx, bz, bSeed)
 				end
 			end
 		end
 	end
+	-- Sabuk hutan cakrawala
 	for gz = -960, 860, 155 do
 		for _, sideSign in ipairs({ -1, 1 }) do
 			for ring = 0, 2 do
@@ -6726,6 +6620,9 @@ function GhibliMapBuilder.RestoreCleanHutVisuals()
 				item.Part.Transparency = item.CleanTransparency
 			end
 		end
+	end
+	if hutDetailAnchor and hutDetailAnchor.Parent then
+		hutDetailAnchor:SetAttribute("WarnaSemua", Color3.new(1, 1, 1))
 	end
 	for _, li in ipairs(hutRestorableLights) do
 		if li.Light and li.Light.Parent then

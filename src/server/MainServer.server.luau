@@ -400,7 +400,7 @@ if compostPrompt then
 	end)
 end
 
--- Hubungkan Interaksi Hewan Ternak (Sapi, Domba, Ayam -> ❤️ +15 XP + percepat kompos 25 detik + Lencana Sahabat Ternak!)
+-- Hubungkan Interaksi Hewan Ternak (Sapi, Kambing, Domba, Ayam -> ❤️ +15 XP + percepat kompos 25 detik + Lencana Sahabat Ternak!)
 local animalPetCooldown: { [string]: number } = {}
 for _, animalInfo in ipairs(VillageDetailBuilder.GetAnimalPrompts()) do
 	animalInfo.Prompt.Triggered:Connect(function(player)
@@ -585,7 +585,7 @@ task.spawn(function()
 							task.spawn(DataService.SavePlayer, plr)
 						end
 					end)
-					task.delay(3.6, function()
+					task.delay(6.5, function()
 						DataService.Notify(
 							plr,
 							"Terbangun di Hutan Belantara",
