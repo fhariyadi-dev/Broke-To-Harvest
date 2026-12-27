@@ -187,8 +187,8 @@ function BikeController.Init()
 	for _, model in ipairs(CollectionService:GetTagged(TAG)) do
 		task.spawn(attach, model)
 	end
-	-- Setelah posisi karakter & sepeda terbaru diterima, supaya pengendara dan sepedanya tidak bergeser
-	RunService.PreRender:Connect(step)
+	-- Tepat sesudah BikeDrive menggerakkan sepeda dan sebelum kamera dihitung, supaya semuanya sepaham
+	RunService:BindToRenderStep("SepedaMesh", Enum.RenderPriority.Camera.Value - 5, step)
 	RunService.PreSimulation:Connect(poseRiders)
 end
 

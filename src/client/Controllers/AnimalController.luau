@@ -1,6 +1,6 @@
 --!nonstrict
 -- StarterPlayerScripts/Controllers/AnimalController.luau
--- MENAMPILKAN & MENGGERAKKAN SELURUH HEWAN di layar pemain (60 FPS): sapi, kambing, domba, ayam, ikan sungai, & kupu-kupu.
+-- MENAMPILKAN & MENGGERAKKAN SELURUH HEWAN di layar pemain (60 FPS): sapi, kambing, domba, ayam, & kupu-kupu.
 --   * Server hanya mengirim posisi & perilaku ternak; bentuk 3D dan animasinya dibuat di sini.
 --   * Tubuh = ruas-ruas mesh bersendi bulat (data di AnimalMesh*.luau), dibuat lewat EditableMesh lalu
 --     digerakkan satu per satu, sehingga kaki, leher, dan ekor pasti ikut bergerak di semua perangkat.
@@ -15,6 +15,7 @@ local Workspace = game:GetService("Workspace")
 local VillageLayout = require(ReplicatedStorage:WaitForChild("Configs"):WaitForChild("VillageLayout"))
 
 local MeshBaker = require(script.Parent:WaitForChild("MeshBaker"))
+local FishModels = require(script.Parent:WaitForChild("FishModels"))
 local AnimalMotion = require(script.Parent:WaitForChild("AnimalMotion"))
 local WeatherVFXController = require(script.Parent:WaitForChild("WeatherVFXController"))
 
@@ -114,7 +115,7 @@ local function loadSpecies(kind: string)
 				pcall(function()
 					(part :: any).DoubleSided = true -- helai bulu & sayap terlihat dari dua sisi
 				end)
-				part.CastShadow = kind ~= "Fish" and kind ~= "Butterfly"
+				part.CastShadow = kind ~= "Butterfly"
 				parts[i] = part
 				if i % 3 == 0 then
 					task.wait() -- cicil supaya game tidak tersendat saat memuat
@@ -284,7 +285,7 @@ local function stepLivestock(a: any, dt: number): CFrame
 	return CFrame.new(a.Pos.X, a.GroundNow, a.Pos.Z) * CFrame.Angles(0, a.Yaw, 0)
 end
 
--- ===== Ikan sungai & kupu-kupu (sepenuhnya di sisi pemain) =====
+-- ===== Ikan sungai (bentuk & geraknya di FishModels) & kupu-kupu: sepenuhnya di sisi pemain =====
 local function addFish()
 	local specs = {}
 	-- Sungai Selatan & Sungai Barat: ikan mengikuti kelokan aliran
@@ -300,35 +301,16 @@ local function addFish()
 	for i = 1, 6 do
 		table.insert(specs, { Vector3.new(VillageLayout.Plaza.X, 2.5 + (i % 3) * 0.04, VillageLayout.Plaza.Z), 3.1 + (i % 4) * 0.45, 3.1 + (i % 4) * 0.45, 0.74 + (i % 3) * 0.10, false, 0.54 + (i % 3) * 0.04 })
 	end
+	local kinds = { "Nila", "Mujair", "IkanMas", "Nila", "KoiEmas" }
 	for i, s in ipairs(specs) do
-		local a = createAnimal("Fish", i, i, s[6])
-		a.Path = { Center = s[1], RadX = s[2], RadZ = s[3], Speed = s[4] * 0.8, Figure8 = s[5], Dir = if i % 2 == 0 then 1 else -1 }
-		a.U = i * 1.37
-		a.Pos = s[1]
-		table.insert(animals, a)
+		local center: Vector3, radX: number, radZ: number, figure8: boolean = s[1], s[2], s[3], s[5]
+		-- Kolam alun-alun berisi koi dan ikan mas; sungai lebih banyak nila dan mujair
+		local kind = if center.Y > 0 then (if i % 2 == 0 then "KoiEmas" else "IkanMas") else kinds[i % #kinds + 1]
+		FishModels.AddSwimmer(kind, s[6], center, function(u: number): Vector3
+			local z = if figure8 then math.sin(u * 2) * radZ * 0.65 else math.sin(u) * radZ
+			return center + Vector3.new(math.cos(u) * radX, math.sin(u * 1.7 + i) * 0.12, z)
+		end, s[4] * 0.8 * (if i % 2 == 0 then 1 else -1), i, folder)
 	end
-end
-
-local function fishAt(p: any, u: number, seed: number): Vector3
-	local z = if p.Figure8 then math.sin(u * 2) * p.RadZ * 0.65 else math.sin(u) * p.RadZ
-	return p.Center + Vector3.new(math.cos(u) * p.RadX, math.sin(u * 1.7 + seed) * 0.12, z)
-end
-
-local function stepFish(a: any, dt: number, now: number): CFrame
-	local p = a.Path
-	-- Ikan sesekali melaju lalu meluncur pelan, bukan berputar dengan kecepatan tetap
-	local pace = 0.75 + 0.45 * math.noise(now * 0.35, a.Seed * 3.1) * 2
-	a.U += p.Dir * p.Speed * math.max(0.25, pace) * dt
-	local pos = fishAt(p, a.U, a.Seed)
-	local ahead = fishAt(p, a.U + p.Dir * 0.06, a.Seed)
-	local speed = (pos - a.Pos).Magnitude / dt
-	a.Pos = pos
-	local d = ahead - pos
-	local yaw = math.atan2(-d.X, -d.Z)
-	local turn = if a.Yaw then wrapAngle(yaw - a.Yaw) / dt else 0
-	a.Yaw = yaw
-	AnimalMotion.step(a.Motion, dt, { Speed = math.min(speed, 14), YawRate = turn, Mode = "Walk", Happy = 0 }, a.Skin)
-	return CFrame.new(pos) * CFrame.Angles(math.clamp(d.Y * 0.5, -0.2, 0.2), yaw, math.clamp(turn, -1, 1) * 0.14)
 end
 
 local function addButterflies()
@@ -379,7 +361,7 @@ local function onRender(dt: number)
 			table.remove(animals, i)
 			continue
 		end
-		local at = if a.Anchor then a.Anchor.Position elseif a.Path then a.Path.Center else a.Home
+		local at = if a.Anchor then a.Anchor.Position else a.Home
 		-- Tiap hewan minimal dipasang sekali di tempatnya, walau sedang jauh dari kamera
 		if a.Placed and (at - eye).Magnitude > limit then
 			a.Asleep = true
@@ -390,28 +372,10 @@ local function onRender(dt: number)
 		end
 		a.Asleep = false
 		a.Placed = true
-		local root = if a.Anchor then stepLivestock(a, dt) elseif a.Path then stepFish(a, dt, now) else stepButterfly(a, dt, now)
+		local root = if a.Anchor then stepLivestock(a, dt) else stepButterfly(a, dt, now)
 		applyPose(a, root)
 	end
 	flushPoses()
-end
-
--- Ikan lepas untuk adegan memancing. `Update` dipanggil tiap frame oleh pemakainya.
-function AnimalController.SpawnFish(variant: number, scale: number, tint: Color3?): any
-	if not species.Fish or not species.Fish.Ready then
-		return nil
-	end
-	local a = createAnimal("Fish", variant, variant, scale, tint)
-	return {
-		Update = function(cf: CFrame, dt: number, speed: number, turn: number)
-			AnimalMotion.step(a.Motion, dt, { Speed = speed, YawRate = turn, Mode = "Walk", Happy = 0 }, a.Skin)
-			applyPose(a, cf)
-			flushPoses()
-		end,
-		Destroy = function()
-			a.Body:Destroy()
-		end,
-	}
 end
 
 function AnimalController.Init()
@@ -428,7 +392,7 @@ function AnimalController.Init()
 		while Players.LocalPlayer:GetAttribute("ModelReady") ~= true and os.clock() - waited < 25 do
 			task.wait(0.25)
 		end
-		for _, kind in ipairs({ "Cow", "Goat", "Sheep", "Chicken", "Butterfly", "Fish" }) do
+		for _, kind in ipairs({ "Cow", "Goat", "Sheep", "Chicken", "Butterfly" }) do
 			loadSpecies(kind)
 		end
 		for _, model in ipairs(CollectionService:GetTagged(LIVESTOCK_TAG)) do

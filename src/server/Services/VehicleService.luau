@@ -1,18 +1,15 @@
 --!strict
 -- ServerScriptService/Services/VehicleService.luau
--- Sistem SEPEDA DESA 3D REALISTIS & 100% ANTI-TENGGELAM:
---   * Menggantikan motor/Kereta Angin dengan Sepeda Klasik Pedesaan berkeranjang rotan, stang,
---     lampu depan, bel kuningan, sadel kulit, pedal, & dua roda berjari-jari yang berputar!
---   * Menggunakan Dual-Wheel Terrain Raycast Kinematic Ground-Tracking (Chassis Anchored = true
---     + Model:PivotTo) sehingga 0% tenggelam ke dalam tanah/terrain, 0% terbalik, 0% nyangkut,
---     otomatis mengikuti kontur jembatan, jalan desa, maupun jalanan lika-liku hutan & pegunungan!
+-- SEPEDA DESA: membuat sepeda, tempat duduk, dan lampunya, serta memanggil sepeda ke dekat pemain.
+-- Saat dikendarai, geraknya dihitung di layar pemain (BikeDrive + BikeMotion) supaya mulus. Di sini letaknya hanya
+-- diterima beberapa kali per detik, diperiksa, lalu dipakai sebagai letak resmi sepeda.
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
-local TerrainBuilder = require(script.Parent:WaitForChild("TerrainBuilder"))
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local BikeMotion = require(ReplicatedStorage:WaitForChild("Configs"):WaitForChild("BikeMotion"))
 
 local VehicleService = {}
 
@@ -22,15 +19,12 @@ type BikeEntry = {
 	Seat: VehicleSeat,
 	Prompt: ProximityPrompt,
 	Headlight: SpotLight,
-	FrontWheelParts: { { Part: BasePart, RelCF: CFrame } },
-	RearWheelParts: { { Part: BasePart, RelCF: CFrame } },
-	WheelSpinAngle: number,
-	CurrentSpeed: number,
 	CurrentYaw: number,
-	CurrentPitch: number,
-	CurrentRoll: number,
 	OwnerUserId: number?,
 	DriverPlayer: Player?,
+	LastDriver: Player?, -- pengendara yang baru turun; letak terakhirnya masih diterima sebentar
+	LeftAt: number,
+	MovedAt: number, -- kapan letak terakhir diterima
 }
 
 local bikes: { BikeEntry } = {}
@@ -38,13 +32,8 @@ local playerBikes: { [number]: BikeEntry } = {}
 local vehiclesFolder: Folder? = nil
 local speedRemote: RemoteEvent? = nil
 
-local RIDE_HEIGHT = 1.29 -- Radius roda 1.25 + 0.04 stud -> kedua ban sepeda menapak jelas di atas jalan & papan jembatan!
--- Kecepatan sepeda biasa (+-17 km/jam): sedikit di atas lari pemain, dengan kayuhan yang naik perlahan (0 -> puncak +-2,5 detik)
-local MAX_FORWARD_SPEED = 34
-local MAX_REVERSE_SPEED = 6
-local ACCEL_RATE = 14
-local DECEL_RATE = 24
-local TURN_SPEED = 1.9
+local RIDE_HEIGHT = BikeMotion.RideHeight
+local MOVE_SLACK = 14 -- kelonggaran jarak (stud) untuk jaringan yang tersendat
 
 local function weldParts(a: BasePart, b: BasePart)
 	local w = Instance.new("WeldConstraint")
@@ -61,7 +50,6 @@ local function makePart(chassis: Part, parent: Instance, props: {
 	Material: Enum.Material?,
 	Shape: Enum.PartType?,
 	Transparency: number?,
-	WeldToChassis: boolean?,
 }): Part
 	local p = Instance.new("Part")
 	p.Name = props.Name
@@ -82,9 +70,7 @@ local function makePart(chassis: Part, parent: Instance, props: {
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
 	p.Parent = parent
-	if props.WeldToChassis ~= false then
-		weldParts(chassis, p)
-	end
+	weldParts(chassis, p)
 	return p
 end
 
@@ -120,48 +106,12 @@ local function raycastGround(x: number, yStart: number, z: number, ignoreInstanc
 	return false, 0, false
 end
 
-local function raycastObstacleForward(origin: Vector3, dirUnit: Vector3, dist: number, ignoreInstances: { Instance }): boolean
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = ignoreInstances
-	params.IgnoreWater = true
-
-	local res = Workspace:Raycast(origin, dirUnit * dist, params)
-	if not res then
-		return false
-	end
-	local hit = res.Instance
-	if hit:IsA("Terrain") then
-		-- Hanya anggap hambatan bila tebing batu curam (normal hampir horizontal!)
-		return res.Normal.Y < 0.40
-	end
-	if hit:IsA("BasePart") and hit.CanCollide then
-		-- Abaikan permukaan miring rendah / tanjakan jembatan / jalan paping agar sepeda mulus naik jembatan!
-		if res.Normal.Y > 0.30 then
-			return false
-		end
-		local lowName = string.lower(hit.Name)
-		if
-			string.find(lowName, "ramp", 1, true)
-			or string.find(lowName, "archdeck", 1, true)
-			or string.find(lowName, "bridge", 1, true)
-			or string.find(lowName, "road", 1, true)
-			or string.find(lowName, "paving", 1, true)
-		then
-			return false
-		end
-		return true
-	end
-	return false
-end
-
 local function buildWheel(
 	chassis: Part,
 	model: Model,
 	zOffset: number,
 	prefix: string
-): { { Part: BasePart, RelCF: CFrame } }
-	local parts: { { Part: BasePart, RelCF: CFrame } } = {}
+)
 	local wheelCenter = CFrame.new(0, 0, zOffset)
 	local tireColor = Color3.fromRGB(36, 38, 42)
 	local rimSilver = Color3.fromRGB(204, 210, 216)
@@ -203,22 +153,17 @@ local function buildWheel(
 		Shape = Enum.PartType.Cylinder,
 	})
 
-	-- 2 palang jari-jari perak yang ikut berputar saat dikayuh!
+	-- 2 palang jari-jari perak
 	for _, angDeg in ipairs({ 0, 90 }) do
 		local rel = CFrame.Angles(math.rad(angDeg), 0, 0)
-		local sp = makePart(chassis, model, {
+		makePart(chassis, model, {
 			Name = prefix .. "Spoke_" .. tostring(angDeg),
 			Size = Vector3.new(0.10, 2.02, 0.10),
 			Offset = wheelCenter * rel,
 			Color = rimSilver,
 			Material = Enum.Material.Metal,
-			WeldToChassis = false,
 		})
-		sp.Anchored = true
-		table.insert(parts, { Part = sp, RelCF = rel })
 	end
-
-	return parts
 end
 
 function VehicleService.SpawnBicycle(name: string, xzPos: Vector3, yawRad: number, frameColor: Color3, labelText: string): BikeEntry
@@ -262,8 +207,8 @@ function VehicleService.SpawnBicycle(name: string, xzPos: Vector3, yawRad: numbe
 	local wickerTan = Color3.fromRGB(194, 152, 92)
 
 	-- 2. Dua Roda Sepeda Klasik (Depan Z = -2.05, Belakang Z = +2.05)
-	local frontWheelParts = buildWheel(chassis, model, -2.05, "FrontWheel_")
-	local rearWheelParts = buildWheel(chassis, model, 2.05, "RearWheel_")
+	buildWheel(chassis, model, -2.05, "FrontWheel_")
+	buildWheel(chassis, model, 2.05, "RearWheel_")
 
 	-- Spakbor (Fender) melengkung di atas kedua roda
 	makePart(chassis, model, {
@@ -421,7 +366,7 @@ function VehicleService.SpawnBicycle(name: string, xzPos: Vector3, yawRad: numbe
 	seat.Color = leatherBrown
 	seat.Material = Enum.Material.Leather
 	seat.HeadsUpDisplay = false
-	seat.MaxSpeed = MAX_FORWARD_SPEED
+	seat.MaxSpeed = BikeMotion.MaxForward
 	seat.Torque = 0
 	seat.TurnSpeed = 0
 	seat.Anchored = false
@@ -462,15 +407,12 @@ function VehicleService.SpawnBicycle(name: string, xzPos: Vector3, yawRad: numbe
 		Seat = seat,
 		Prompt = prompt,
 		Headlight = spot,
-		FrontWheelParts = frontWheelParts,
-		RearWheelParts = rearWheelParts,
-		WheelSpinAngle = 0,
-		CurrentSpeed = 0,
 		CurrentYaw = yawRad,
-		CurrentPitch = 0,
-		CurrentRoll = 0,
 		OwnerUserId = nil,
 		DriverPlayer = nil,
+		LastDriver = nil,
+		LeftAt = 0,
+		MovedAt = 0,
 	}
 
 	prompt.Triggered:Connect(function(player)
@@ -491,28 +433,18 @@ function VehicleService.SpawnBicycle(name: string, xzPos: Vector3, yawRad: numbe
 			local char = occ.Parent
 			local drv = if char then Players:GetPlayerFromCharacter(char) else nil
 			entry.DriverPlayer = drv
+			entry.MovedAt = os.clock()
 			if drv and speedRemote then
 				speedRemote:FireClient(drv, { Riding = true, SpeedKmh = 0 })
 			end
 		else
 			local prevDriver = entry.DriverPlayer
-			entry.CurrentSpeed = 0
-			entry.CurrentRoll = 0
 			if prevDriver and speedRemote then
 				speedRemote:FireClient(prevDriver, { Riding = false, SpeedKmh = 0 })
 			end
-			-- Pastikan pemain yang turun berdiri aman di atas tanah (anti nyangkut!)
-			if prevDriver and prevDriver.Character then
-				local hrp = prevDriver.Character:FindFirstChild("HumanoidRootPart")
-				if hrp and hrp:IsA("BasePart") then
-					task.defer(function()
-						if hrp.Parent then
-							local sidePos = (chassis.CFrame * CFrame.new(2.6, 2.2, 0)).Position
-							hrp.CFrame = CFrame.new(sidePos) * CFrame.Angles(0, entry.CurrentYaw, 0)
-						end
-					end)
-				end
-			end
+			-- Pemain diletakkan di samping sepeda oleh BikeDrive (letak sepeda paling baru ada di layar pemain)
+			entry.LastDriver = prevDriver
+			entry.LeftAt = os.clock()
 			entry.DriverPlayer = nil
 		end
 	end)
@@ -520,19 +452,6 @@ function VehicleService.SpawnBicycle(name: string, xzPos: Vector3, yawRad: numbe
 	CollectionService:AddTag(model, "SepedaDesa")
 	table.insert(bikes, entry)
 	return entry
-end
-
-local function updateWheelSpokes(entry: BikeEntry)
-	local baseCF = entry.Chassis.CFrame
-	local spinCF = CFrame.Angles(-entry.WheelSpinAngle, 0, 0)
-	local frontCenter = baseCF * CFrame.new(0, 0, -2.05) * spinCF
-	local rearCenter = baseCF * CFrame.new(0, 0, 2.05) * spinCF
-	for _, item in ipairs(entry.FrontWheelParts) do
-		item.Part.CFrame = frontCenter * item.RelCF
-	end
-	for _, item in ipairs(entry.RearWheelParts) do
-		item.Part.CFrame = rearCenter * item.RelCF
-	end
 end
 
 function VehicleService.SummonMotorForPlayer(player: Player)
@@ -568,12 +487,12 @@ function VehicleService.SummonMotorForPlayer(player: Player)
 
 	local existing = playerBikes[player.UserId]
 	if existing and existing.Model.Parent then
-		existing.CurrentSpeed = 0
+		if existing.Seat.Occupant then
+			return -- sedang dikendarai
+		end
 		existing.CurrentYaw = yaw
-		existing.CurrentPitch = 0
-		existing.CurrentRoll = 0
+		existing.LastDriver = nil
 		existing.Model:PivotTo(uprightCF)
-		updateWheelSpokes(existing)
 	else
 		local v = VehicleService.SpawnBicycle(
 			"Sepeda_" .. player.Name,
@@ -622,7 +541,6 @@ function VehicleService.Init(remotes: Folder)
 				if hit and not isWater then
 					local targetCF = CFrame.new(p.X, gy + RIDE_HEIGHT, p.Z) * CFrame.Angles(0, v.CurrentYaw, 0)
 					v.Model:PivotTo(targetCF)
-					updateWheelSpokes(v)
 				end
 			end
 		end
@@ -635,155 +553,41 @@ function VehicleService.Init(remotes: Folder)
 		end)
 	end
 
-	local telemetryTimer = 0
-	RunService.Heartbeat:Connect(function(dt)
-		local clampedDt = math.min(dt, 0.05)
-		telemetryTimer += clampedDt
-		local sendTelemetry = telemetryTimer >= 0.12
-		if sendTelemetry then
-			telemetryTimer = 0
-		end
-
-		for _, v in ipairs(bikes) do
-			if not v.Chassis.Parent then
-				continue
+	-- Letak sepeda dari pengendaranya. Hanya pengendara sepeda itu sendiri yang diterima, dan jaraknya harus masuk akal.
+	local moveRemote = remotes:FindFirstChild("SepedaGerak")
+	if moveRemote and moveRemote:IsA("RemoteEvent") then
+		moveRemote.OnServerEvent:Connect(function(player, cf)
+			if typeof(cf) ~= "CFrame" then
+				return
 			end
-
-			local seat = v.Seat
-			local occ = seat.Occupant
-			if not occ then
-				if math.abs(v.CurrentSpeed) > 0.1 then
-					v.CurrentSpeed = 0
-				end
-				continue
-			end
-
-			local throttle = seat.ThrottleFloat
-			local steer = seat.SteerFloat
-
-			local targetSpeed = 0
-			if throttle > 0.05 then
-				targetSpeed = throttle * MAX_FORWARD_SPEED
-			elseif throttle < -0.05 then
-				targetSpeed = throttle * MAX_REVERSE_SPEED
-			end
-
-			if math.abs(targetSpeed) > math.abs(v.CurrentSpeed) then
-				local step = ACCEL_RATE * clampedDt
-				if targetSpeed > v.CurrentSpeed then
-					v.CurrentSpeed = math.min(targetSpeed, v.CurrentSpeed + step)
-				else
-					v.CurrentSpeed = math.max(targetSpeed, v.CurrentSpeed - step)
-				end
-			else
-				local step = DECEL_RATE * clampedDt
-				if v.CurrentSpeed > targetSpeed then
-					v.CurrentSpeed = math.max(targetSpeed, v.CurrentSpeed - step)
-				else
-					v.CurrentSpeed = math.min(targetSpeed, v.CurrentSpeed + step)
+			for _, bike in ipairs(bikes) do
+				local driving = bike.DriverPlayer == player
+				local justLeft = bike.LastDriver == player and os.clock() - bike.LeftAt < 1.5
+				if (driving or justLeft) and bike.Chassis.Parent then
+					VehicleService.AcceptMove(bike, cf, os.clock())
+					return
 				end
 			end
+		end)
+	end
+end
 
-			-- Belok halus responsif (tetap bisa belok pelan saat merayap)
-			if math.abs(steer) > 0.05 then
-				local dirSign = if v.CurrentSpeed >= -0.5 then 1 else -1
-				local speedScale = math.clamp(math.abs(v.CurrentSpeed) / 14, 0.35, 1.0)
-				v.CurrentYaw -= steer * TURN_SPEED * speedScale * dirSign * clampedDt
-			end
-
-			local yawCF = CFrame.Angles(0, v.CurrentYaw, 0)
-			local lookVec = yawCF.LookVector
-			local curPos = v.Chassis.Position
-
-			local ignore: { Instance } = {}
-			if vehiclesFolder then
-				table.insert(ignore, vehiclesFolder)
-			end
-			if occ.Parent then
-				table.insert(ignore, occ.Parent)
-			end
-
-			-- Cek hambatan padat di depan sebelum bergerak (anti tembus bangunan/pohon/tebing!)
-			local moveDist = v.CurrentSpeed * clampedDt
-			local nextX = curPos.X + lookVec.X * moveDist
-			local nextZ = curPos.Z + lookVec.Z * moveDist
-
-			if math.abs(moveDist) > 0.005 then
-				local checkDir = if moveDist >= 0 then lookVec else -lookVec
-				local blocked = raycastObstacleForward(
-					Vector3.new(curPos.X, curPos.Y + 0.9, curPos.Z),
-					checkDir,
-					2.8,
-					ignore
-				)
-				if blocked then
-					v.CurrentSpeed = 0
-					nextX = curPos.X
-					nextZ = curPos.Z
-				end
-			end
-
-			-- Raycast 3 titik (roda depan, tengah rangka, & roda belakang) agar tidak pernah tenggelam di puncak lengkung jembatan!
-			local frontPosX = nextX + lookVec.X * 2.0
-			local frontPosZ = nextZ + lookVec.Z * 2.0
-			local rearPosX = nextX - lookVec.X * 2.0
-			local rearPosZ = nextZ - lookVec.Z * 2.0
-
-			local castY = math.max(curPos.Y + 14, 18)
-			local fHit, fY, fWater = raycastGround(frontPosX, castY, frontPosZ, ignore)
-			local mHit, mY, mWater = raycastGround(nextX, castY, nextZ, ignore)
-			local rHit, rY, rWater = raycastGround(rearPosX, castY, rearPosZ, ignore)
-
-			-- Cegah sepeda nyemplung ke air sungai dalam (harus lewat jembatan!)
-			if fWater or mWater or rWater then
-				v.CurrentSpeed = 0
-				nextX = curPos.X
-				nextZ = curPos.Z
-			else
-				local groundY = curPos.Y - RIDE_HEIGHT
-				local targetPitch = 0
-				if fHit and rHit then
-					groundY = (fY + rY) * 0.5
-					if mHit then
-						groundY = math.max(groundY, mY)
-					end
-					targetPitch = math.clamp(math.atan2(fY - rY, 4.0), -0.35, 0.35)
-				elseif mHit then
-					groundY = mY
-				elseif fHit then
-					groundY = fY
-				elseif rHit then
-					groundY = rY
-				end
-				-- Batas aman bawah agar tidak pernah jatuh/tenggelam!
-				groundY = math.max(groundY, -0.5)
-
-				local targetRoll = math.clamp(-steer * (math.abs(v.CurrentSpeed) / MAX_FORWARD_SPEED) * 0.16, -0.16, 0.16)
-				v.CurrentPitch += (targetPitch - v.CurrentPitch) * math.min(1, clampedDt * 14)
-				v.CurrentRoll += (targetRoll - v.CurrentRoll) * math.min(1, clampedDt * 10)
-
-				local targetY = groundY + RIDE_HEIGHT
-				-- Saat menanjak jembatan, naikkan posisi sepeda jauh lebih cepat agar ban 0% menembus papan dek!
-				local yLerpRate = if targetY > curPos.Y then 34 else 20
-				local smoothY = curPos.Y + (targetY - curPos.Y) * math.min(1, clampedDt * yLerpRate)
-
-				local nextCF = CFrame.new(nextX, smoothY, nextZ)
-					* CFrame.Angles(0, v.CurrentYaw, 0)
-					* CFrame.Angles(v.CurrentPitch, 0, v.CurrentRoll)
-
-				v.Model:PivotTo(nextCF)
-				v.WheelSpinAngle += (v.CurrentSpeed * clampedDt) / 1.25
-				updateWheelSpokes(v)
-			end
-
-			if sendTelemetry and v.DriverPlayer and speedRemote then
-				speedRemote:FireClient(v.DriverPlayer, {
-					Riding = true,
-					SpeedKmh = math.floor(math.abs(v.CurrentSpeed) * 0.5 + 0.5),
-				})
-			end
-		end
-	end)
+function VehicleService.AcceptMove(bike: BikeEntry, cf: CFrame, now: number): boolean
+	local p = cf.Position
+	-- NaN selalu gagal dibandingkan dengan dirinya sendiri
+	if p.X ~= p.X or p.Y ~= p.Y or p.Z ~= p.Z or cf.UpVector.Y ~= cf.UpVector.Y then
+		return false
+	end
+	local elapsed = math.min(now - bike.MovedAt, 5)
+	local reach = BikeMotion.MaxForward * 1.15 * elapsed + MOVE_SLACK
+	if (p - bike.Chassis.Position).Magnitude > reach or cf.UpVector.Y < 0.7 then
+		return false
+	end
+	bike.MovedAt = now
+	bike.Chassis.CFrame = cf
+	local look = cf.LookVector
+	bike.CurrentYaw = math.atan2(-look.X, -look.Z)
+	return true
 end
 
 return VehicleService

@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local AchievementConfig = require(ReplicatedStorage.Configs.AchievementConfig)
+local FishConfig = require(ReplicatedStorage.Configs.FishConfig)
 
 local DataService = {}
 
@@ -656,19 +657,19 @@ function DataService.RecordJournalFish(player: Player, fishId: string, weightKg:
 		profile.Money = (profile.Money or 0) + 150
 		DataService.Notify(
 			player,
-			"Koleksi Ikan 5/9 Spesies!",
-			"Setengah Ensiklopedia Ikan terbuka! Hadiah bonus +150 Koin & +60 XP!",
+			"Koleksi ikan: 5 jenis",
+			"Hampir setengah koleksi terkumpul. Hadiah +150 Koin dan +60 XP.",
 			"Achievement"
 		)
 		DataService.AddXP(player, 60)
 	end
-	if discovered >= 9 and not profile.Journal.ClaimedIndexMilestones.FishAll then
+	if discovered >= #FishConfig.Order and not profile.Journal.ClaimedIndexMilestones.FishAll then
 		profile.Journal.ClaimedIndexMilestones.FishAll = true
 		profile.Money = (profile.Money or 0) + 450
 		DataService.Notify(
 			player,
-			"Master Ensiklopedia Ikan 9/9 Lengkap!",
-			"Seluruh spesies ikan termasuk 2 IKAN SECRET berhasil ditemukan! Hadiah bonus +450 Koin & +150 XP!",
+			"Koleksi ikan lengkap",
+			"Semua jenis ikan, termasuk 4 ikan secret, sudah tercatat. Hadiah +450 Koin dan +150 XP.",
 			"Achievement"
 		)
 		DataService.AddXP(player, 150)

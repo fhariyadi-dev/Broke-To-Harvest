@@ -55,6 +55,8 @@ end)
 
 local Services = script.Parent:WaitForChild("Services")
 local PlotNotesConfig = require(game:GetService("ReplicatedStorage"):WaitForChild("Configs"):WaitForChild("PlotNotesConfig"))
+local WeatherConfig = require(game:GetService("ReplicatedStorage"):WaitForChild("Configs"):WaitForChild("WeatherConfig"))
+local FishConfig = require(game:GetService("ReplicatedStorage"):WaitForChild("Configs"):WaitForChild("FishConfig"))
 local DataService = require(Services:WaitForChild("DataService"))
 local TerrainBuilder = require(Services:WaitForChild("TerrainBuilder"))
 local GhibliMapBuilder = require(Services:WaitForChild("GhibliMapBuilder"))
@@ -100,6 +102,7 @@ local remoteNames = {
 	"ToggleSprint",
 	"SummonMotor",
 	"VespaTelemetry",
+	"SepedaGerak",
 	"SubmitQuiz",
 	"QuizResult",
 	"OpenDiagnosis",
@@ -288,7 +291,7 @@ end
 
 -- Hubungkan 2 Dermaga Pancing Sungai (Memancing 3D Realistis + Animasi Karakter Halus + Minigame Tarik-Ulur!)
 local fishingStateRemote = remotes:WaitForChild("FishingState") :: RemoteEvent
-type FishingSession = { StartedAt: number, RodLevel: number, StandPos: Vector3 }
+type FishingSession = { StartedAt: number, RodLevel: number, StandPos: Vector3, SecretFish: string? }
 local activeFishers: { [number]: FishingSession } = {}
 local fishingReadyAt: { [number]: number } = {}
 
@@ -312,7 +315,11 @@ end
 
 -- Hasil "Great"/"Good" hanya sah bila pemain masih di dermaga dan waktunya masuk akal
 local function isPlausibleCatch(player: Player, session: FishingSession): boolean
-	if os.clock() - session.StartedAt < (MIN_CATCH_SECONDS[session.RodLevel] or MIN_CATCH_SECONDS[1]) then
+	local fastest = MIN_CATCH_SECONDS[session.RodLevel] or MIN_CATCH_SECONDS[1]
+	if session.SecretFish then
+		fastest += FishConfig.SecretTugGap * FishConfig.SecretHitsNeeded -- tarikannya satu per satu, jadi lebih lama
+	end
+	if os.clock() - session.StartedAt < fastest then
 		return false
 	end
 	local char = player.Character
@@ -340,7 +347,16 @@ fishingStateRemote.OnServerEvent:Connect(function(player, payload)
 			quality = payload.Quality
 			fishingReadyAt[player.UserId] = os.clock() + CELEBRATE_SECONDS
 		end
-		local caughtFish = ShopAndQuestService.CompleteFishing(player, quality)
+		local secretFish: string? = nil
+		if session.SecretFish then
+			-- Lemparan ini disambar ikan secret: yang menentukan hanya jumlah tarikan yang kena, bukan mutu tarikan biasa
+			if quality ~= "Miss" and FishConfig.IsSecretWon(payload.Hits, payload.Tugs) then
+				secretFish = session.SecretFish
+			else
+				quality = "SecretMiss"
+			end
+		end
+		local caughtFish = ShopAndQuestService.CompleteFishing(player, quality, secretFish)
 		if caughtFish then
 			fishingStateRemote:FireClient(player, {
 				Action = "Caught",
@@ -379,7 +395,9 @@ for _, fSpot in ipairs(VillageDetailBuilder.GetFishingPrompts()) do
 
 		local profile = DataService.Get(player)
 		local rodLevel = if profile.ToolLevels then (profile.ToolLevels.Joran or 1) else 1
+		local secretFish = FishConfig.RollSecretBite()
 		activeFishers[player.UserId] = {
+			SecretFish = secretFish,
 			StartedAt = os.clock(),
 			RodLevel = math.clamp(math.floor(tonumber(rodLevel) or 1), 1, 3),
 			StandPos = standCenter,
@@ -391,6 +409,7 @@ for _, fSpot in ipairs(VillageDetailBuilder.GetFishingPrompts()) do
 			StandPos = standCenter,
 			WaterPos = fSpot.WaterPos,
 			RodLevel = rodLevel,
+			SecretFish = secretFish,
 		})
 	end)
 end
@@ -902,15 +921,14 @@ requestSyncRemote.OnServerEvent:Connect(function(player)
 	local weatherRemote = remotes:FindFirstChild("WeatherChanged")
 	if weatherRemote and weatherRemote:IsA("RemoteEvent") then
 		local cfg = WeatherService.GetWeatherConfig()
-		local clk = game:GetService("Lighting").ClockTime
-		local tPhase = if clk >= 18.4 or clk < 5.8 then "Malam" elseif clk >= 16.0 then "Senja" elseif clk >= 11.0 then "Siang" else "Pagi"
+		local clk = WeatherService.GetClock()
 		weatherRemote:FireClient(player, {
 			WeatherId = WeatherService.GetCurrentWeather(),
 			DisplayName = cfg.DisplayName,
 			Icon = cfg.Icon,
 			Description = cfg.Description,
 			ClockTime = clk,
-			TimePhase = tPhase,
+			TimePhase = WeatherConfig.PhaseAt(clk),
 		})
 	end
 end)

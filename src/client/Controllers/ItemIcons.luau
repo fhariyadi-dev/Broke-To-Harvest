@@ -1,7 +1,8 @@
 --!strict
 -- StarterPlayerScripts/Controllers/ItemIcons.luau
--- IKON BERGAMBAR: dua lembar gambar (dirender dari model 3D) dilukis sekali ke EditableImage, lalu tiap kotak memotong
--- bagiannya sendiri. IkonMenu<n> = menu, toko, alat bertingkat, masakan, cuaca; IkonTas<n> = ikan, panen, bibit, bekal.
+-- IKON BERGAMBAR: tiga lembar gambar (dirender dari model 3D) dilukis sekali ke EditableImage, lalu tiap kotak memotong
+-- bagiannya sendiri. IkonMenu<n> = menu, toko, alat bertingkat, masakan, cuaca; IkonIkan<n> = sebelas
+-- jenis ikan; IkonTas<n> = panen, bibit, bekal.
 -- Bila perangkat tidak mengizinkan, yang tampil ikon garis sederhana dari UITheme.
 
 local AssetService = game:GetService("AssetService")
@@ -10,7 +11,7 @@ local UITheme = require(script.Parent:WaitForChild("UITheme"))
 
 local ItemIcons = {}
 
-local SHEETS = { "IkonMenu", "IkonTas" } -- lembar menu lebih dulu karena dipakai tampilan utama
+local SHEETS = { "IkonMenu", "IkonIkan", "IkonTas" } -- lembar menu lebih dulu karena dipakai tampilan utama
 local cells: { [string]: { Sheet: any, At: Vector2, Size: number } } = {}
 local started, finished = false, false
 local waiting: { { Holder: Frame, Name: string } } = {}
@@ -70,7 +71,8 @@ local function paint(prefix: string)
 	canvas:WritePixelsBuffer(Vector2.zero, size, pixels)
 	local size1: number = first.Cell
 	for index, name in ipairs(first.Names) do
-		cells[name] = { Sheet = canvas, At = Vector2.new((index - 1) % (width // size1), (index - 1) // (width // size1)) * size1, Size = size1 }
+		-- Lembar yang dimuat lebih dulu yang dipakai (ikan memakai gambar dari model 3D barunya)
+		cells[name] = cells[name] or { Sheet = canvas, At = Vector2.new((index - 1) % (width // size1), (index - 1) // (width // size1)) * size1, Size = size1 }
 	end
 end
 

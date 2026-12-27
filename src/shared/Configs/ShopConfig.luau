@@ -97,7 +97,7 @@ ShopConfig.Items = {
 		Upgrade = "Joran",
 		Tier = 2,
 		RequiresTier = 1,
-		Description = "Upgrade Joran Lv.2: tarikan pancing +18% lebih kuat, ikan lebih jarang lepas, & peluang Ikan Langka/SECRET meningkat 1.6x!",
+		Description = "Upgrade Joran Lv.2: tarikan 18% lebih kuat, ikan lebih jarang lepas, dan bidang tepat untuk ikan secret lebih lebar.",
 	},
 	JoranEmas = {
 		Id = "JoranEmas",
@@ -108,7 +108,7 @@ ShopConfig.Items = {
 		Upgrade = "Joran",
 		Tier = 3,
 		RequiresTier = 2,
-		Description = "Upgrade Joran Lv.3: joran emas berkilau, tarikan +35% super mantap, & peluang IKAN SECRET meningkat 2.5x lipat!",
+		Description = "Upgrade Joran Lv.3: tarikan 35% lebih kuat dan bidang tepat untuk ikan secret paling lebar.",
 	},
 
 	-- Makanan & Minuman Pemulih Energi (Pasar Desa / Warung Herbal)

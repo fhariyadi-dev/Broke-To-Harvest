@@ -12,6 +12,7 @@ local RunService = game:GetService("RunService")
 local CustomAssetService = require(script.Parent:WaitForChild("CustomAssetService"))
 
 local VillageLayout = require(ReplicatedStorage:WaitForChild("Configs"):WaitForChild("VillageLayout"))
+local SignBuilder = require(script.Parent:WaitForChild("SignBuilder"))
 local TerrainBuilder = require(script.Parent:WaitForChild("TerrainBuilder"))
 
 local VillageDetailBuilder = {}
@@ -342,70 +343,63 @@ local function buildVillageWell(parent: Instance, pos: Vector3)
 	})
 end
 
--- 3. Pos Ronda / Pos Kamling Pedesaan Asli dengan Kentongan Bambu
+-- Titik penanda satu model besar + bentuk cadangannya (kotak-kotak kayu) bila mesh tidak bisa dibuat
+local function placePenModel(parent: Instance, modelName: string, cf: CFrame, boxes: { any })
+	-- Bentuk pagar, saung, dan palungnya dibuat ModelController di layar pemain; ini titik penanda + model cadangannya
+	local spareFolder = ReplicatedStorage:FindFirstChild("ModelCadangan")
+	if not spareFolder then
+		spareFolder = Instance.new("Folder")
+		spareFolder.Name = "ModelCadangan"
+		spareFolder.Parent = ReplicatedStorage
+	end
+	local spare = Instance.new("Model")
+	spare.Name = "Cadangan" .. modelName
+	for _, b in ipairs(boxes) do
+		makePart({ Name = "Cadangan", Size = Vector3.new(b[4], b[5], b[6]), CFrame = cf * CFrame.new(b[1], b[2], b[3]), Color = Color3.fromRGB(122, 98, 68), Material = Enum.Material.Wood, CanCollide = false, Parent = spare })
+	end
+	spare.Parent = spareFolder
+	local anchor = makePart({ Name = "TitikModelDetail", Size = Vector3.new(0.4, 0.4, 0.4), CFrame = cf, Color = Color3.new(1, 1, 1), Transparency = 1, CanCollide = false, Parent = parent })
+	anchor.CanQuery = false
+	anchor:SetAttribute("Model", modelName)
+	anchor:SetAttribute("Cadangan", spare.Name)
+	CollectionService:AddTag(anchor, "ModelDetail")
+end
+
+-- 3. Pos ronda: panggung kayu berdinding anyaman bambu, atap limasan genteng, kentongan, dan balai-balai.
+--    Bentuknya mesh PosRonda; pintu masuknya (-Z) menghadap jalan utama di sebelah barat.
 local function buildPosRonda(parent: Instance, pos: Vector3)
 	local posRonda = Instance.new("Model")
 	posRonda.Name = "PosRondaDesa"
 	posRonda.Parent = parent
-
-	makePart({
-		Name = "Platform",
-		Size = Vector3.new(9.5, 1.8, 8.5),
-		Position = pos + Vector3.new(0, 0.65, 0),
-		Color = Color3.fromRGB(144, 104, 68),
-		Material = Enum.Material.WoodPlanks,
-		Parent = posRonda,
+	local gy = TerrainBuilder.GetGroundY(pos.X, pos.Z)
+	local cf = CFrame.lookAt(Vector3.new(pos.X, gy, pos.Z), Vector3.new(pos.X - 10, gy, pos.Z))
+	placePenModel(posRonda, "PosRonda", cf, {
+		{ 0, 0.5, 0, 10, 1, 9 }, { 0, 2.2, 4, 9.4, 2.4, 0.3 }, { -4.6, 2.2, 0, 0.3, 2.4, 8.4 }, { 4.6, 2.2, 0, 0.3, 2.4, 8.4 }, { 0, 8.6, 0, 13.6, 1, 12.6 }, { 0, 9.8, 0, 7, 1.4, 6 },
 	})
-	makePart({
-		Name = "BackWall",
-		Size = Vector3.new(9.2, 3.2, 0.45),
-		Position = pos + Vector3.new(0, 3.1, 3.9),
-		Color = Color3.fromRGB(162, 122, 78),
-		Material = Enum.Material.WoodPlanks,
-		Parent = posRonda,
-	})
-	for _, px in ipairs({ -4.2, 4.2 }) do
-		for _, pz in ipairs({ -3.8, 3.8 }) do
-			makePart({
-				Name = "Pillar",
-				Size = Vector3.new(0.55, 6.8, 0.55),
-				Position = pos + Vector3.new(px, 4.8, pz),
-				Color = Color3.fromRGB(116, 84, 52),
-				Material = Enum.Material.Wood,
-				Parent = posRonda,
-			})
-		end
+	-- Tabrakan: lantai, undakan, dinding setengah tinggi, tiang, balai-balai, dan atap (juga penahan hujan)
+	for _, b in ipairs({
+		{ 0, 0.5, 0, 9.9, 1.1, 8.7 }, { 0, 0.34, -4.95, 3.6, 0.68, 1.1 }, { 0, 0.16, -5.95, 4, 0.32, 1 },
+		{ -4.6, 2.2, 0, 0.35, 2.4, 8.2 }, { 4.6, 2.2, 0, 0.35, 2.4, 8.2 }, { 0, 2.2, 4, 9.4, 2.4, 0.35 },
+		{ -3.25, 2.1, -4, 2.8, 2.1, 0.35 }, { 3.25, 2.1, -4, 2.8, 2.1, 0.35 }, { 0, 5.2, 4, 9.2, 3.6, 0.2 },
+		{ -4.6, 4.3, -4, 0.5, 6.6, 0.5 }, { 4.6, 4.3, -4, 0.5, 6.6, 0.5 }, { -1.9, 4.3, -4, 0.5, 6.6, 0.5 }, { 1.9, 4.3, -4, 0.5, 6.6, 0.5 },
+		{ -4.6, 4.3, 4, 0.5, 6.6, 0.5 }, { 4.6, 4.3, 4, 0.5, 6.6, 0.5 }, { 0, 1.7, 2.75, 7.6, 1.35, 2.1 }, { 0, 8.3, 0, 13.4, 0.8, 12.2 },
+	}) do
+		-- "Atap" di namanya membuat hujan berhenti di sana (lihat RainField)
+		makePart({ Name = if b[2] > 8 then "AtapPosRonda" else "TabrakanPosRonda", Size = Vector3.new(b[4], b[5], b[6]), CFrame = cf * CFrame.new(b[1], b[2], b[3]), Color = Color3.new(1, 1, 1), Transparency = 1, Parent = posRonda })
 	end
-	makePart({
-		Name = "RoofFront",
-		Size = Vector3.new(11.5, 0.55, 5.8),
-		CFrame = CFrame.new(pos + Vector3.new(0, 8.9, -2.2)) * CFrame.Angles(math.rad(-26), 0, 0),
-		Color = Color3.fromRGB(154, 92, 62),
-		Material = Enum.Material.WoodPlanks,
-		Parent = posRonda,
-	})
-	makePart({
-		Name = "RoofBack",
-		Size = Vector3.new(11.5, 0.55, 5.8),
-		CFrame = CFrame.new(pos + Vector3.new(0, 8.9, 2.2)) * CFrame.Angles(math.rad(26), 0, 0),
-		Color = Color3.fromRGB(154, 92, 62),
-		Material = Enum.Material.WoodPlanks,
-		Parent = posRonda,
-	})
-	makePart({
-		Name = "KentonganBambu",
-		Size = Vector3.new(2.2, 0.72, 0.72),
-		CFrame = CFrame.new(pos + Vector3.new(-3.2, 5.4, -3.6)) * CFrame.Angles(0, 0, math.rad(90)),
-		Color = Color3.fromRGB(186, 154, 92),
-		Material = Enum.Material.Wood,
-		Shape = Enum.PartType.Cylinder,
-		Parent = posRonda,
-	})
+	SignBuilder.Place(posRonda, "PapanNama", cf * CFrame.new(0, 7.0, -6.2), 0.5, "Pos Ronda")
+	local roster = makePart({ Name = "JadwalRonda", Size = Vector3.new(2.6, 1.6, 0.04), CFrame = cf * CFrame.new(1.3, 5.35, 3.76), Color = Color3.fromRGB(46, 62, 54), Transparency = 1, CanCollide = false, Parent = posRonda })
+	SignBuilder.Write(roster, {
+		{ Text = "Jadwal Ronda", Height = 0.24, Bold = true },
+		{ Text = "Senin - Rabu: Pak Sardi", Height = 0.17, Soft = true },
+		{ Text = "Kamis - Sabtu: Pak Darmo", Height = 0.17, Soft = true },
+		{ Text = "Minggu: gotong royong", Height = 0.17, Soft = true },
+	}, false)
 	local bulb = makePart({
 		Name = "PosLamp",
-		Size = Vector3.new(0.85, 0.85, 0.85),
-		Position = pos + Vector3.new(0, 7.6, 0),
-		Color = Color3.fromRGB(255, 224, 148),
+		Size = Vector3.new(0.36, 0.36, 0.36),
+		CFrame = cf * CFrame.new(0, 6.32, -0.4),
+		Color = Color3.fromRGB(244, 216, 158),
 		Material = Enum.Material.Neon,
 		Shape = Enum.PartType.Ball,
 		CanCollide = false,
@@ -751,28 +745,6 @@ local function buildVillageFloraTufts(parent: Instance)
 end
 
 -- 9. Ikan sungai & kupu-kupu kini dibuat dan digerakkan di sisi pemain (lihat AnimalController), bukan di server.
--- 8. KANDANG TERNAK: satu kandang untuk tiap jenis hewan (sapi, kambing, domba, ayam)
-local function placePenModel(parent: Instance, modelName: string, cf: CFrame, boxes: { any })
-	-- Bentuk pagar, saung, dan palungnya dibuat ModelController di layar pemain; ini titik penanda + model cadangannya
-	local spareFolder = ReplicatedStorage:FindFirstChild("ModelCadangan")
-	if not spareFolder then
-		spareFolder = Instance.new("Folder")
-		spareFolder.Name = "ModelCadangan"
-		spareFolder.Parent = ReplicatedStorage
-	end
-	local spare = Instance.new("Model")
-	spare.Name = "Cadangan" .. modelName
-	for _, b in ipairs(boxes) do
-		makePart({ Name = "Cadangan", Size = Vector3.new(b[4], b[5], b[6]), CFrame = cf * CFrame.new(b[1], b[2], b[3]), Color = Color3.fromRGB(122, 98, 68), Material = Enum.Material.Wood, CanCollide = false, Parent = spare })
-	end
-	spare.Parent = spareFolder
-	local anchor = makePart({ Name = "TitikModelDetail", Size = Vector3.new(0.4, 0.4, 0.4), CFrame = cf, Color = Color3.new(1, 1, 1), Transparency = 1, CanCollide = false, Parent = parent })
-	anchor.CanQuery = false
-	anchor:SetAttribute("Model", modelName)
-	anchor:SetAttribute("Cadangan", spare.Name)
-	CollectionService:AddTag(anchor, "ModelDetail")
-end
-
 -- Tiap jenis ternak punya kandang sendiri. Letak di dalam kandang dihitung dari titik tengahnya.
 --   Zone = daerah jelajah hewan; Obstacles = palung, tiang, dan titian { x, z, jari-jari }
 --   Solids = tabrakan tak terlihat { x, y, z, lebar, tinggi, dalam, miringZ, miringX }; Roofs = atap (penahan hujan)
@@ -784,7 +756,7 @@ type Pen = {
 local PEN_FLOOR_Y = 0.6
 local PENS: { [string]: Pen } = {
 	Cow = {
-		Model = "KandangSapi", Title = "KANDANG SAPI", Subtitle = "Kelompok Ternak Harmoni Makmur",
+		Model = "KandangSapi", Title = "Kandang Sapi", Subtitle = "Kelompok Ternak Harmoni Makmur",
 		Center = Vector3.new(-103.5, 0, 100.5), HalfX = 16.5, HalfZ = 10.5, GateSide = 1, Gate = 7,
 		Zone = { X0 = -13, X1 = 13, Z0 = -3, Z1 = 7.4 },
 		Obstacles = { { -15.6, -2.6, 0.5 }, { -8.6, -2.6, 0.5 }, { -1.6, -2.6, 0.5 }, { 7, -9.1, 1.6 }, { 10, -9.1, 1.6 }, { -13, -8, 1.5 }, { -9, -8, 1.5 }, { -5, -8, 1.5 }, { 14, 8.6, 1.4 } },
@@ -796,7 +768,7 @@ local PENS: { [string]: Pen } = {
 		Straw = { -8.6, 0.2, 14, 7 },
 	},
 	Goat = {
-		Model = "KandangKambing", Title = "KANDANG KAMBING", Subtitle = "Kandang panggung, bersih & kering",
+		Model = "KandangKambing", Title = "Kandang Kambing", Subtitle = "Kandang panggung, bersih & kering",
 		Center = Vector3.new(-97, 0, 122), HalfX = 10, HalfZ = 8.5, GateSide = 1, Gate = 5,
 		Zone = { X0 = 0.4, X1 = 8, Z0 = -5, Z1 = 6.8 },
 		Obstacles = { { 0.4, 3.4, 1.3 }, { -1.6, 3.4, 1.3 }, { 5.6, -7.2, 1.2 }, { 7.6, -7.2, 1.2 }, { -2.8, -3.2, 1.6 } },
@@ -809,7 +781,7 @@ local PENS: { [string]: Pen } = {
 		Straw = { 3.5, 1, 8, 7 },
 	},
 	Sheep = {
-		Model = "KandangDomba", Title = "KANDANG DOMBA", Subtitle = "Domba ekor tipis & domba garut",
+		Model = "KandangDomba", Title = "Kandang Domba", Subtitle = "Domba ekor tipis & domba garut",
 		Center = Vector3.new(-97, 0, 142), HalfX = 10, HalfZ = 8.5, GateSide = 1, Gate = 5,
 		Zone = { X0 = -8, X1 = 8, Z0 = -1.4, Z1 = 6.6 },
 		Obstacles = { { -8.2, 6.6, 1.7 }, { -9.2, -2.8, 0.5 }, { -4.2, -2.8, 0.5 }, { 0.8, -2.8, 0.5 }, { 6.4, -7.1, 2 } },
@@ -820,7 +792,7 @@ local PENS: { [string]: Pen } = {
 		Straw = { -4.2, -4.6, 10, 5 },
 	},
 	Chicken = {
-		Model = "KandangAyam", Title = "KANDANG AYAM", Subtitle = "Ayam kampung petelur",
+		Model = "KandangAyam", Title = "Kandang Ayam", Subtitle = "Ayam kampung petelur",
 		Center = Vector3.new(-71, 0, 114), HalfX = 8, HalfZ = 7, GateSide = -1, Gate = 3.8,
 		Zone = { X0 = -7, X1 = 7, Z0 = -6, Z1 = 6 },
 		Obstacles = { { -3.6, -4.4, 1 }, { -4.4, 4.6, 0.9 }, { 0.2, -5.4, 0.35 }, { 6.6, -5.4, 0.35 }, { 0.2, -1, 0.35 }, { 6.6, -1, 0.35 }, { 2.3, 0.9, 0.9 }, { 2.3, 2.3, 0.8 } },
@@ -879,34 +851,10 @@ local function buildPen(parent: Instance, pen: Pen): Folder
 	placePenModel(folder, pen.Model, floorCF, spareBoxes)
 
 	-- Papan nama kandang di sebelah gerbang, menghadap jalan setapak
-	local boardCF = CFrame.lookAt(
-		(floorCF * CFrame.new(g * (hx + 0.55), 0, -(pen.Gate / 2 + 2.9))).Position,
-		(floorCF * CFrame.new(g * (hx + 9), 0, -(pen.Gate / 2 + 2.9))).Position
-	)
-	for _, px in ipairs({ -2, 2 }) do
-		makePart({ Name = "TiangPapan", Size = Vector3.new(0.3, 5.4, 0.3), CFrame = boardCF * CFrame.new(px, 2, 0.12), Color = Color3.fromRGB(88, 66, 46), Material = Enum.Material.Wood, Parent = folder })
-	end
-	local board = makePart({ Name = "PapanNamaKandang", Size = Vector3.new(5, 1.5, 0.2), CFrame = boardCF * CFrame.new(0, 3.9, -0.12), Color = Color3.fromRGB(38, 78, 56), Material = Enum.Material.WoodPlanks, Parent = folder })
-	local sg = Instance.new("SurfaceGui")
-	sg.Name = "TulisanPapan"
-	sg.Face = Enum.NormalId.Front
-	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	sg.PixelsPerStud = 80
-	sg.LightInfluence = 0.75
-	sg.MaxDistance = 140
-	sg.Parent = board
-	for _, line in ipairs({ { pen.Title, 0.1, 0.48, Enum.Font.BuilderSansBold }, { pen.Subtitle, 0.62, 0.26, Enum.Font.BuilderSansMedium } }) do
-		local row: any = line
-		local lbl = Instance.new("TextLabel")
-		lbl.BackgroundTransparency = 1
-		lbl.Position = UDim2.fromScale(0.04, row[2])
-		lbl.Size = UDim2.fromScale(0.92, row[3])
-		lbl.Font = row[4]
-		lbl.Text = row[1]
-		lbl.TextColor3 = Color3.fromRGB(232, 230, 216)
-		lbl.TextScaled = true
-		lbl.Parent = sg
-	end
+	local boardAt = (floorCF * CFrame.new(g * (hx + 0.75), 0, -(pen.Gate / 2 + 2.9))).Position
+	local boardTo = (floorCF * CFrame.new(g * (hx + 9), 0, -(pen.Gate / 2 + 2.9))).Position
+	local groundY = TerrainBuilder.GetGroundY(boardAt.X, boardAt.Z)
+	SignBuilder.Place(folder, "PapanPetak", CFrame.lookAt(Vector3.new(boardAt.X, groundY, boardAt.Z), Vector3.new(boardTo.X, groundY, boardTo.Z)), 1.3, pen.Title, pen.Subtitle)
 	return folder
 end
 
@@ -1244,48 +1192,41 @@ local function buildFishingPiers(parent: Instance)
 		m.Parent = parent
 		local cf = CFrame.lookAt(spec.Pos, spec.Look)
 
-		-- Dek papan kayu menjorok 9 stud ke atas sungai dalam
-		local deck = makePart({
-			Name = "PierDeck",
-			Size = Vector3.new(6.8, 0.55, 10.5),
-			CFrame = cf * CFrame.new(0, 0.45, -4.4),
-			Color = Color3.fromRGB(142, 102, 64),
-			Material = Enum.Material.WoodPlanks,
-			Parent = m,
+		-- Bentuk dermaga kayu gelondong: mesh DermagaPancing. Pangkalnya menumpang di tepi sungai, ujungnya di atas air dalam.
+		placePenModel(m, "DermagaPancing", cf, {
+			{ 0, 0.45, -1.6, 6.8, 0.5, 16.4 }, { -3.5, -3, -8.8, 0.7, 12, 0.7 }, { 3.5, -3, -8.8, 0.7, 12, 0.7 }, { -3.5, -3, -4, 0.7, 12, 0.7 }, { 3.5, -3, -4, 0.7, 12, 0.7 },
 		})
-		-- 4 tiang pancang tertanam dalam sampai dasar sungai (-17.8 stud -> 0% melayang!)
-		for _, px in ipairs({ -3.0, 3.0 }) do
-			for _, pz in ipairs({ -1.2, -8.8 }) do
-				makePart({
-					Name = "PierPiling",
-					Size = Vector3.new(0.75, 21.0, 0.75),
-					CFrame = cf * CFrame.new(px, -7.9, pz),
-					Color = Color3.fromRGB(96, 66, 40),
-					Material = Enum.Material.Wood,
-					Parent = m,
-				})
-			end
+		local function solid(size: Vector3, at: CFrame)
+			makePart({ Name = "TabrakanDermaga", Size = size, CFrame = cf * at, Color = Color3.new(1, 1, 1), Transparency = 1, Parent = m })
 		end
-		-- Lentera dermaga di tiang belakang-kiri (agar tidak menyilaukan kamera saat memancing!) & joran bambu bersandar
-		makePart({
+		solid(Vector3.new(6.9, 0.6, 16.4), CFrame.new(0, 0.42, -1.6))
+		solid(Vector3.new(5.4, 0.4, 3.5), CFrame.new(0, 0.16, 8.2) * CFrame.Angles(0.21, 0, 0)) -- titian landai ke tanah
+		for _, side in ipairs({ -1, 1 }) do
+			for _, pz in ipairs({ -9.1, -4.0, 1.1, 6.0 }) do
+				solid(Vector3.new(0.66, 6, 0.66), CFrame.new(side * 3.62, 0, pz))
+			end
+			solid(Vector3.new(0.2, 1.9, 15), CFrame.new(side * 3.62, 1.6, -1.55)) -- tali pagar
+		end
+		solid(Vector3.new(1.05, 1.1, 3.4), CFrame.new(2.35, 1.27, 2.6)) -- bangku
+		solid(Vector3.new(1.15, 0.8, 0.9), CFrame.new(2.35, 1.1, -0.6)) -- kotak umpan
+		solid(Vector3.new(1.1, 1, 1.1), CFrame.new(-2.5, 1.2, -1.6)) -- ember
+		local lantern = makePart({
 			Name = "PierLantern",
-			Size = Vector3.new(0.5, 0.5, 0.5),
-			CFrame = cf * CFrame.new(-3.0, 2.95, -1.2),
-			Color = Color3.fromRGB(206, 172, 112),
-			Material = Enum.Material.SmoothPlastic,
-			Shape = Enum.PartType.Ball,
+			Size = Vector3.new(0.3, 0.34, 0.3),
+			CFrame = cf * CFrame.new(-2.75, 5.25, 6.0),
+			Color = Color3.fromRGB(240, 206, 142),
+			Material = Enum.Material.Neon,
 			CanCollide = false,
 			Parent = m,
 		})
-		makePart({
-			Name = "FishingRodProp",
-			Size = Vector3.new(0.14, 0.14, 6.4),
-			CFrame = cf * CFrame.new(-2.4, 2.3, -7.8) * CFrame.Angles(math.rad(-26), math.rad(14), 0),
-			Color = Color3.fromRGB(184, 148, 86),
-			Material = Enum.Material.Wood,
-			CanCollide = false,
-			Parent = m,
-		})
+		local glow = Instance.new("PointLight")
+		glow.Color = Color3.fromRGB(255, 212, 146)
+		glow.Brightness = 0.7
+		glow.Range = 15
+		glow.Shadows = false
+		glow.Parent = lantern
+		local deck = makePart({ Name = "PierDeck", Size = Vector3.new(1, 1, 1), CFrame = cf * CFrame.new(0, 1.4, -5), Color = Color3.new(1, 1, 1), Transparency = 1, CanCollide = false, Parent = m })
+		deck.CanQuery = false
 
 		local bb = Instance.new("BillboardGui")
 		bb.Size = UDim2.fromOffset(180, 36)
@@ -1417,52 +1358,14 @@ function VillageDetailBuilder.TriggerAnimalPetReaction(animalId: string, _player
 end
 
 -- 10. TANDA PETUNJUK PAPAN KAYU REALISTIS DI 5 PERSIMPANGAN JALAN DESA & HUTAN!
--- Tiang papan arah (mesh TiangPetunjuk + BilahArah). Tiap bilah diputar tepat ke arah tujuannya, dan tiangnya
--- digeser ke bahu jalan supaya tidak menghalangi pemain maupun sepeda.
+-- Tiang papan arah: tiap bilah diputar tepat ke arah tujuannya, dan tiangnya digeser ke bahu jalan supaya tidak
+-- menghalangi pemain maupun sepeda.
 local function buildCrossroadsSignpost(parent: Instance, name: string, near: Vector3, blades: { { Text: string, To: Vector3 } })
 	local spot = TerrainBuilder.ClearSpot(near.X, near.Z, 1.6)
-	local pos = Vector3.new(spot.X, TerrainBuilder.GetGroundY(spot.X, spot.Z), spot.Z)
 	local m = Instance.new("Model")
 	m.Name = name
 	m.Parent = parent
-	placeShared(m, "TiangPetunjuk", CFrame.new(pos) * CFrame.Angles(0, (pos.X * 0.37) % 0.6 - 0.3, 0), 1, Vector3.new(0.6, 9.6, 0.6), Color3.fromRGB(104, 76, 48))
-	makePart({ Name = "TabrakanTiang", Size = Vector3.new(1.1, 9, 1.1), Position = pos + Vector3.new(0, 4.4, 0), Color = Color3.new(1, 1, 1), Transparency = 1, Parent = m })
-
-	for idx, blade in ipairs(blades) do
-		local bladeAt = pos + Vector3.new(0, 8.0 - (idx - 1) * 1.2, 0)
-		local dx, dz = blade.To.X - pos.X, blade.To.Z - pos.Z
-		local bladeCF = CFrame.new(bladeAt) * CFrame.Angles(0, math.atan2(-dz, dx), 0) * CFrame.new(0.15, 0, -0.42)
-		placeShared(m, "BilahArah", bladeCF, 1, Vector3.new(5.4, 0.92, 0.24), Color3.fromRGB(138, 104, 68))
-		-- Pelat tipis tak terlihat pembawa tulisan di kedua muka bilah
-		local plate = makePart({
-			Name = "TulisanArah_" .. tostring(idx),
-			Size = Vector3.new(4.5, 0.86, 0.27),
-			CFrame = bladeCF * CFrame.new(1.55, 0, 0),
-			Color = Color3.fromRGB(138, 104, 68),
-			Transparency = 1,
-			CanCollide = false,
-			Parent = m,
-		})
-		for _, face in ipairs({ Enum.NormalId.Front, Enum.NormalId.Back }) do
-			local sg = Instance.new("SurfaceGui")
-			sg.Face = face
-			sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-			sg.PixelsPerStud = 60
-			sg.LightInfluence = 0.7
-			sg.Parent = plate
-			local txt = Instance.new("TextLabel")
-			txt.Size = UDim2.new(1, -20, 1, -14)
-			txt.Position = UDim2.fromOffset(10, 7)
-			txt.BackgroundTransparency = 1
-			txt.Font = Enum.Font.BuilderSansBold
-			txt.TextScaled = true
-			txt.TextColor3 = Color3.fromRGB(244, 232, 204)
-			txt.TextStrokeColor3 = Color3.fromRGB(46, 32, 20)
-			txt.TextStrokeTransparency = 0.5
-			txt.Text = blade.Text
-			txt.Parent = sg
-		end
-	end
+	SignBuilder.PlaceSignpost(m, Vector3.new(spot.X, TerrainBuilder.GetGroundY(spot.X, spot.Z), spot.Z), blades)
 end
 
 local function buildVillageSignposts(parent: Instance)
@@ -1516,7 +1419,7 @@ local function buildVillageSignposts(parent: Instance)
 	})
 	-- Gerbang hutan selatan & simpang gubuk tua
 	local gateX, hutX = TerrainBuilder.GetSouthRoadX(136), TerrainBuilder.GetSouthRoadX(632)
-	buildCrossroadsSignpost(signFolder, "PapanArah_GerbangHutan", v(gateX + 13, 136), {
+	buildCrossroadsSignpost(signFolder, "PapanArah_GerbangHutan", v(gateX - 13, 136), {
 		{ Text = "Desa Harmoni", To = v(0, 100) },
 		{ Text = "Jembatan & Gubuk Tua", To = v(TerrainBuilder.GetSouthRoadX(172), 172) },
 	})
@@ -1534,7 +1437,7 @@ function VillageDetailBuilder.Build(root: Instance)
 
 	buildVillageWell(folder, Vector3.new(44, 0, 0.5))
 	buildVillageWell(folder, Vector3.new(-100, 0, 44))
-	buildPosRonda(folder, Vector3.new(24, 0, 126))
+	buildPosRonda(folder, Vector3.new(25.4, 0, 126))
 	buildScarecrow(folder, Vector3.new(-48, 0, 56), 35)
 	buildScarecrow(folder, Vector3.new(-86, 0, 240), -25)
 	buildScarecrow(folder, Vector3.new(94, 0, 196), 20)
@@ -1552,74 +1455,64 @@ function VillageDetailBuilder.Build(root: Instance)
 	boardModel.Parent = folder
 	local boardCF = CFrame.lookAt(boardPos, Vector3.new(0, boardPos.Y, 33))
 
-	placePenModel(boardModel, "PapanCuaca", boardCF, { { -3.75, 4, 0, 0.5, 8.2, 0.5 }, { 3.75, 4, 0, 0.5, 8.2, 0.5 }, { 0, 8.5, 0, 9.2, 0.4, 3 } })
-	for _, px in ipairs({ -3.75, 3.75 }) do
-		makePart({ Name = "ForecastPost", Size = Vector3.new(0.5, 8.2, 0.5), CFrame = boardCF * CFrame.new(px, 4, 0), Transparency = 1, Color = Color3.new(1, 1, 1), Parent = boardModel })
-	end
+	SignBuilder.Place(boardModel, "PapanPengumuman", boardCF, 1)
+	-- Bidang tulis ramalan: pelat tak terlihat tepat di muka papan
 	local panel = makePart({
 		Name = "ForecastPanel",
-		Size = Vector3.new(6.8, 4.1, 0.36),
-		CFrame = boardCF * CFrame.new(0, 5.1, 0),
-		Color = Color3.fromRGB(30, 44, 38),
-		Material = Enum.Material.Wood,
+		Size = Vector3.new(6.7, 3.95, 0.04),
+		CFrame = boardCF * CFrame.new(0, 5.1, 0.01),
+		Color = Color3.fromRGB(94, 68, 46),
+		Transparency = 1,
+		CanCollide = false,
 		Parent = boardModel,
 	})
 
 	local sgui = Instance.new("SurfaceGui")
 	sgui.Face = Enum.NormalId.Front
 	sgui.CanvasSize = Vector2.new(680, 410)
-	sgui.LightInfluence = 0.25
+	sgui.LightInfluence = 0.75
 	sgui.Parent = panel
 
 	local bg = Instance.new("Frame")
 	bg.Size = UDim2.fromScale(1, 1)
-	bg.BackgroundColor3 = Color3.fromRGB(24, 38, 34)
+	bg.BackgroundTransparency = 1
 	bg.BorderSizePixel = 0
 	bg.Parent = sgui
 
 	local header = Instance.new("TextLabel")
 	header.Size = UDim2.new(1, -24, 0, 62)
 	header.Position = UDim2.fromOffset(12, 12)
-	header.BackgroundColor3 = Color3.fromRGB(48, 96, 68)
+	header.BackgroundTransparency = 1
 	header.Font = Enum.Font.BuilderSansBold
-	header.TextSize = 36
-	header.TextColor3 = Color3.fromRGB(255, 244, 206)
-	header.Text = "Stasiun Prediksi Cuaca Kebun"
+	header.TextSize = 42
+	header.TextColor3 = Color3.fromRGB(238, 230, 208)
+	header.Text = "Ramalan Cuaca"
 	header.Parent = bg
-	local hc = Instance.new("UICorner")
-	hc.CornerRadius = UDim.new(0, 14)
-	hc.Parent = header
 
 	local curLbl = Instance.new("TextLabel")
 	curLbl.Size = UDim2.new(1, -36, 0, 66)
 	curLbl.Position = UDim2.fromOffset(18, 90)
-	curLbl.BackgroundColor3 = Color3.fromRGB(34, 54, 48)
+	curLbl.BackgroundTransparency = 1
 	curLbl.Font = Enum.Font.BuilderSansBold
 	curLbl.TextSize = 30
-	curLbl.TextColor3 = Color3.fromRGB(244, 252, 246)
+	curLbl.TextColor3 = Color3.fromRGB(238, 230, 208)
 	curLbl.Text = "Sekarang: Cerah Hangat"
 	curLbl.Parent = bg
-	local cc = Instance.new("UICorner")
-	cc.CornerRadius = UDim.new(0, 12)
-	cc.Parent = curLbl
 
 	local nextLbl = Instance.new("TextLabel")
 	nextLbl.Size = UDim2.new(1, -36, 0, 66)
 	nextLbl.Position = UDim2.fromOffset(18, 170)
-	nextLbl.BackgroundColor3 = Color3.fromRGB(44, 68, 56)
+	nextLbl.BackgroundTransparency = 1
 	nextLbl.Font = Enum.Font.BuilderSansBold
 	nextLbl.TextSize = 30
-	nextLbl.TextColor3 = Color3.fromRGB(255, 228, 124)
+	nextLbl.TextColor3 = Color3.fromRGB(222, 200, 148)
 	nextLbl.Text = "Prediksi Berikutnya: Sejuk Berangin"
 	nextLbl.Parent = bg
-	local nc = Instance.new("UICorner")
-	nc.CornerRadius = UDim.new(0, 12)
-	nc.Parent = nextLbl
 
 	local tipLbl = Instance.new("TextLabel")
 	tipLbl.Size = UDim2.new(1, -36, 0, 138)
 	tipLbl.Position = UDim2.fromOffset(18, 250)
-	tipLbl.BackgroundColor3 = Color3.fromRGB(250, 244, 224)
+	tipLbl.BackgroundColor3 = Color3.fromRGB(232, 224, 200)
 	tipLbl.Font = Enum.Font.BuilderSansMedium
 	tipLbl.TextSize = 24
 	tipLbl.TextWrapped = true
@@ -1627,7 +1520,7 @@ function VillageDetailBuilder.Build(root: Instance)
 	tipLbl.Text = "Rekomendasi Bibit: Siapkan Stroberi & Jagung untuk cuaca berikutnya!"
 	tipLbl.Parent = bg
 	local tc = Instance.new("UICorner")
-	tc.CornerRadius = UDim.new(0, 12)
+	tc.CornerRadius = UDim.new(0, 4)
 	tc.Parent = tipLbl
 
 	weatherBoardLabels = {

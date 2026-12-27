@@ -1166,8 +1166,8 @@ function UIController.OpenCollectionIndex(initialTab: string?)
 	mText.TextWrapped = true
 	mText.TextXAlignment = Enum.TextXAlignment.Left
 	mText.TextColor3 = Color3.fromRGB(40, 47, 40)
-	local mFish5 = if milestones.FishHalf then "✓ 5/9 Ikan (+150G)" else "5/9 Ikan (+150G)"
-	local mFish9 = if milestones.FishAll then "✓ 9/9 Ikan (+450G)" else "9/9 Ikan (+450G)"
+	local mFish5 = (if milestones.FishHalf then "✓ " else "") .. string.format("5/%d Ikan (+150G)", #FishConfig.Order)
+	local mFish9 = (if milestones.FishAll then "✓ " else "") .. string.format("%d/%d Ikan (+450G)", #FishConfig.Order, #FishConfig.Order)
 	local mCrop6 = if milestones.CropAll then "✓ 6/6 Tanaman (+300G)" else "6/6 Tanaman (+300G)"
 	mText.Text = "Hadiah koleksi (masuk otomatis)\n" .. mFish5 .. "   •   " .. mFish9 .. "   •   " .. mCrop6
 	mText.Parent = mileBox
@@ -1209,7 +1209,7 @@ function UIController.OpenCollectionIndex(initialTab: string?)
 				ic.Text = if discovered then "" else "?"
 				ic.Parent = iconBox
 				if discovered then
-					UITheme.Icon(iconBox, "ikan", 30, f.Color)
+					ItemIcons.Put(iconBox, fishId, 50, "ikan", f.Color)
 				end
 
 				local badge = Instance.new("TextLabel")
@@ -1219,7 +1219,7 @@ function UIController.OpenCollectionIndex(initialTab: string?)
 				badge.Font = Enum.Font.BuilderSansBold
 				badge.TextSize = 12
 				badge.TextColor3 = Color3.fromRGB(249, 249, 244)
-				badge.Text = if isSecret then "Rahasia" else f.Rarity
+				badge.Text = if isSecret then "Secret" else f.Rarity
 				badge.Parent = card
 				addCorner(badge, 8)
 
@@ -1254,7 +1254,7 @@ function UIController.OpenCollectionIndex(initialTab: string?)
 					)
 				else
 					infoLbl.Text = if isSecret
-						then "Ikan legendaris misterius! Tingkatkan Joran ke Lv.2/Lv.3 di Toko Peralatan untuk peluang jauh lebih besar."
+						then string.format("Ikan secret. Saat ia menyambar, kenai %d dari %d tarikan. Joran yang lebih baik melebarkan bidang tepatnya.", FishConfig.SecretHitsNeeded, FishConfig.SecretTugs)
 						else "Memancinglah di Dermaga Sungai Barat atau Sungai Selatan untuk mencatat spesies ini!"
 				end
 				infoLbl.Parent = card

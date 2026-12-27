@@ -312,22 +312,31 @@ end
 
 -- === MINI-GAME MEMANCING 3D DI SUNGAI (Disimpan ke Backpack — BUKAN langsung jadi koin! Termasuk IKAN SECRET!) ===
 local fishingCooldown: { [number]: number } = {}
-function ShopAndQuestService.CompleteFishing(player: Player, quality: string): any?
+-- `secretId` = ikan secret yang dimenangkan lewat 10 tarikan (sudah diperiksa MainServer); nil = tangkapan biasa
+function ShopAndQuestService.CompleteFishing(player: Player, quality: string, secretId: string?): any?
 	local now = os.clock()
 	if now - (fishingCooldown[player.UserId] or 0) < 1.8 then
 		return nil
 	end
 	fishingCooldown[player.UserId] = now
 
-	if quality == "Miss" then
-		DataServiceRef.Notify(player, "Ikan Terlepas!", "Ketuk tombol TARIK berulang kali dengan cepat saat ikan menyambar!", "Warning")
+	if quality == "SecretMiss" then
+		DataServiceRef.Notify(
+			player,
+			"Ikan secret lepas",
+			string.format("Kenai minimal %d dari %d tarikan untuk mendapatkannya. Coba lempar lagi.", FishConfig.SecretHitsNeeded, FishConfig.SecretTugs),
+			"Warning"
+		)
+		return nil
+	elseif quality == "Miss" then
+		DataServiceRef.Notify(player, "Ikan lepas", "Saat ikan menyambar, ketuk tombol Tarik berulang kali.", "Warning")
 		return nil
 	end
 
 	local profile = DataServiceRef.Get(player)
 	profile.Fish = profile.Fish or {}
 	local rodLevel = if profile.ToolLevels then (tonumber(profile.ToolLevels.Joran) or 1) else 1
-	local fish = FishConfig.RollCatch(quality, rodLevel)
+	local fish = if secretId then FishConfig.Fish[secretId] else FishConfig.RollCatch(quality, rodLevel)
 	local weightKg = math.floor((fish.WeightMin + math.random() * (fish.WeightMax - fish.WeightMin)) * 10) / 10
 
 	-- Cek slot Backpack (12 slot awal; bisa diperluas lewat Misi Tas!)
@@ -345,19 +354,19 @@ function ShopAndQuestService.CompleteFishing(player: Player, quality: string): a
 	DataServiceRef.AddXP(player, fish.XP)
 	DataServiceRef.Sync(player)
 
-	local tagStr = if isNewSpecies then " SPESIES BARU!" elseif isNewRecord then " REKOR BERAT!" else ""
+	local tagStr = if isNewSpecies then " Jenis baru." elseif isNewRecord then " Rekor berat baru." else ""
 	if fish.Rarity == "SECRET" then
 		DataServiceRef.Notify(
 			player,
-			"IKAN SECRET! " .. fish.Icon .. " " .. fish.DisplayName .. " (" .. tostring(weightKg) .. " kg)!",
-			"Luar biasa!" .. tagStr .. " Ikan SECRET tersimpan di Backpack & tercatat di Ensiklopedia Ikan (" .. tostring(fish.SellPrice) .. " G)!",
+			"Ikan secret: " .. fish.DisplayName,
+			"Berat " .. tostring(weightKg) .. " kg." .. tagStr .. " Tersimpan di tas, nilai jual " .. tostring(fish.SellPrice) .. " G.",
 			"Achievement"
 		)
 	else
 		DataServiceRef.Notify(
 			player,
-			"Masuk Backpack: " .. fish.Icon .. " " .. fish.DisplayName .. " [" .. fish.Rarity .. "]",
-			"Berat " .. tostring(weightKg) .. " kg" .. tagStr .. " • +" .. tostring(fish.XP) .. " XP • Nilai Pasar: " .. tostring(fish.SellPrice) .. " Koin.",
+			fish.DisplayName .. " masuk tas",
+			fish.Rarity .. ", berat " .. tostring(weightKg) .. " kg." .. tagStr .. " +" .. tostring(fish.XP) .. " XP, nilai jual " .. tostring(fish.SellPrice) .. " G.",
 			"Success"
 		)
 	end

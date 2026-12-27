@@ -10,6 +10,7 @@ local Configs = ReplicatedStorage:WaitForChild("Configs")
 local VillageLayout = require(Configs:WaitForChild("VillageLayout"))
 local HouseConfig = require(Configs:WaitForChild("HouseConfig"))
 local LivestockConfig = require(Configs:WaitForChild("LivestockConfig"))
+local SignBuilder = require(script.Parent:WaitForChild("SignBuilder"))
 local TerrainBuilder = require(script.Parent:WaitForChild("TerrainBuilder"))
 
 local LivingVillageBuilder = {}
@@ -91,25 +92,6 @@ local function onGround(at: Vector3, lift: number?): Vector3
 	return Vector3.new(at.X, TerrainBuilder.GetGroundY(at.X, at.Z) + at.Y + (lift or 0), at.Z)
 end
 
-local function signText(board: BasePart, text: string)
-	local gui = Instance.new("SurfaceGui")
-	gui.Face = Enum.NormalId.Front
-	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	gui.PixelsPerStud = 70
-	gui.LightInfluence = 0.75
-	gui.MaxDistance = 120
-	gui.Parent = board
-	local lbl = Instance.new("TextLabel")
-	lbl.BackgroundTransparency = 1
-	lbl.Position = UDim2.fromScale(0.05, 0.16)
-	lbl.Size = UDim2.fromScale(0.9, 0.68)
-	lbl.Font = Enum.Font.BuilderSansBold
-	lbl.TextScaled = true
-	lbl.TextColor3 = Color3.fromRGB(232, 226, 206)
-	lbl.Text = text
-	lbl.Parent = gui
-end
-
 -- ===== Dalam rumah =====
 local function buildInterior(place: any)
 	local id: string = place.Inside
@@ -138,8 +120,7 @@ local function buildInterior(place: any)
 	if place.Kind == 5 then
 		front, top = -5.0, 7.55
 	end
-	local board = part("PapanNamaRumah", Vector3.new(4.4, 0.8, 0.16), cf * CFrame.new(0, top - 0.02, front), Color3.fromRGB(74, 56, 40), Enum.Material.WoodPlanks, model)
-	signText(board, info.Sign)
+	SignBuilder.Place(model, "PapanNama", cf * CFrame.new(0, top - 0.02, front), 0.44, info.Sign)
 	local pp = prompt((cf * CFrame.new(info.PromptAt)).Position, info.Prompt, info.Name, info.Hold, model, 8)
 	housePrompts[id] = pp
 	if id == "Dapur" then

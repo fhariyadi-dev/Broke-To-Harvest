@@ -9,6 +9,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
+local MountainTerrain = require(script.Parent:WaitForChild("MountainTerrain"))
 local VillageLayout = require(ReplicatedStorage:WaitForChild("Configs"):WaitForChild("VillageLayout"))
 
 local TerrainBuilder = {}
@@ -206,105 +207,8 @@ function TerrainBuilder.Build()
 		task.wait()
 	end
 
-	-- 2. PEGUNUNGAN SMOOTH TERRAIN REALISTIS BERBASIS MULTI-OCTAVE PERLIN NOISE (WriteVoxels — 0% kotak, 0% bola bulat, 100% alami!)
-	-- Membuat punggungan gunung bergerigi alami bertekstur Grass -> LeafyGrass -> Rock -> Slate di sekeliling lembah & cakrawala!
-	local function sculptRealisticMountainRange(cx: number, cz: number, halfX: number, halfZ: number, maxH: number, seedOffset: number)
-		safe("PerlinMountain", function()
-			local res = 4
-			local x0 = math.floor((cx - halfX) / res) * res
-			local z0 = math.floor((cz - halfZ) / res) * res
-			local x1 = math.ceil((cx + halfX) / res) * res
-			local z1 = math.ceil((cz + halfZ) / res) * res
-			local y0 = -4
-			local y1 = math.ceil((maxH + 12) / res) * res
-
-			local reg = Region3.new(Vector3.new(x0, y0, z0), Vector3.new(x1, y1, z1)):ExpandToGrid(res)
-			local matGrid, occGrid = terrain:ReadVoxels(reg, res)
-			local sz = matGrid.Size
-			local sx, sy, szLen = sz.X, sz.Y, sz.Z
-
-			for ix = 1, sx do
-				local wx = x0 + (ix - 0.5) * res
-				local nx = (wx - cx) / halfX
-				for iz = 1, szLen do
-					local wz = z0 + (iz - 0.5) * res
-					local nz = (wz - cz) / halfZ
-
-					-- Jangan pernah menyentuh jalur sungai
-					if VillageLayout.RiverDistance(wx, wz) < 20 then
-						continue
-					end
-
-					local distSq = nx * nx + nz * nz
-					if distSq >= 1.0 then
-						continue
-					end
-
-					-- Masker tepi halus + 3-octave ridged noise untuk puncak gunung bergerigi alami!
-					local falloff = (1.0 - distSq)
-					falloff = falloff * falloff
-
-					local n1 = 1.0 - math.abs(math.noise(wx * 0.0055 + seedOffset, wz * 0.0055 - seedOffset))
-					local n2 = 1.0 - math.abs(math.noise(wx * 0.013 - seedOffset * 1.7, wz * 0.013 + seedOffset))
-					local n3 = (math.noise(wx * 0.028 + seedOffset * 0.5, wz * 0.028) + 1.0) * 0.5
-					local ridge = (n1 * 0.58 + n2 * 0.28 + n3 * 0.14)
-					ridge = ridge * ridge * 1.25
-
-					local surfaceH = maxH * falloff * ridge
-					if surfaceH < 2.0 then
-						continue
-					end
-
-					local maxIy = math.min(sy, math.ceil((surfaceH - y0) / res) + 1)
-					for iy = 1, maxIy do
-						local wy = y0 + (iy - 0.5) * res
-						if wy <= surfaceH then
-							local diff = surfaceH - wy
-							local occ = math.clamp(diff / res + 0.5, 0, 1)
-							if occ > occGrid[ix][iy][iz] then
-								occGrid[ix][iy][iz] = occ
-								if wy > maxH * 0.56 then
-									matGrid[ix][iy][iz] = Enum.Material.Slate
-								elseif wy > maxH * 0.30 then
-									matGrid[ix][iy][iz] = Enum.Material.Rock
-								elseif wy > maxH * 0.14 then
-									matGrid[ix][iy][iz] = Enum.Material.LeafyGrass
-								else
-									matGrid[ix][iy][iz] = Enum.Material.Grass
-								end
-							end
-						end
-					end
-				end
-			end
-
-			terrain:WriteVoxels(reg, res, matGrid, occGrid)
-		end)
-	end
-
-	-- Barisan pegunungan alami bergerigi mengapit Lembah Hutan Belantara, pemisah dua alam, & cakrawala!
-	local mountainRanges = {
-		-- Sisi Barat & Timur Lembah Hutan Belantara (sebelum masuk desa!)
-		{ -420, 740, 210, 290, 165, 1.3 },
-		{ 450, 745, 215, 290, 170, 2.7 },
-		-- Pegunungan Pemisah Dunia Kampus & Hutan Belantara (di balik kabut tebal Jalan Pulang!)
-		{ 0, 1380, 560, 220, 210, 4.1 },
-		-- Pegunungan Cakrawala Utara (di belakang Kincir Angin & Desa Harmoni)
-		{ -480, -860, 460, 220, 195, 5.9 },
-		{ 480, -860, 460, 220, 195, 7.2 },
-		-- Bukit hijau lembut di utara desa (tempat Kincir Angin)
-		{ -140, -340, 240, 120, 42, 8.8 },
-		{ 220, -340, 220, 115, 40, 9.4 },
-		-- Pegunungan Cakrawala Timur & Barat jauh
-		{ 1060, 40, 220, 560, 190, 10.6 },
-		{ -1060, 40, 220, 560, 190, 12.1 },
-	}
-	for rIdx, mr in ipairs(mountainRanges) do
-		sculptRealisticMountainRange(mr[1], mr[2], mr[3], mr[4], mr[5], mr[6])
-		if rIdx % 2 == 0 then
-			task.wait()
-		end
-	end
+	-- 2. PEGUNUNGAN: bentuknya dari simulasi erosi (punggungan, lembah, alur air), lihat MountainTerrain.
+	safe("Pegunungan", MountainTerrain.Build)
 	task.wait()
 
 	-- 3. BERCAK LEAFYGRASS HUTAN (Dijalankan SEBELUM gali sungai & dijauhkan dari X=-144 dan Z=390 agar 0% dataran menutupi sungai!)

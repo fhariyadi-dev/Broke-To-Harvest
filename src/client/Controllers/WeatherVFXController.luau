@@ -6,14 +6,12 @@
 local Debris = game:GetService("Debris")
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
-local WeatherConfig = require(ReplicatedStorage.Configs.WeatherConfig)
-
 local AudioController = require(script.Parent:WaitForChild("AudioController"))
+local SkyController = require(script.Parent:WaitForChild("SkyController"))
 local RainField = require(script.Parent:WaitForChild("RainField"))
 
 local WeatherVFXController = {}
@@ -344,36 +342,11 @@ local function ensureVFXAnchors()
 			starPart.CFrame = CFrame.new(pos.X, pos.Y + 165, pos.Z)
 		end
 
-		-- === KABUT ATMOSFER 3D REALISTIS (Lighting.Atmosphere Density + Haze + Depth Blur) ===
+		-- Kabut jalan pulang & tepi hutan: warnanya ditulis SkyController, di sini gumpalan dan kaburnya
 		local targetAlpha = if hrp and hrp:IsA("BasePart") then computeReal3DFogAlpha(hrp.Position) else 0
-		if math.abs(targetAlpha - currentFogAlpha) > 0.002 or targetAlpha > 0.005 then
-			currentFogAlpha += (targetAlpha - currentFogAlpha) * math.clamp(stepDt * 1.4, 0, 1)
-			local atmo = Lighting:FindFirstChildOfClass("Atmosphere")
-			local wCfg = WeatherConfig.Weathers[currentWeather] or WeatherConfig.Weathers.Cerah
-			if atmo and wCfg then
-				local baseDensity = wCfg.AtmosphereDensity or 0.28
-				local baseOffset = wCfg.AtmosphereOffset or 0.25
-				local baseCol = if currentPhase == "Malam"
-					then Color3.fromRGB(72, 92, 138)
-					elseif currentPhase == "Senja" then Color3.fromRGB(246, 186, 146)
-					else wCfg.AtmosphereColor
-				local baseDecay = if currentPhase == "Malam" then Color3.fromRGB(48, 62, 98) else wCfg.AtmosphereDecay
-				-- Kabut asli berwarna abu netral mengikuti cahaya sekitar, bukan biru atau putih menyala
-				local fogCol = if currentPhase == "Malam"
-					then Color3.fromRGB(84, 94, 110)
-					elseif currentPhase == "Senja" then Color3.fromRGB(206, 194, 180)
-					else Color3.fromRGB(202, 207, 206)
-				local a = currentFogAlpha
-				local tint = math.clamp(a * 1.6, 0, 1)
-
-				-- Jarak pandang memendek mulus: tipis dulu, baru rapat menjelang ujung jalan
-				atmo.Density = baseDensity + (0.74 - baseDensity) * (a ^ 1.25)
-				atmo.Offset = baseOffset * (1 - tint)
-				atmo.Haze = 0.8 + 1.9 * a
-				atmo.Glare = 0.14 * (1 - tint)
-				atmo.Color = baseCol:Lerp(fogCol, tint)
-				atmo.Decay = baseDecay:Lerp(fogCol, tint)
-			end
+		SkyController.SetFog(targetAlpha)
+		currentFogAlpha = SkyController.GetFog()
+		if currentFogAlpha > 0.004 or (mistEmitter and mistEmitter.Enabled) then
 			-- Gumpalan kabut yang hanyut melewati pemain
 			if mistEmitter then
 				mistEmitter.Enabled = currentFogAlpha > 0.06 and not lowGraphicsMode

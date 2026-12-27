@@ -174,7 +174,7 @@ local function sellCards(profile: any, hooks: any): ({ Card }, number, number)
 			end
 			table.insert(list, {
 				Picture = id, Shape = "ikan", Name = fish.DisplayName, Note = tostring(qty) .. " ekor, @" .. tostring(each), Tint = PanelKit.Tints.Blue,
-				Price = tostring(each), Tag = if rare then "Legendaris" else nil, Button = "Jual 1", Look = "kayu",
+				Price = tostring(each), Tag = if rare then "Secret" else nil, Button = "Jual 1", Look = "kayu",
 				Action = function()
 					hooks.Fire("ShopAction", { Action = "SellFish", Id = id })
 				end,

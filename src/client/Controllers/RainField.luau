@@ -28,6 +28,7 @@ local folder: Folder? = nil
 local isOn = false
 local heights: { [string]: number } = {}
 local cacheAge = 0
+local refreshAt = 0
 -- Layar sentuh memakai butir lebih sedikit
 local density = if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then 0.6 else 1
 local probeTop = 0
@@ -147,13 +148,29 @@ function RainField.Update(camPos: Vector3, footY: number, dt: number)
 		return
 	end
 	cacheAge += dt
-	if cacheAge > CACHE_SECONDS or math.abs(camPos.Y + PROBE_HEIGHT - probeTop) > 30 then
-		cacheAge = 0
-		table.clear(heights)
-		for _, t in ipairs(tiles) do
+	-- Tinggi permukaan diperiksa ulang satu petak setiap kali, bukan semuanya sekaligus: dulu ratusan sinar ditembakkan
+	-- dalam satu frame tiap 12 detik, sehingga hujannya tersendat dan berkedip.
+	do
+		refreshAt = refreshAt % #tiles + 1
+		local t = tiles[refreshAt]
+		if t.X ~= math.huge then
+			local x0, z0 = t.X * CELL, t.Z * CELL
+			for _, key in ipairs({ { x0 + CELL / 2, z0 + CELL / 2 }, { x0, z0 }, { x0 + CELL, z0 }, { x0, z0 + CELL }, { x0 + CELL, z0 + CELL } }) do
+				heights[key[1] .. "," .. key[2]] = nil
+			end
 			t.X = math.huge
 		end
-		probeTop = camPos.Y + PROBE_HEIGHT
+	end
+	local far = math.abs(camPos.Y + PROBE_HEIGHT - probeTop) > 30
+	if cacheAge > CACHE_SECONDS or far then
+		cacheAge = 0
+		if far then
+			table.clear(heights)
+			for _, t in ipairs(tiles) do
+				t.X = math.huge
+			end
+			probeTop = camPos.Y + PROBE_HEIGHT
+		end
 		local ignore: { Instance } = {}
 		for _, plr in ipairs(Players:GetPlayers()) do
 			if plr.Character then

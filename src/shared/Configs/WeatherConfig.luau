@@ -60,6 +60,60 @@ WeatherConfig.Weathers = {
 	},
 }
 
+-- Pagi 5.8-11, Siang 11-16, Senja 16-18.4, Malam sesudahnya
+function WeatherConfig.PhaseAt(clock: number): string
+	if clock >= 18.4 or clock < 5.8 then
+		return "Malam"
+	elseif clock >= 16 then
+		return "Senja"
+	elseif clock >= 11 then
+		return "Siang"
+	end
+	return "Pagi"
+end
+
+-- Warna & terang langit untuk satu cuaca pada satu waktu. Dipakai SkyController di layar pemain.
+export type Sky = {
+	Ambient: Color3, OutdoorAmbient: Color3, Brightness: number, Tint: Color3, SunRays: number,
+	Density: number, Offset: number, Color: Color3, Decay: Color3, Fog: Color3,
+}
+function WeatherConfig.SkyFor(weatherId: string, phase: string): Sky
+	local cfg = (WeatherConfig.Weathers :: any)[weatherId] or WeatherConfig.Weathers.Cerah
+	local sky: Sky = {
+		Ambient = cfg.Ambient, OutdoorAmbient = cfg.OutdoorAmbient, Brightness = cfg.Brightness, Tint = cfg.TintColor, SunRays = cfg.SunRaysIntensity,
+		Density = cfg.AtmosphereDensity, Offset = cfg.AtmosphereOffset, Color = cfg.AtmosphereColor, Decay = cfg.AtmosphereDecay,
+		-- Kabut asli berwarna abu netral mengikuti cahaya sekitar, bukan biru atau putih menyala
+		Fog = Color3.fromRGB(202, 207, 206),
+	}
+	if phase == "Senja" then
+		sky.Ambient = Color3.fromRGB(162, 134, 118)
+		sky.OutdoorAmbient = Color3.fromRGB(184, 136, 108)
+		sky.Brightness = math.max(1.5, cfg.Brightness * 0.72)
+		sky.Tint = Color3.fromRGB(255, 224, 192)
+		sky.SunRays = math.max(cfg.SunRaysIntensity, 0.16)
+		sky.Color = Color3.fromRGB(246, 186, 146)
+		sky.Fog = Color3.fromRGB(206, 194, 180)
+		if weatherId == "Hujan" then
+			-- Senja saat hujan: mendung kelabu hangat, tanpa sorot matahari
+			sky.Ambient = Color3.fromRGB(116, 108, 104)
+			sky.OutdoorAmbient = Color3.fromRGB(132, 118, 110)
+			sky.Tint = Color3.fromRGB(246, 234, 222)
+			sky.SunRays = 0.02
+			sky.Color = Color3.fromRGB(196, 184, 176)
+		end
+	elseif phase == "Malam" then
+		sky.Ambient = Color3.fromRGB(78, 92, 128)
+		sky.OutdoorAmbient = Color3.fromRGB(64, 78, 116)
+		sky.Brightness = 1.05
+		sky.Tint = Color3.fromRGB(196, 214, 248)
+		sky.SunRays = 0.02
+		sky.Color = Color3.fromRGB(72, 92, 138)
+		sky.Decay = Color3.fromRGB(48, 62, 98)
+		sky.Fog = Color3.fromRGB(84, 94, 110)
+	end
+	return sky
+end
+
 WeatherConfig.Sequence = { "Cerah", "Berangin", "Hujan" }
 
 return WeatherConfig

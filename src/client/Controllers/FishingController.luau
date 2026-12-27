@@ -4,16 +4,19 @@
 --   * Pose badan, tangan menggenggam joran, dan joran melengkung dikerjakan FishingRig (IK + pegas halus).
 --   * Lempar -> tunggu -> ikan menyambar -> tarik-ulur -> ikan terangkat menggantung di ujung tali.
 --   * Setiap ketukan menyentak joran; progres 100% langsung mengirim hasil ke server.
+--   * IKAN SECRET (5 dari 10 lemparan): ada 10 tarikan, jarum melintas sekali tiap tarikan, dan minimal 5 harus tepat.
 
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
-local AnimalController = require(script.Parent:WaitForChild("AnimalController"))
+local FishConfig = require(ReplicatedStorage:WaitForChild("Configs"):WaitForChild("FishConfig"))
 local AudioController = require(script.Parent:WaitForChild("AudioController"))
+local FishModels = require(script.Parent:WaitForChild("FishModels"))
 local FishingRig = require(script.Parent:WaitForChild("FishingRig"))
 
 local FishingController = {}
@@ -36,9 +39,9 @@ local function spawnWaterRippleRing(pos: Vector3, isGold: boolean)
 	ring.CanCollide = false
 	ring.CastShadow = false
 	ring.Shape = Enum.PartType.Cylinder
-	ring.Material = Enum.Material.Neon
-	ring.Color = if isGold then Color3.fromRGB(255, 224, 112) else Color3.fromRGB(218, 246, 255)
-	ring.Transparency = 0.25
+	ring.Material = Enum.Material.SmoothPlastic
+	ring.Color = if isGold then Color3.fromRGB(232, 226, 200) else Color3.fromRGB(206, 222, 222)
+	ring.Transparency = 0.55
 	ring.Size = Vector3.new(0.10, 1.8, 1.8)
 	ring.CFrame = CFrame.new(pos.X, -1.68, pos.Z) * CFrame.Angles(0, 0, math.rad(90))
 	ring.Parent = Workspace
@@ -86,43 +89,6 @@ local function spawnWaterPopText(pos: Vector3, text: string, color: Color3)
 		TextStrokeTransparency = 1,
 	}):Play()
 	Debris:AddItem(anchor, 0.80)
-end
-
--- Bangun Ikan 3D Meronta di Dalam Air (Fish It! Visual — terlihat berjuang & terciprat air saat ditarik!)
-local function buildStrugglingWaterFish(startPos: Vector3): Model
-	local m = Instance.new("Model")
-	m.Name = "StrugglingFish3D"
-	m.Parent = Workspace
-
-	local body = Instance.new("Part")
-	body.Name = "Body"
-	body.Size = Vector3.new(0.75, 0.90, 2.35)
-	body.Color = Color3.fromRGB(48, 128, 162)
-	body.Material = Enum.Material.SmoothPlastic
-	body.Transparency = 1 -- muncul hanya saat fase REELING!
-	body.Anchored = true
-	body.CanCollide = false
-	body.CastShadow = false
-	body.Position = startPos + Vector3.new(0, -0.7, 0)
-	body.Parent = m
-	m.PrimaryPart = body
-	local sm = Instance.new("SpecialMesh")
-	sm.MeshType = Enum.MeshType.Sphere
-	sm.Parent = body
-
-	local tail = Instance.new("Part")
-	tail.Name = "Tail"
-	tail.Size = Vector3.new(0.16, 0.95, 0.90)
-	tail.Color = Color3.fromRGB(72, 168, 198)
-	tail.Material = Enum.Material.SmoothPlastic
-	tail.Transparency = 1
-	tail.Anchored = true
-	tail.CanCollide = false
-	tail.CastShadow = false
-	tail.Position = startPos + Vector3.new(0, -0.7, 1.3)
-	tail.Parent = m
-
-	return m
 end
 
 -- Bangun Pelampung 3D Merah-Putih + Cipratan Air & Percikan Emas
@@ -241,82 +207,25 @@ local function moveBobber(bobberModel: Model, pos: Vector3, tiltRad: number)
 	end
 end
 
--- Ikan 3D Melompat Keluar dari Sungai Menuju Pemain (termasuk IKAN SECRET raksasa berkilau!)
+-- Ikan melompat dari sungai ke arah pemain (dipakai bila adegan memancing sudah tertutup saat hasil server tiba)
 local function spawnLeaping3DFish(fromPos: Vector3, toPos: Vector3, fishInfo: any)
-	local fish = Instance.new("Model")
-	fish.Name = "IkanTangkapan3D"
-	fish.Parent = Workspace
-
-	local sc = if fishInfo and type(fishInfo.ModelScale) == "number" then fishInfo.ModelScale else 1.25
-	local mainCol = if fishInfo and typeof(fishInfo.Color) == "Color3" then fishInfo.Color else Color3.fromRGB(244, 122, 46)
-	local accentCol = if fishInfo and typeof(fishInfo.AccentColor) == "Color3" then fishInfo.AccentColor else Color3.fromRGB(255, 232, 138)
-	local isSecret = fishInfo and fishInfo.Rarity == "SECRET"
-
-	local body = Instance.new("Part")
-	body.Size = Vector3.new(0.62 * sc, 0.80 * sc, 1.90 * sc)
-	body.Color = mainCol
-	body.Material = if isSecret then Enum.Material.Neon else Enum.Material.SmoothPlastic
-	body.Reflectance = 0.25
-	body.Anchored = true
-	body.CanCollide = false
-	body.CastShadow = false
-	body.Position = fromPos
-	body.Parent = fish
-	local sm = Instance.new("SpecialMesh")
-	sm.MeshType = Enum.MeshType.Sphere
-	sm.Parent = body
-
-	local tail = Instance.new("Part")
-	tail.Size = Vector3.new(0.14 * sc, 0.82 * sc, 0.74 * sc)
-	tail.Color = accentCol
-	tail.Material = if isSecret then Enum.Material.Neon else Enum.Material.SmoothPlastic
-	tail.Anchored = true
-	tail.CanCollide = false
-	tail.CastShadow = false
-	tail.Parent = fish
-
-	local sparkle = Instance.new("ParticleEmitter")
-	sparkle.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, accentCol),
-		ColorSequenceKeypoint.new(1, mainCol),
-	})
-	sparkle.LightEmission = 1
-	sparkle.Size = NumberSequence.new(if isSecret then 0.65 else 0.30, 0.04)
-	sparkle.Lifetime = NumberRange.new(0.45, 0.95)
-	sparkle.Rate = if isSecret then 65 else 28
-	sparkle.Speed = NumberRange.new(2.5, if isSecret then 9.0 else 4.5)
-	sparkle.Parent = body
-
-	if isSecret then
-		local light = Instance.new("PointLight")
-		light.Color = mainCol
-		light.Brightness = 4
-		light.Range = 22
-		light.Parent = body
-	end
-
+	local scale = math.clamp(tonumber(fishInfo.ModelScale) or 1.2, 0.8, 2.6)
+	local fish = FishModels.Spawn(tostring(fishInfo.Id), scale)
 	task.spawn(function()
-		local dur = if isSecret then 1.35 else 1.0
-		local arcH = if isSecret then 9.2 else 6.8
-		local t0 = os.clock()
-		while fish.Parent do
-			local a = math.clamp((os.clock() - t0) / dur, 0, 1)
-			local p = fromPos:Lerp(toPos, a) + Vector3.new(0, math.sin(a * math.pi) * arcH, 0)
-			local nextA = math.min(1, a + 0.04)
-			local pNext = fromPos:Lerp(toPos, nextA) + Vector3.new(0, math.sin(nextA * math.pi) * arcH, 0)
-			local cf = if (pNext - p).Magnitude > 0.01 then CFrame.lookAt(p, pNext) else CFrame.new(p)
-			local flop = math.sin(os.clock() * 26) * 0.36
-			body.CFrame = cf * CFrame.Angles(0, flop, 0)
-			tail.CFrame = body.CFrame * CFrame.new(0, 0, 1.05 * sc) * CFrame.Angles(0, -flop * 1.4, 0)
+		local started = os.clock()
+		while true do
+			local dt = RunService.PreSimulation:Wait()
+			local a = math.min(1, (os.clock() - started) / 1.05)
+			local function at(t: number): Vector3
+				return fromPos:Lerp(toPos, t) + Vector3.new(0, math.sin(t * math.pi) * 6.5, 0)
+			end
+			local p, ahead = at(a), at(a + 0.03)
+			fish.Update(CFrame.lookAt(p, ahead), dt, 12, 0)
 			if a >= 1 then
 				break
 			end
-			RunService.RenderStepped:Wait()
 		end
-		task.wait(if isSecret then 0.65 else 0.30)
-		if fish.Parent then
-			fish:Destroy()
-		end
+		fish.Destroy()
 	end)
 end
 
@@ -364,7 +273,7 @@ local function buildFishingHUD(spotName: string, onCancel: () -> ())
 	titleLbl.TextSize = 16
 	titleLbl.TextXAlignment = Enum.TextXAlignment.Left
 	titleLbl.TextColor3 = Color3.fromRGB(238, 240, 231)
-	titleLbl.Text = spotName .. ", Melempar Kail..."
+	titleLbl.Text = spotName
 	titleLbl.Parent = card
 
 	local cancelBtn = Instance.new("TextButton")
@@ -374,7 +283,7 @@ local function buildFishingHUD(spotName: string, onCancel: () -> ())
 	cancelBtn.Font = Enum.Font.BuilderSansBold
 	cancelBtn.TextSize = 14
 	cancelBtn.TextColor3 = Color3.fromRGB(238, 240, 231)
-	cancelBtn.Text = "X Batal"
+	cancelBtn.Text = "Batal"
 	cancelBtn.Parent = card
 	local cc = Instance.new("UICorner")
 	cc.CornerRadius = UDim.new(0, 8)
@@ -389,7 +298,7 @@ local function buildFishingHUD(spotName: string, onCancel: () -> ())
 	hintLbl.TextSize = 13
 	hintLbl.TextXAlignment = Enum.TextXAlignment.Left
 	hintLbl.TextColor3 = Color3.fromRGB(182, 190, 176)
-	hintLbl.Text = "Perhatikan pelampung di sungai..."
+	hintLbl.Text = "Melempar kail"
 	hintLbl.Parent = card
 
 	-- Timing Bar Zona Hijau + Zona Emas (gaya Fish It!)
@@ -467,8 +376,37 @@ local function buildFishingHUD(spotName: string, onCancel: () -> ())
 	progLbl.Font = Enum.Font.BuilderSansBold
 	progLbl.TextSize = 13
 	progLbl.TextColor3 = Color3.fromRGB(238, 240, 231)
-	progLbl.Text = "Tarik Ikan: 24%"
+	progLbl.Text = "24%"
 	progLbl.Parent = progBg
+
+	-- Sepuluh titik penanda tarikan ikan secret
+	local dots = Instance.new("Frame")
+	dots.Size = UDim2.new(1, -28, 0, 18)
+	dots.Position = UDim2.fromOffset(14, 88)
+	dots.BackgroundTransparency = 1
+	dots.Visible = false
+	dots.Parent = card
+	local dotLayout = Instance.new("UIListLayout")
+	dotLayout.FillDirection = Enum.FillDirection.Horizontal
+	dotLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	dotLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	dotLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	dotLayout.Padding = UDim.new(0, 12)
+	dotLayout.Parent = dots
+	local dotList: { Frame } = {}
+	for n = 1, FishConfig.SecretTugs do
+		local dot = Instance.new("Frame")
+		dot.LayoutOrder = n
+		dot.Size = UDim2.fromOffset(14, 14)
+		dot.BackgroundColor3 = Color3.fromRGB(182, 190, 176)
+		dot.BackgroundTransparency = 0.72
+		dot.BorderSizePixel = 0
+		dot.Parent = dots
+		local round = Instance.new("UICorner")
+		round.CornerRadius = UDim.new(1, 0)
+		round.Parent = dot
+		dotList[n] = dot
+	end
 
 	-- Tombol Tarik Besar (Ramah HP & PC)
 	local actionBtn = Instance.new("TextButton")
@@ -478,7 +416,7 @@ local function buildFishingHUD(spotName: string, onCancel: () -> ())
 	actionBtn.Font = Enum.Font.BuilderSansBold
 	actionBtn.TextSize = 16
 	actionBtn.TextColor3 = Color3.fromRGB(238, 240, 231)
-	actionBtn.Text = "Menunggu Ikan Menyambar..."
+	actionBtn.Text = "Menunggu ikan"
 	actionBtn.Visible = true
 	actionBtn.Parent = card
 	local ac = Instance.new("UICorner")
@@ -496,6 +434,10 @@ local function buildFishingHUD(spotName: string, onCancel: () -> ())
 		TimingTrack = timingTrack,
 		Needle = needle,
 		ProgBg = progBg,
+		Dots = dots,
+		DotList = dotList,
+		GreenZone = greenZone,
+		GoldZone = goldZone,
 		ProgFill = progFill,
 		ProgLbl = progLbl,
 		ActionBtn = actionBtn,
@@ -512,6 +454,9 @@ function FishingController.Init(remotes: Folder)
 				return
 			end
 			if payload.Action == "Start" then
+				if type(payload.SecretFish) == "string" then
+					FishModels.Preload(payload.SecretFish)
+				end
 				FishingController.StartSession(payload)
 			elseif payload.Action == "Caught" and type(payload.Fish) == "table" then
 				if not isFishing then
@@ -529,7 +474,7 @@ function FishingController.Init(remotes: Folder)
 	end
 end
 
-function FishingController.StartSession(payload: { SpotName: string, StandPos: Vector3, WaterPos: Vector3 })
+function FishingController.StartSession(payload: any)
 	if isFishing then
 		return
 	end
@@ -563,11 +508,11 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 	local rodTipAtt: Attachment = rig.Rod.TipAttachment
 	local bobberStart = hrp.Position + lookDir * 5 + Vector3.new(0, 2.2, 0)
 	local bobberModel, bobberCore, bobberAtt, splashEmitter, goldSparkEmitter, biteAlertBB = build3DBobber(bobberStart)
-	local waterFishModel = buildStrugglingWaterFish(waterPos)
-	local hookedFish = AnimalController.SpawnFish(math.random(1, 5), 1.25, nil) -- nil bila mesh tidak tersedia
-	if hookedFish then
-		hookedFish.Update(CFrame.new(waterPos.X, -60, waterPos.Z), 1 / 60, 0, 0)
-	end
+	-- Lemparan ini disambar ikan secret atau ikan biasa? Sudah diacak server saat kail dilempar.
+	local secretId: string? = if type(payload.SecretFish) == "string" then payload.SecretFish else nil
+	local commonFish = { "Nila", "Mujair", "Lele" }
+	local hookedFish = FishModels.Spawn(secretId or commonFish[math.random(1, #commonFish)], if secretId then 1.75 else 1.2)
+	hookedFish.Update(CFrame.new(waterPos.X, -60, waterPos.Z), 1 / 60, 0, 0)
 
 	local lineBeam: Beam? = nil
 	if rodTipAtt and bobberAtt then
@@ -625,19 +570,13 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 	local hud: any = nil
 	local bobberPos = bobberStart
 
-	local function setWaterFishVisible(vis: boolean)
-		if hookedFish then
-			if not vis then
-				hookedFish.Update(CFrame.new(waterPos.X, -60, waterPos.Z), 1 / 60, 0, 0)
-			end
-			return
-		end
-		for _, d in ipairs(waterFishModel:GetDescendants()) do
-			if d:IsA("BasePart") then
-				d.Transparency = if vis then 0.22 else 1
-			end
-		end
+	local function hideHookedFish()
+		hookedFish.Update(CFrame.new(waterPos.X, -60, waterPos.Z), 1 / 60, 0, 0)
 	end
+
+	-- Sepuluh tarikan ikan secret
+	local tug = { Index = 0, Hits = 0, Pause = 0.6, Judged = true, Center = 0.5, Width = 0.20 + (rodLevel - 1) * 0.035 }
+	local fishStrength = if secretId then 1.35 else 1 -- ikan secret melawan lebih kuat
 
 	-- Tali: melengkung kendur saat menunggu, lurus tegang saat ada ikan
 	local function updateLine(slack: number, tight: boolean)
@@ -676,17 +615,12 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 		table.clear(connections)
 
 		FishingRig.Destroy(rig)
-		if hookedFish then
-			hookedFish.Destroy()
-		end
-		if dangleFish and dangleFish.Destroy then
+		hookedFish.Destroy()
+		if dangleFish then
 			dangleFish.Destroy()
 		end
 		if bobberModel and bobberModel.Parent then
 			bobberModel:Destroy()
-		end
-		if waterFishModel and waterFishModel.Parent then
-			waterFishModel:Destroy()
 		end
 		if hud and hud.Gui and hud.Gui.Parent then
 			hud.Gui:Destroy()
@@ -702,7 +636,7 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 		cleanupSession(true)
 	end
 
-	hud = buildFishingHUD(spotName .. " • " .. rodLabel, function()
+	hud = buildFishingHUD(spotName .. ", " .. rodLabel, function()
 		AudioController.PlaySFX("Click")
 		cleanupSession(true)
 	end)
@@ -710,13 +644,10 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 	onServerCaughtCallback = function(fishInfo: any)
 		caughtInfo = fishInfo
 		if hud and hud.Title and hud.Title.Parent then
-			local isSec = fishInfo.Rarity == "SECRET"
-			hud.Title.Text = if isSec
-				then ("IKAN SECRET! " .. tostring(fishInfo.Icon) .. " " .. tostring(fishInfo.DisplayName))
-				else ("Masuk Backpack: " .. tostring(fishInfo.Icon) .. " " .. tostring(fishInfo.DisplayName))
-			hud.Hint.Text = string.format("[%s] %.1f kg • Tersimpan di Backpack (Tas)!", tostring(fishInfo.Rarity), tonumber(fishInfo.WeightKg) or 1.0)
-			hud.ActionBtn.BackgroundColor3 = if isSec then Color3.fromRGB(92, 106, 94) else Color3.fromRGB(96, 140, 86)
-			hud.ActionBtn.Text = if isSec then "IKAN SECRET TERSIMPAN DI TAS!" else "Tersimpan di Backpack (Tas)!"
+			hud.Title.Text = tostring(fishInfo.DisplayName)
+			hud.Hint.Text = string.format("%s, %.1f kg. Sudah masuk tas.", if fishInfo.Rarity == "SECRET" then "Ikan secret" else tostring(fishInfo.Rarity), tonumber(fishInfo.WeightKg) or 1.0)
+			hud.ActionBtn.BackgroundColor3 = Color3.fromRGB(96, 140, 86)
+			hud.ActionBtn.Text = "Tersimpan di tas"
 		end
 	end
 
@@ -729,28 +660,101 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 		catchProgress = 1
 		phase = "CELEBRATE"
 		phaseTime = 0
-		setWaterFishVisible(false)
+		hideHookedFish()
 		lastBobberPos = bobberPos
 
 		local quality = if goldenHits >= 2 or (totalPulls > 0 and (goldenHits / totalPulls) >= 0.35) then "Great" else "Good"
 		hud.ProgFill.Size = UDim2.fromScale(1, 1)
-		hud.ProgLbl.Text = "Tarik Ikan: 100%!"
+		hud.ProgLbl.Text = "100%"
+		hud.Dots.Visible = false
 		hud.TimingTrack.Visible = false
 		hud.ProgBg.Visible = false
 		hud.Card.Size = UDim2.fromOffset(436, 122)
 		hud.ActionBtn.Position = UDim2.fromOffset(14, 64)
 		hud.ActionBtn.Size = UDim2.new(1, -28, 0, 44)
 		hud.ActionBtn.BackgroundColor3 = Color3.fromRGB(96, 140, 86)
-		hud.ActionBtn.Text = "Berhasil! Ikan Masuk ke Backpack..."
-		hud.Title.Text = "Tangkapan Berhasil (100%)!"
-		hud.Hint.Text = "Ikan terangkat dari sungai!"
+		hud.ActionBtn.Text = "Ikan terangkat"
+		hud.Title.Text = "Dapat!"
+		hud.Hint.Text = "Ikannya terangkat dari air."
 		splashEmitter:Emit(48)
 		goldSparkEmitter:Emit(36)
 		spawnWaterRippleRing(bobberPos, true)
 		AudioController.PlaySFX("FishCatch")
 		if fishingRemote then
-			fishingRemote:FireServer({ Action = "Finish", Quality = quality })
+			fishingRemote:FireServer({ Action = "Finish", Quality = quality, Hits = tug.Hits, Tugs = tug.Index })
 		end
+	end
+
+	local function loseFish()
+		if finished then
+			return
+		end
+		finished = true
+		AudioController.PlaySFX("Alert")
+		if fishingRemote then
+			fishingRemote:FireServer({ Action = "Finish", Quality = "Miss", Hits = tug.Hits, Tugs = tug.Index })
+		end
+		cleanupSession(false)
+	end
+
+	-- Nilai satu tarikan ikan secret: tepat di bidang kuning = kena; meleset atau terlewat = luput
+	local function judgeTug(hit: boolean)
+		tug.Judged = true
+		tug.Pause = FishConfig.SecretTugGap
+		pullImpulse = if hit then 1.0 else 0.25
+		rig.Kick = if hit then 1 else 0.3
+		local dot = hud.DotList[tug.Index]
+		if dot then
+			dot.BackgroundColor3 = if hit then Color3.fromRGB(196, 164, 92) else Color3.fromRGB(128, 74, 62)
+			dot.BackgroundTransparency = 0
+		end
+		if hit then
+			tug.Hits += 1
+			splashEmitter:Emit(30)
+			spawnWaterRippleRing(bobberPos, true)
+			AudioController.PlaySFX("Success")
+			spawnWaterPopText(bobberPos, "Kena", Color3.fromRGB(232, 210, 150))
+		else
+			AudioController.PlaySFX("Compost")
+			spawnWaterPopText(bobberPos, "Luput", Color3.fromRGB(214, 180, 170))
+		end
+		hud.Hint.Text = string.format("Kena %d dari %d yang dibutuhkan. Sisa %d tarikan.", tug.Hits, FishConfig.SecretHitsNeeded, FishConfig.SecretTugs - tug.Index)
+	end
+
+	-- Satu lintasan jarum = satu tarikan; makin lama jarumnya makin cepat
+	local function stepTugs(dt: number)
+		if tug.Judged then
+			tug.Pause -= dt
+			if tug.Pause > 0 then
+				return
+			end
+			if tug.Hits >= FishConfig.SecretHitsNeeded then
+				triggerCatchSuccess()
+				return
+			elseif FishConfig.SecretTugs - tug.Index < FishConfig.SecretHitsNeeded - tug.Hits then
+				loseFish() -- sisa tarikan tidak cukup lagi
+				return
+			end
+			tug.Index += 1
+			tug.Judged = false
+			tug.Center = 0.36 + math.random() * 0.48
+			needlePos = 0
+			hud.GoldZone.Visible = true
+			hud.GoldZone.Size = UDim2.fromScale(tug.Width, 1)
+			hud.GoldZone.Position = UDim2.fromScale(tug.Center - tug.Width / 2, 0)
+			local dot = hud.DotList[tug.Index]
+			if dot then
+				dot.BackgroundColor3 = Color3.fromRGB(238, 240, 231)
+				dot.BackgroundTransparency = 0.1
+			end
+		end
+		needlePos += dt * (0.60 + tug.Index * 0.035)
+		if needlePos >= 1 then
+			needlePos = 1
+			judgeTug(false)
+		end
+		hud.Needle.Position = UDim2.fromScale(needlePos, 0.5)
+		catchProgress = 0.12 + 0.8 * tug.Hits / FishConfig.SecretHitsNeeded
 	end
 
 	local lastPullTime = 0
@@ -766,23 +770,38 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 			phase = "REELING"
 			phaseTime = 0
 			biteAlertBB.Enabled = false
-			setWaterFishVisible(true)
 			pullImpulse = 1.0
 			rig.Kick = 1
 			splashEmitter:Emit(32)
 			spawnWaterRippleRing(bobberPos, true)
 			AudioController.PlaySFX("Success")
-			spawnWaterPopText(bobberPos, "KENA!", Color3.fromRGB(255, 224, 78))
+			spawnWaterPopText(bobberPos, "Kena", Color3.fromRGB(238, 240, 231))
 
 			hud.Card.Size = UDim2.fromOffset(436, 170)
-			hud.Title.Text = "TARIK IKANNYA! Ketuk di Zona Emas!"
-			hud.Hint.Text = "Ketuk tombol TARIK / Klik / Spasi berulang hingga 100%!"
+			hud.Title.Text = "Tarik ikannya"
+			hud.Hint.Text = "Ketuk saat jarum di tengah. Terus tarik sampai penuh."
 			hud.TimingTrack.Visible = true
 			hud.ProgBg.Visible = true
 			hud.ActionBtn.Position = UDim2.fromOffset(14, 114)
 			hud.ActionBtn.Size = UDim2.new(1, -28, 0, 44)
 			hud.ActionBtn.BackgroundColor3 = Color3.fromRGB(96, 140, 86)
-			hud.ActionBtn.Text = "TARIK PANCING! (KLIK / SENTUH / SPASI)"
+			hud.ActionBtn.Text = "Tarik (klik, sentuh, atau Spasi)"
+			if secretId then
+				hud.Title.Text = "Ikan secret"
+				hud.Hint.Text = string.format("Ketuk saat jarum di bidang kuning. Kenai %d dari %d tarikan.", FishConfig.SecretHitsNeeded, FishConfig.SecretTugs)
+				hud.GreenZone.Visible = false
+				hud.ProgBg.Visible = false
+				hud.Dots.Visible = true
+				hud.GoldZone.Visible = false
+				needlePos = 0
+			end
+			return
+		end
+
+		if phase == "REELING" and secretId and not finished then
+			if not tug.Judged then
+				judgeTug(math.abs(needlePos - tug.Center) <= tug.Width / 2 + 0.012)
+			end
 			return
 		end
 
@@ -803,7 +822,7 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 				goldSparkEmitter:Emit(26)
 				spawnWaterRippleRing(bobberPos, true)
 				AudioController.PlaySFX("Success")
-				spawnWaterPopText(bobberPos, "TARIK EMAS! +" .. tostring(math.floor(gain * 100)) .. "%", Color3.fromRGB(255, 226, 78))
+				spawnWaterPopText(bobberPos, "Pas sekali", Color3.fromRGB(232, 210, 150))
 				hud.ActionBtn.BackgroundColor3 = Color3.fromRGB(176, 142, 82)
 			elseif distFromCenter <= 0.25 then
 				local gain = math.min(0.25, 0.17 * pullMult)
@@ -811,7 +830,7 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 				splashEmitter:Emit(24)
 				spawnWaterRippleRing(bobberPos, false)
 				AudioController.PlaySFX("Click")
-				spawnWaterPopText(bobberPos, "TARIK KUAT! +" .. tostring(math.floor(gain * 100)) .. "%", Color3.fromRGB(132, 242, 162))
+				spawnWaterPopText(bobberPos, "Bagus", Color3.fromRGB(196, 222, 186))
 				hud.ActionBtn.BackgroundColor3 = Color3.fromRGB(96, 140, 86)
 			else
 				local gain = math.min(0.18, 0.11 * pullMult)
@@ -819,7 +838,7 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 				splashEmitter:Emit(16)
 				spawnWaterRippleRing(bobberPos, false)
 				AudioController.PlaySFX("Compost")
-				spawnWaterPopText(bobberPos, "TARIK! +" .. tostring(math.floor(gain * 100)) .. "%", Color3.fromRGB(178, 232, 255))
+				spawnWaterPopText(bobberPos, "Tarik", Color3.fromRGB(214, 220, 214))
 				hud.ActionBtn.BackgroundColor3 = Color3.fromRGB(92, 106, 94)
 			end
 
@@ -901,9 +920,9 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 				splashEmitter:Emit(22)
 				spawnWaterRippleRing(waterPos, false)
 				AudioController.PlaySFX("Compost")
-				hud.Title.Text = spotName .. ", Menunggu Sambaran"
-				hud.Hint.Text = "Tunggu pelampung tenggelam & tanda ! muncul di sungai!"
-				hud.ActionBtn.Text = "Menunggu Ikan Menyambar..."
+				hud.Title.Text = "Menunggu ikan"
+				hud.Hint.Text = "Perhatikan pelampungnya. Kalau tenggelam, segera tarik."
+				hud.ActionBtn.Text = "Menunggu ikan"
 				hud.ActionBtn.BackgroundColor3 = Color3.fromRGB(92, 106, 94)
 			end
 		elseif phase == "WAITING" then
@@ -921,9 +940,9 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 				splashEmitter:Emit(34)
 				spawnWaterRippleRing(bobberPos, true)
 				AudioController.PlaySFX("Alert")
-				hud.Title.Text = "IKAN MENYAMBAR! TARIK SEKARANG!"
-				hud.Hint.Text = "Segera ketuk tombol di bawah atau tekan [SPASI]!"
-				hud.ActionBtn.Text = "SENTAK JORAN SEKARANG!"
+				hud.Title.Text = if secretId then "Ikan secret menyambar" else "Ikan menyambar"
+				hud.Hint.Text = "Ketuk tombol di bawah atau tekan Spasi."
+				hud.ActionBtn.Text = "Tarik sekarang"
 				hud.ActionBtn.BackgroundColor3 = Color3.fromRGB(176, 142, 82)
 			end
 		elseif phase == "BITING" then
@@ -939,47 +958,49 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 				splashEmitter:Emit(4)
 			end
 			if phaseTime >= biteWindow then
-				finished = true
 				biteAlertBB.Enabled = false
-				if fishingRemote then
-					fishingRemote:FireServer({ Action = "Finish", Quality = "Miss" })
-				end
-				cleanupSession(false)
+				loseFish()
 				return
 			end
 		elseif phase == "REELING" then
-			-- Cek 100% SEBELUM decay agar tidak pernah stuck di 99%!
-			if catchProgress >= 0.995 then
-				triggerCatchSuccess()
-				return
+			if secretId then
+				stepTugs(cdt)
+				if finished then
+					return
+				end
+			else
+				-- Cek 100% SEBELUM decay agar tidak pernah stuck di 99%!
+				if catchProgress >= 0.995 then
+					triggerCatchSuccess()
+					return
+				end
+				needlePos += needleDir * needleSpeed * cdt
+				if needlePos >= 0.96 then
+					needlePos = 0.96
+					needleDir = -1
+				elseif needlePos <= 0.04 then
+					needlePos = 0.04
+					needleDir = 1
+				end
+				hud.Needle.Position = UDim2.fromScale(needlePos, 0.5)
+				-- Perlawanan ikan halus (makin ringan dengan Joran Karbon Lv.2 / Emas Lv.3!)
+				if pullImpulse <= 0.15 then
+					catchProgress = math.max(0, catchProgress - cdt * decayRate)
+				end
+				hud.ProgFill.Size = UDim2.fromScale(math.max(0.02, catchProgress), 1)
+				hud.ProgFill.BackgroundColor3 = if catchProgress >= 0.72
+					then Color3.fromRGB(176, 142, 82)
+					elseif catchProgress >= 0.35 then Color3.fromRGB(96, 140, 86)
+					else Color3.fromRGB(112, 62, 50)
+				hud.ProgLbl.Text = tostring(math.min(100, math.floor(catchProgress * 100 + 0.5))) .. "%"
 			end
-			needlePos += needleDir * needleSpeed * cdt
-			if needlePos >= 0.96 then
-				needlePos = 0.96
-				needleDir = -1
-			elseif needlePos <= 0.04 then
-				needlePos = 0.04
-				needleDir = 1
-			end
-			hud.Needle.Position = UDim2.fromScale(needlePos, 0.5)
-
-			-- Perlawanan ikan halus (makin ringan dengan Joran Karbon Lv.2 / Emas Lv.3!)
-			if pullImpulse <= 0.15 then
-				catchProgress = math.max(0, catchProgress - cdt * decayRate)
-			end
-			hud.ProgFill.Size = UDim2.fromScale(math.max(0.02, catchProgress), 1)
-			hud.ProgFill.BackgroundColor3 = if catchProgress >= 0.72
-				then Color3.fromRGB(176, 142, 82)
-				elseif catchProgress >= 0.35 then Color3.fromRGB(96, 140, 86)
-				else Color3.fromRGB(112, 62, 50)
-			hud.ProgLbl.Text = "Tarik Ikan: " .. tostring(math.min(100, math.floor(catchProgress * 100 + 0.5))) .. "%"
 
 			-- Ikan berenang melawan ke kiri-kanan; badan & joran condong melawannya
 			pose = "Reel"
 			fightPhase += cdt * 1.1
 			local sway = math.clamp(math.noise(fightPhase, 5.5) * 2.4, -1, 1)
 			fight = sway
-			tension = 0.62 + 0.18 * math.abs(sway) + 0.3 * pullImpulse
+			tension = math.min(1.15, (0.62 + 0.18 * math.abs(sway) + 0.3 * pullImpulse) * fishStrength)
 			reeling = 0.45 + 0.55 * pullImpulse
 			slack = 0
 			-- Jarak tarikan dihaluskan dengan pegas supaya ikan tidak melompat tiap ketukan
@@ -987,7 +1008,7 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 			reeledSpeed += ((goal - reeledIn) * 26 - reeledSpeed * 9.5) * cdt
 			reeledIn += reeledSpeed * cdt
 			local depth = -0.95 + 0.35 * math.noise(now * 0.9, 9.1) + pullImpulse * 0.45
-			local nextFish = waterPos - lookDir * reeledIn + rightDir * sway * 3.4 + Vector3.new(0, depth, 0)
+			local nextFish = waterPos - lookDir * reeledIn + rightDir * sway * 3.4 * fishStrength + Vector3.new(0, depth, 0)
 			local moved = nextFish - fishPos
 			fishPos = nextFish
 			bobberPos = fishPos + Vector3.new(0, 0.55, 0)
@@ -1000,19 +1021,10 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 			local yaw = math.atan2(-want.X, -want.Z)
 			local turn = (yaw - fishYaw + math.pi) % (2 * math.pi) - math.pi
 			fishYaw += turn * (1 - math.exp(-cdt * 6))
-			if hookedFish then
-				hookedFish.Update(
-					CFrame.new(fishPos) * CFrame.Angles(0, fishYaw, 0) * CFrame.Angles(0.12 + pullImpulse * 0.4, 0, -math.clamp(turn, -0.6, 0.6)),
-					cdt, 6 + pullImpulse * 6, math.clamp(turn * 6, -3, 3)
-				)
-			else
-				local fishBody = waterFishModel:FindFirstChild("Body") :: BasePart?
-				local fishTail = waterFishModel:FindFirstChild("Tail") :: BasePart?
-				if fishBody and fishTail then
-					fishBody.CFrame = CFrame.new(fishPos) * CFrame.Angles(0, fishYaw + math.sin(now * 11) * 0.25, 0)
-					fishTail.CFrame = fishBody.CFrame * CFrame.new(0, 0, 1.35) * CFrame.Angles(0, math.sin(now * 11 - 1) * 0.6, 0)
-				end
-			end
+			hookedFish.Update(
+				CFrame.new(fishPos) * CFrame.Angles(0, fishYaw, 0) * CFrame.Angles(0.12 + pullImpulse * 0.4, 0, -math.clamp(turn, -0.6, 0.6)),
+				cdt, (6 + pullImpulse * 6) * fishStrength, math.clamp(turn * 6, -3, 3)
+			)
 			if math.random() < cdt * (7 + pullImpulse * 34) then
 				splashEmitter:Emit(4)
 			end
@@ -1021,13 +1033,7 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 			targetCamLook = standPos:Lerp(bobberPos, 0.34) + Vector3.new(0, 0.4, 0)
 
 			if catchProgress <= 0 and not finished then
-				finished = true
-				setWaterFishVisible(false)
-				AudioController.PlaySFX("Alert")
-				if fishingRemote then
-					fishingRemote:FireServer({ Action = "Finish", Quality = "Miss" })
-				end
-				cleanupSession(false)
+				loseFish()
 				return
 			end
 		elseif phase == "CELEBRATE" then
@@ -1042,15 +1048,10 @@ function FishingController.StartSession(payload: { SpotName: string, StandPos: V
 			moveBobber(bobberModel, bobberPos, 0)
 			tension = 0.42 + 0.2 * swing
 			if not dangleFish and caughtInfo then
-				local scale = math.clamp((tonumber(caughtInfo.ModelScale) or 1.2) * 1.05, 0.8, 3)
-				dangleFish = AnimalController.SpawnFish(1, scale, caughtInfo.Color)
-				if not dangleFish then
-					spawnLeaping3DFish(lastBobberPos, lastStandPos + Vector3.new(0, 3.4, 0), caughtInfo)
-					dangleFish = {}
-				end
+				dangleFish = FishModels.Spawn(tostring(caughtInfo.Id), math.clamp((tonumber(caughtInfo.ModelScale) or 1.2) * 1.05, 0.8, 3))
 				splashEmitter:Emit(30)
 			end
-			if dangleFish and dangleFish.Update then
+			if dangleFish then
 				local scale = math.clamp((tonumber(caughtInfo.ModelScale) or 1.2) * 1.05, 0.8, 3)
 				local flop = math.sin(now * 13) * 0.22 * (0.35 + swing)
 				local faceCam = (rightDir - lookDir).Unit

@@ -51,7 +51,7 @@ local TOOL_NAMES: { [string]: { string } } = {
 -- Nama pendek untuk kotak kecil; nama lengkapnya tampil di rincian
 local SHORT: { [string]: string } = {
 	AirMineral = "Air Minum", TehHangat = "Teh Herbal", NasiLiwet = "Nasi Desa", SingkongRebus = "Singkong", EsKelapa = "Es Kelapa",
-	PupukOrganik = "Kompos", PestisidaNabati = "Pestisida", NagaKoiKristal = "Naga Koi", IkanDewaHarmoni = "Ikan Dewa", BelutPelangi = "Belut Pelangi",
+	PupukOrganik = "Kompos", PestisidaNabati = "Pestisida", NagaKoiKristal = "Naga Koi", IkanDewaHarmoni = "Ikan Dewa", ArwanaSuperRed = "Arwana", BelidaLopis = "Belida", BelutPelangi = "Belut Pelangi",
 }
 local PORTRAIT = Color3.fromRGB(214, 221, 203)
 local CELL = Color3.fromRGB(243, 243, 236)
@@ -96,7 +96,7 @@ local function collect(profile: any): { Entry }
 			local rare = fish.Rarity ~= "Umum"
 			table.insert(list, {
 				Bucket = "Fish", Id = id, Tab = "Ikan", Name = fish.DisplayName, Picture = id, Shape = "ikan", Tint = fish.Color, Qty = qty,
-				Kind = "Ikan " .. (if fish.Rarity == "SECRET" then "legendaris" else string.lower(fish.Rarity)),
+				Kind = "Ikan " .. (if fish.Rarity == "SECRET" then "secret" else string.lower(fish.Rarity)),
 				Note = "Harga jual " .. tostring(fish.SellPrice) .. " koin", Desc = fish.Description, Action = "Sell",
 				Tag = if rare then (if fish.Rarity == "SECRET" then Color3.fromRGB(142, 106, 164) elseif fish.Rarity == "Epik" then Color3.fromRGB(186, 146, 74) else Color3.fromRGB(96, 142, 158)) else nil,
 			})

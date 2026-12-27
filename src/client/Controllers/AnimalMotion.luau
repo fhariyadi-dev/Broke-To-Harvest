@@ -236,18 +236,6 @@ local function hen(s: any, inp: Input, dt: number)
 	end
 end
 
-local function fish(s: any, inp: Input)
-	-- Gelombang merambat dari kepala ke ekor, makin ke belakang makin lebar
-	local J, pose = s.J, s.Pose
-	local a = s.Swim or 0
-	local amp = 0.75 + 0.55 * math.clamp(s.Speed / 5, 0, 1.4)
-	local bend = math.clamp(s.Turn, -1.4, 1.4) * 0.10
-	pose.front = CF(J.front) * ANG(0, sin(a) * 0.07 * amp - bend, 0)
-	pose.mid = pose.front * CF(J.mid - J.front) * ANG(0, sin(a - 0.9) * 0.12 * amp + bend, 0)
-	pose.rear = pose.mid * CF(J.rear - J.mid) * ANG(0, sin(a - 1.9) * 0.24 * amp + bend, 0)
-	pose.tail = pose.rear * CF(J.tail - J.rear) * ANG(0, sin(a - 2.9) * 0.40 * amp + bend * 1.5, 0)
-end
-
 local function butterfly(s: any)
 	-- Kepak cepat diselingi melayang sebentar dengan sayap terbuka
 	local J, pose, t = s.J, s.Pose, s.T
@@ -275,9 +263,6 @@ function AnimalMotion.step(s: any, dt: number, inp: Input, out: { CFrame })
 		quadruped(s, quad, inp, dt)
 	elseif s.Kind == "Chicken" then
 		hen(s, inp, dt)
-	elseif s.Kind == "Fish" then
-		s.Swim = ((s.Swim or s.Seed) + (3.2 + s.Speed * 1.15) * dt) % (2 * pi)
-		fish(s, inp)
 	else
 		butterfly(s)
 	end

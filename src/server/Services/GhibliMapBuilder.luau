@@ -19,6 +19,7 @@ local Workspace = game:GetService("Workspace")
 local BuildingShellConfig = require(ReplicatedStorage.Configs.BuildingShellConfig)
 local VillageLayout = require(ReplicatedStorage.Configs.VillageLayout)
 local VillagerLooks = require(ReplicatedStorage.Configs.VillagerLooks)
+local SignBuilder = require(script.Parent:WaitForChild("SignBuilder"))
 local TerrainBuilder = require(script.Parent:WaitForChild("TerrainBuilder"))
 local NPCRigFactory = require(script.Parent:WaitForChild("NPCRigFactory"))
 local CustomAssetService = require(script.Parent:WaitForChild("CustomAssetService"))
@@ -331,7 +332,7 @@ end
 -- Papan jalan & gapura di tepi jalan selatan: { letak Z, geser dari tengah jalan, jari-jari bebas pohon }
 for _, spot in ipairs({
 	{ 230, -20, 13 }, { 470, 20, 13 }, { 662, -20, 13 }, { 902, -20, 13 }, -- papan jalan
-	{ 136, 15.5, 11 }, { 632, 14.5, 11 }, -- papan persimpangan
+	{ 136, -13, 11 }, { 632, 14.5, 11 }, -- papan persimpangan
 	{ 525, 0, 24 }, { 525, 17, 9 }, { 525, -17, 9 }, -- gapura
 }) do
 	table.insert(TREE_BLOCKED_POINTS, { TerrainBuilder.GetSouthRoadX(spot[1]) + spot[2], spot[1], spot[3] })
@@ -1739,33 +1740,15 @@ local function buildLantern(parent: Instance, pos: Vector3)
 	table.insert(lanternOrbs, orb)
 end
 
--- Papan jalan kayu beratap (mesh PapanKebun). Letaknya digeser sendiri ke bahu jalan supaya tidak pernah
+-- Papan jalan kayu gelondong beratap genteng. Letaknya digeser sendiri ke bahu jalan supaya tidak pernah
 -- berdiri di jalur pemain; muka papannya menghadap titik "lookAtPos".
 local function buildRoadSign(parent: Instance, pos: Vector3, title: string, subtitle: string, lookAtPos: Vector3)
-	local spot = TerrainBuilder.ClearSpot(pos.X, pos.Z, 5)
+	local spot = TerrainBuilder.ClearSpot(pos.X, pos.Z, 5.4)
 	local base = Vector3.new(spot.X, TerrainBuilder.GetGroundY(spot.X, spot.Z), spot.Z)
-	local signCF = CFrame.lookAt(base, Vector3.new(lookAtPos.X, base.Y, lookAtPos.Z))
-
 	local sign = Instance.new("Model")
 	sign.Name = "RoadSign"
 	sign.Parent = parent
-	fillSpare(placeDetailModel(sign, "PapanKebun", "CadanganPapan_" .. title, signCF), signCF, {
-		{ -3.7, 2.9, 0, 0.42, 6, 0.42, Color3.fromRGB(110, 82, 54) :: any },
-		{ 3.7, 2.9, 0, 0.42, 6, 0.42, Color3.fromRGB(110, 82, 54) :: any },
-		{ 0, 6.3, 0, 8.4, 0.4, 2, Color3.fromRGB(150, 82, 56) :: any },
-	})
-	local board = makePart({
-		Name = "Board",
-		Size = Vector3.new(6.7, 2.36, 0.22),
-		CFrame = signCF * CFrame.new(0, 4.07, 0),
-		Color = Color3.fromRGB(78, 58, 40),
-		Material = Enum.Material.WoodPlanks,
-		Parent = sign,
-	})
-	addCarvedSign(board, title, subtitle)
-	for _, px in ipairs({ -3.7, 3.7 }) do
-		makePart({ Name = "TiangPapanJalan", Size = Vector3.new(0.45, 6, 0.45), CFrame = signCF * CFrame.new(px, 3, 0), Transparency = 1, Parent = sign })
-	end
+	SignBuilder.Place(sign, "PapanJalan", CFrame.lookAt(base, Vector3.new(lookAtPos.X, base.Y, lookAtPos.Z)), 1, title, subtitle)
 end
 
 -- NPC Fallback & R15
@@ -1930,17 +1913,9 @@ local function buildShopBuilding(parent: Instance, shopId: string, title: string
 	})
 
 	-- Papan nama kayu di atas cucuran atap
-	local shopSign = makePart({
-		Name = "ShopCarvedSignBoard",
-		Size = Vector3.new(10.4, 2.1, 0.3),
-		CFrame = cf * CFrame.new(0, 11.0, -6.5),
-		Color = Color3.fromRGB(76, 56, 38),
-		Material = Enum.Material.WoodPlanks,
-		Parent = model,
-	})
-	addCarvedSign(shopSign, title, subtitle)
+	SignBuilder.Place(model, "PapanNama", cf * CFrame.new(0, 11.05, -6.5), 1, title, subtitle)
 	for _, bx in ipairs({ -4.4, 4.4 }) do
-		makePart({ Name = "PenyanggaPapan", Size = Vector3.new(0.24, 2.4, 0.24), CFrame = cf * CFrame.new(bx, 10.7, -6.28), Color = Color3.fromRGB(92, 68, 46), Material = Enum.Material.Wood, CanCollide = false, Parent = model })
+		makePart({ Name = "PenyanggaPapan", Size = Vector3.new(0.24, 2.2, 0.24), CFrame = cf * CFrame.new(bx, 10.6, -6.22), Color = Color3.fromRGB(92, 68, 46), Material = Enum.Material.Wood, CanCollide = false, Parent = model })
 	end
 
 	-- Lampu gantung hangat di langit-langit dalam toko (menerangi penjaga toko & rak!)
@@ -2024,16 +1999,7 @@ local function buildGhibliCottage(parent: Instance, name: string, place: Village
 			{ 0, 11.6, -1.6, 11, 5, 10, roofColor :: any },
 		})
 		nightLamp(CFrame.new(0, 8.75, -1.6), 1.3, 30)
-		local hallSign = makePart({
-			Name = "HallCarvedSign",
-			Size = Vector3.new(8.6, 1.7, 0.24),
-			CFrame = cf * CFrame.new(0, 6.7, -10.85),
-			Color = Color3.fromRGB(74, 54, 36),
-			Material = Enum.Material.WoodPlanks,
-			CanCollide = false,
-			Parent = model,
-		})
-		addCarvedSign(hallSign, customLabel, "Pusat Musyawarah Desa Harmoni")
+		SignBuilder.Place(model, "PapanNama", cf * CFrame.new(0, 6.7, -10.85), 0.82, customLabel, "Pusat Musyawarah Desa Harmoni")
 		return
 	end
 
@@ -2303,24 +2269,10 @@ local function buildLockSign(parent: Instance, areaId: string, title: string, pr
 	signModel.Name = "LockSign_" .. areaId
 	signModel.Parent = parent
 
-	makePart({
-		Name = "Post",
-		Size = Vector3.new(0.6, 4.8, 0.6),
-		Position = pos + Vector3.new(0, 2.0, 0),
-		Color = Color3.fromRGB(108, 78, 52),
-		Material = Enum.Material.Wood,
-		Parent = signModel,
-	})
-	local board = makePart({
-		Name = "Board",
-		Size = Vector3.new(6.4, 3.0, 0.5),
-		Position = pos + Vector3.new(0, 4.4, 0),
-		Color = Color3.fromRGB(132, 92, 58),
-		Material = Enum.Material.WoodPlanks,
-		Parent = signModel,
-	})
-
-	addCarvedSign(board, title, "Buka Lahan — " .. tostring(price) .. " G")
+	-- Menghadap jalan utama di sebelah barat lahan
+	local gy = TerrainBuilder.GetGroundY(pos.X, pos.Z)
+	local cf = CFrame.lookAt(Vector3.new(pos.X, gy, pos.Z), Vector3.new(pos.X - 10, gy, pos.Z))
+	local board = SignBuilder.Place(signModel, "PapanPetak", cf, 1.5, title, "Buka lahan: " .. tostring(price) .. " G")
 
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = "Beli & Buka Lahan (" .. tostring(price) .. " G)"
@@ -2360,8 +2312,7 @@ local function buildOldPlantLab(parent: Instance)
 		light.Shadows = false
 		light.Parent = bulb
 	end
-	local sign = makePart({ Name = "PapanLabTua", Size = Vector3.new(5.8, 1.5, 0.22), CFrame = cf * CFrame.new(0, 7.5, -12.6), Color = Color3.fromRGB(70, 52, 36), Material = Enum.Material.WoodPlanks, CanCollide = false, Parent = lab })
-	addCarvedSign(sign, "Laboratorium Tua", "Pemeriksaan Penyakit Tanaman")
+	SignBuilder.Place(lab, "PapanNama", cf * CFrame.new(0, 7.5, -12.6), 0.62, "Laboratorium Tua", "Pemeriksaan Penyakit Tanaman")
 
 	local scope = makePart({ Name = "TitikMikroskop", Size = Vector3.new(1, 1, 1), CFrame = cf * CFrame.new(0, 5.2, 1.4), Transparency = 1, CanCollide = false, Parent = lab })
 	scope.CanQuery = false
@@ -3101,52 +3052,7 @@ local function buildResearchPrologueZone(parent: Instance)
 		smallSign.Name = "PapanKecilJalanPulang"
 		smallSign.Parent = zone
 
-		local signCF = CFrame.lookAt(Vector3.new(signPos.X, sgy, signPos.Z), Vector3.new(0, sgy, 2036))
-		-- 1 tiang kayu ramping setinggi dada karakter
-		makePart({
-			Name = "SmallSignPost",
-			Size = Vector3.new(0.34, 4.4, 0.34),
-			CFrame = signCF * CFrame.new(0, 2.0, 0),
-			Color = Color3.fromRGB(108, 76, 46),
-			Material = Enum.Material.Wood,
-			Parent = smallSign,
-		})
-		-- Tutup kayu kecil di ujung tiang
-		makePart({
-			Name = "SmallSignCap",
-			Size = Vector3.new(0.46, 0.16, 0.46),
-			CFrame = signCF * CFrame.new(0, 4.25, 0),
-			Color = Color3.fromRGB(92, 64, 38),
-			Material = Enum.Material.Wood,
-			Parent = smallSign,
-		})
-		-- Bilah papan kayu kecil proporsional (3.4 x 1.05 stud)
-		local board = makePart({
-			Name = "SmallSignBoard",
-			Size = Vector3.new(3.4, 1.05, 0.20),
-			CFrame = signCF * CFrame.new(0.45, 3.35, -0.18),
-			Color = Color3.fromRGB(134, 96, 58),
-			Material = Enum.Material.WoodPlanks,
-			Parent = smallSign,
-		})
-		for _, face in ipairs({ Enum.NormalId.Front, Enum.NormalId.Back }) do
-			local sg = Instance.new("SurfaceGui")
-			sg.Face = face
-			sg.CanvasSize = Vector2.new(340, 105)
-			sg.LightInfluence = 0.45
-			sg.Parent = board
-
-			local lbl = Instance.new("TextLabel")
-			lbl.Size = UDim2.fromScale(1, 1)
-			lbl.BackgroundTransparency = 1
-			lbl.Font = Enum.Font.BuilderSansBold
-			lbl.TextSize = 42
-			lbl.TextColor3 = Color3.fromRGB(252, 242, 216)
-			lbl.TextStrokeColor3 = Color3.fromRGB(54, 36, 20)
-			lbl.TextStrokeTransparency = 0.25
-			lbl.Text = "Jalan Pulang →"
-			lbl.Parent = sg
-		end
+		SignBuilder.Place(smallSign, "PapanPetak", CFrame.lookAt(Vector3.new(signPos.X, sgy, signPos.Z), Vector3.new(0, sgy, 2036)), 0.95, "Jalan Pulang", "Ikuti jalan ke utara")
 	end
 
 	-- 2. Halaman & Pagar Lahan Penelitian Kampus (X = -122..134, Z = 2040..2288)
@@ -3167,11 +3073,11 @@ local function buildResearchPrologueZone(parent: Instance)
 			Parent = zone,
 		})
 	end
-	local rBeam = makePart({
+	makePart({
 		Name = "ResearchGateBeam",
 		Size = Vector3.new(24.5, 3.6, 1.15),
 		Position = Vector3.new(0, gateGY + 14.2, 2040),
-		Color = Color3.fromRGB(78, 92, 72),
+		Color = Color3.fromRGB(104, 78, 52),
 		Material = Enum.Material.WoodPlanks,
 		Parent = zone,
 	})
@@ -3179,11 +3085,14 @@ local function buildResearchPrologueZone(parent: Instance)
 		Name = "ResearchGateCap",
 		Size = Vector3.new(25.4, 0.45, 1.85),
 		Position = Vector3.new(0, gateGY + 16.2, 2040),
-		Color = Color3.fromRGB(64, 76, 58),
+		Color = Color3.fromRGB(84, 62, 42),
 		Material = Enum.Material.Wood,
 		Parent = zone,
 	})
-	addCarvedSign(rBeam, "Kebun Riset Fakultas", "Lahan Uji Pertanian Lapangan")
+	-- Papan nama menghadap ke luar dan ke dalam kebun
+	for _, side in ipairs({ -1, 1 }) do
+		SignBuilder.Place(zone, "PapanNama", CFrame.new(0, gateGY + 14.2, 2040 + side * 0.86) * CFrame.Angles(0, if side == -1 then 0 else math.pi, 0), 1.5, "Kebun Riset Fakultas", "Lahan Uji Pertanian Lapangan")
+	end
 
 	-- Rumah kaca riset (48 x 40 stud): rangka baja, bedengan tomat berteralis, meja semai, & tandon nutrisi
 	do
@@ -3224,19 +3133,14 @@ local function buildResearchPrologueZone(parent: Instance)
 			light.Shadows = false
 			light.Parent = lamp
 		end
-		local sign = makePart({ Name = "PapanRumahKaca", Size = Vector3.new(9.4, 1.9, 0.3), CFrame = cf * CFrame.new(0, 11.1, -20.5), Color = Color3.fromRGB(58, 92, 66), Material = Enum.Material.WoodPlanks, CanCollide = false, Parent = house })
-		addCarvedSign(sign, "Rumah Kaca Riset", "Masuk untuk Mengamati Tanaman")
+		SignBuilder.Place(house, "PapanNama", cf * CFrame.new(0, 11.1, -20.5), 0.9, "Rumah Kaca Riset", "Masuk untuk mengamati tanaman")
 	end
 
 	-- Papan keterangan petak uji (kecil, setinggi pinggang)
 	local function plotSign(pos: Vector3, look: Vector3, title: string, subtitle: string, noteId: string?)
 		local gy = TerrainBuilder.GetGroundY(pos.X, pos.Z)
 		local cf = CFrame.lookAt(Vector3.new(pos.X, gy, pos.Z), Vector3.new(look.X, gy, look.Z))
-		for _, px in ipairs({ -1.3, 1.3 }) do
-			makePart({ Name = "TiangPapanPetak", Size = Vector3.new(0.16, 3.2, 0.16), CFrame = cf * CFrame.new(px, 1.5, 0.1), Color = Color3.fromRGB(126, 130, 132), Material = Enum.Material.Metal, Parent = zone })
-		end
-		local board = makePart({ Name = "PapanPetakUji", Size = Vector3.new(3.6, 1.5, 0.14), CFrame = cf * CFrame.new(0, 2.6, 0), Color = Color3.fromRGB(58, 92, 66), Material = Enum.Material.WoodPlanks, Parent = zone })
-		addCarvedSign(board, title, subtitle)
+		local board = SignBuilder.Place(zone, "PapanPetak", cf, 1, title, subtitle)
 		if noteId then
 			local prompt = Instance.new("ProximityPrompt")
 			prompt.ObjectText = title
@@ -3347,8 +3251,7 @@ local function buildResearchPrologueZone(parent: Instance)
 				light.Parent = lamp
 			end
 		end
-		local sign = makePart({ Name = "PapanLaboratorium", Size = Vector3.new(11, 1.7, 0.3), CFrame = cf * CFrame.new(0, 11.3, -16.9), Color = Color3.fromRGB(58, 92, 66), Material = Enum.Material.WoodPlanks, CanCollide = false, Parent = lab })
-		addCarvedSign(sign, "Laboratorium Lapangan", "Uji Tanah & Penyakit Tanaman")
+		SignBuilder.Place(lab, "PapanNama", cf * CFrame.new(0, 11.3, -16.9), 1, "Laboratorium Lapangan", "Uji Tanah & Penyakit Tanaman")
 	end
 	do
 		local steel = Color3.fromRGB(186, 192, 196)
@@ -3551,11 +3454,7 @@ local function buildResearchPrologueZone(parent: Instance)
 		end
 		local boardGY = TerrainBuilder.GetGroundY(33, 2099)
 		local boardCF = CFrame.lookAt(Vector3.new(33, boardGY, 2099), Vector3.new(10, boardGY, 2103))
-		for _, px in ipairs({ -2.6, 2.6 }) do
-			makePart({ Name = "TiangPapanPercobaan", Size = Vector3.new(0.4, 5.4, 0.4), CFrame = boardCF * CFrame.new(px, 2.5, 0.15), Color = Color3.fromRGB(108, 76, 46), Material = Enum.Material.Wood, Parent = zone })
-		end
-		local board = makePart({ Name = "PapanPercobaan", Size = Vector3.new(5.8, 2.7, 0.3), CFrame = boardCF * CFrame.new(0, 3.7, 0), Color = Color3.fromRGB(58, 92, 66), Material = Enum.Material.WoodPlanks, Parent = zone })
-		addCarvedSign(board, "Petak Percobaan", "Bandingkan & catat hasilnya")
+		local board = SignBuilder.Place(zone, "PapanPetak", boardCF, 1.4, "Petak Percobaan", "Bandingkan dan catat hasilnya")
 		interactivePrompts.TrialStation = {
 			Board = trialPrompt(board, "Petak Percobaan", "Buka Papan Percobaan", 12),
 			BedA = trialBed(44, "A"),
@@ -3729,16 +3628,7 @@ local function buildWalkableForestHut(parent: Instance, pos: Vector3, lookAtPos:
 		pl.Parent = lantern
 		table.insert(hutRestorableLights, { Light = pl, CleanBrightness = 1.35 })
 	end
-	local hutPlaque = makePart({
-		Name = "HutNamePlaque",
-		Size = Vector3.new(4.6, 1.15, 0.2),
-		CFrame = cf * CFrame.new(0, 8.65, -7.1),
-		Color = Color3.fromRGB(84, 62, 42),
-		Material = Enum.Material.WoodPlanks,
-		CanCollide = false,
-		Parent = hut,
-	})
-	addCarvedSign(hutPlaque, "Gubuk Tua", nil)
+	SignBuilder.Place(hut, "PapanNama", cf * CFrame.new(0, 8.65, -7.1), 0.48, "Gubuk Tua")
 
 	-- 2. Lumut atap, sulur liar, sarang laba-laba, dan tanah di lantai. Seluruhnya hilang saat tugas 5/5 selesai.
 	local grimeFolder = Instance.new("Folder")
@@ -4424,23 +4314,7 @@ function GhibliMapBuilder.Build()
 	local signModel = Instance.new("Model")
 	signModel.Name = "PapanKebunUtama"
 	signModel.Parent = farmsFolder
-	fillSpare(placeDetailModel(signModel, "PapanKebun", "CadanganPapanKebun", signCF), signCF, {
-		{ -3.7, 2.9, 0, 0.42, 6, 0.42, Color3.fromRGB(110, 82, 54) :: any },
-		{ 3.7, 2.9, 0, 0.42, 6, 0.42, Color3.fromRGB(110, 82, 54) :: any },
-		{ 0, 6.3, 0, 8.4, 0.4, 2, Color3.fromRGB(150, 82, 56) :: any },
-	})
-	local mainSign = makePart({
-		Name = "SignKebunPemain",
-		Size = Vector3.new(6.7, 2.36, 0.22),
-		CFrame = signCF * CFrame.new(0, 4.07, 0),
-		Color = Color3.fromRGB(78, 58, 40),
-		Material = Enum.Material.WoodPlanks,
-		Parent = signModel,
-	})
-	addCarvedSign(mainSign, "Kebun Utama", "16 Petak Ladang Desa")
-	for _, sx in ipairs({ -3.7, 3.7 }) do
-		makePart({ Name = "TiangPapanKebun", Size = Vector3.new(0.45, 6, 0.45), CFrame = signCF * CFrame.new(sx, 3, 0), Transparency = 1, Parent = signModel })
-	end
+	SignBuilder.Place(signModel, "PapanJalan", signCF, 1, "Kebun Utama", "16 Petak Ladang Desa")
 
 	local idx = 1
 	for row = 0, 3 do
@@ -4790,34 +4664,7 @@ function GhibliMapBuilder.Build()
 	-- 11. PAPAN PESANAN HARIAN WARGA DESA (Alun-alun sisi Timur Laut -> Daily Orders!)
 	local orderBoardPos = onPlaza(334, 35)
 	local boardCF = CFrame.lookAt(orderBoardPos, Vector3.new(plazaSpot.X, orderBoardPos.Y, plazaSpot.Z))
-	for _, bx in ipairs({ -2.4, 2.4 }) do
-		makePart({
-			Name = "OrderBoardPost",
-			Size = Vector3.new(0.45, 6.2, 0.45),
-			CFrame = boardCF * CFrame.new(bx, 3.1, 0),
-			Color = Color3.fromRGB(108, 74, 46),
-			Material = Enum.Material.Wood,
-			Parent = propsFolder,
-		})
-	end
-	local orderPanel = makePart({
-		Name = "PapanPesananWarga",
-		Size = Vector3.new(5.6, 3.4, 0.36),
-		CFrame = boardCF * CFrame.new(0, 4.4, 0),
-		Color = Color3.fromRGB(154, 114, 70),
-		Material = Enum.Material.WoodPlanks,
-		Parent = propsFolder,
-	})
-	makePart({
-		Name = "OrderBoardRoof",
-		Size = Vector3.new(6.4, 0.45, 1.8),
-		CFrame = boardCF * CFrame.new(0, 6.3, 0),
-		Color = Color3.fromRGB(132, 74, 48),
-		Material = Enum.Material.WoodPlanks,
-		CanCollide = false,
-		Parent = propsFolder,
-	})
-	addCarvedSign(orderPanel, "Papan Pesanan Warga", "Kirim Panen • Bonus Koin & Pupuk")
+	local orderPanel = SignBuilder.Place(propsFolder, "PapanPengumuman", boardCF, 0.86, "Papan Pesanan Warga", "Kirim hasil panen, dapat koin dan pupuk")
 	local orderPrompt = Instance.new("ProximityPrompt")
 	orderPrompt.ActionText = "Lihat Pesanan Harian Warga"
 	orderPrompt.ObjectText = "Papan Pesanan Desa"
